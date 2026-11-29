@@ -5,7 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Cratis -->
-    <PackageVersion Include="Cratis.Screenplay" Version="6.37.0" />
+    <PackageVersion Include="Cratis.Screenplay" Version="7.1.0" />
     <PackageVersion Include="Cratis.Screenplay.Generation.Contracts" Version="0.24.0" />
     <PackageVersion Include="Cratis.Screenplay.Generation" Version="0.24.0" />
     <PackageVersion Include="Cratis.Screenplay.Generation.DotNet" Version="0.24.0" />
