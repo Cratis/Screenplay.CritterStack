@@ -145,6 +145,10 @@ These entries describe the cases above, not every use of a diagnostic code. Revi
 | `WOLVERINE0030` | `NaturalKeyIdentityOmitted` | Information / Unsupported, located at the property attribute. |
 | `CRITTERSTACK0005` | `EnumNumbersNotPreserved` | Warning / Unsupported; the enum has aliased or out-of-int32 numbering, is not declared as a concept, and its uses keep the plain type name. |
 
+## Screenplay executable model versions
+
+This package is an extractor: it reads .NET source and prints canonical `.play` source through the shared Screenplay generation SDK. It does not read or render executable models, so ESM v79 to v83 constructs (operation identities, groups, the `identity` block, update-only projection handlers and caller-sourced query parts) are neither accepted nor refused here; the extractor emits none of them. Adopting a newer `Cratis.Screenplay` keeps the compiler that verifies generated sources current.
+
 ## Declared Wolverine slice patterns
 
 The exact `Wolverine.Persistence.EventSourcing.SlicePatternAttribute` constructor accepts `SlicePattern`. Its mappings are explicit:
