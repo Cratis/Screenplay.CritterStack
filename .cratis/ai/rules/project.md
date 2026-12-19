@@ -1,3 +1,5 @@
+First, read the shared rules at `.cratis/ai/rules/general.md` from the repository root.
+
 # Screenplay.CritterStack — project context
 
 Generates compiler-checked, reviewable Cratis Screenplay candidates from
