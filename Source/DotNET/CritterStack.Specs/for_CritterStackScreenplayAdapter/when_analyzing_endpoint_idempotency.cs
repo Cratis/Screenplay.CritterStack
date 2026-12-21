@@ -46,15 +46,27 @@ public class when_analyzing_endpoint_idempotency : given.a_wolverine_attribute_m
     }
 
     [Fact] void should_compile_both_fixtures() => new[] { _project, _baseline }.SelectMany(_ => _.Compilation.GetDiagnostics(TestContext.Current.CancellationToken)).Where(_ => _.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
-    [Fact] void should_report_all_three_unrepresented_policies() => Policies.Count.ShouldEqual(3);
+    [Fact] void should_report_one_diagnostic_per_attribute() => Policies.Count.ShouldEqual(3);
     [Fact] void should_anchor_each_policy_to_its_attribute() => Policies.Select(_ => _.Source.StartLine).ShouldContainOnly(4, 8, 9);
     [Fact] void should_classify_policy_losses_as_unsupported_warnings() => Policies.ShouldEachConformTo(_ => _.Severity == GenerationDiagnosticSeverity.Warning && _.Outcome == GenerationDiagnosticOutcome.Unsupported);
-    [Fact] void should_name_each_policy() => _policies.ShouldEachConformTo(policy => Policies.Any(_ => _.Message.Contains(policy.Split('.')[^1] + "Attribute", StringComparison.Ordinal)));
+    [Theory]
+    [InlineData("DeduplicatedWithResponseAttribute", "WOLVERINE0028", 8)]
+    [InlineData("AlwaysPublishResponseAttribute", "WOLVERINE0031", 9)]
+    [InlineData("TopicAttribute", "WOLVERINE0032", 4)]
+    void should_give_each_policy_its_own_code(string attribute, string code, int line) =>
+        Policies.Where(_ => _.Message.Contains(attribute, StringComparison.Ordinal)).Select(_ => (_.Code, _.Source.StartLine)).ShouldContainOnly((code, line));
     [Fact] void should_leave_all_endpoint_facts_byte_identical() => SerializedFacts(_contribution).ShouldEqual(SerializedFacts(_withoutPolicies));
-    [Fact] void should_not_match_same_named_lookalike_attributes() => _withoutPolicies.Diagnostics.Where(_ => _.Code == WolverineDiagnosticCodes.EndpointIdempotencyOmitted).ShouldBeEmpty();
+    [Fact] void should_not_match_same_named_lookalike_attributes() => _withoutPolicies.Diagnostics.Where(_ => PolicyCodes.Contains(_.Code)).ShouldBeEmpty();
     [Fact] void should_not_duplicate_command_execution() => _contribution.Facts.OfType<ArtifactFact>().Count(_ => _.Definition.Key.Kind == ArtifactKind.Command).ShouldEqual(1);
 
-    IReadOnlyList<GenerationDiagnostic> Policies => [.. _contribution.Diagnostics.Where(_ => _.Code == WolverineDiagnosticCodes.EndpointIdempotencyOmitted)];
+    static readonly string[] PolicyCodes =
+    [
+        WolverineDiagnosticCodes.EndpointIdempotencyOmitted,
+        WolverineDiagnosticCodes.AlwaysPublishResponseOmitted,
+        WolverineDiagnosticCodes.TopicRoutingOmitted
+    ];
+
+    IReadOnlyList<GenerationDiagnostic> Policies => [.. _contribution.Diagnostics.Where(_ => PolicyCodes.Contains(_.Code))];
 
     static string SerializedFacts(AdapterContribution contribution) => string.Join('\n', contribution.Facts
         .OrderBy(_ => _.Id.Value, StringComparer.Ordinal)
