@@ -7,6 +7,17 @@ concept Direction : Enum
   east
   west
 
+type Movement
+  file MartenWithProjectAspire/TripDomain/Movement.cs
+  direction Direction
+  distance Decimal
+
+type Stop
+  file MartenWithProjectAspire/TripDomain/Stop.cs
+  time TimeOnly
+  state String
+  duration Int
+
 module TripBuildingService
 
   feature Day

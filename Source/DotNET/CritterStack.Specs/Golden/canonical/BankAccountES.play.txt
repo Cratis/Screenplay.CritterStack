@@ -1,5 +1,12 @@
 domain BankAccountES
 
+type Transaction
+  file BankAccountES/TransactionHistory.cs
+  type String
+  amount Decimal
+  balanceAfter Decimal
+  timestamp DateTime
+
 module BankAccountES
 
   feature Account

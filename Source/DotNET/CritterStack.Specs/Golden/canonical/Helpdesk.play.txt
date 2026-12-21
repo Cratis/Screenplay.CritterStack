@@ -1,11 +1,23 @@
 domain Helpdesk.Api
 
+concept ContactChannel : Enum
+  file Helpdesk.Api/Incident.cs
+  email
+  phone
+  inPerson
+  generatedBySystem
+
 concept IncidentCategory : Enum
   file Helpdesk.Api/Incident.cs
   software
   hardware
   network
   database
+
+concept IncidentNoteType : Enum
+  file Helpdesk.Api/IncidentDetails.cs
+  fromAgent
+  fromCustomer
 
 concept IncidentPriority : Enum
   file Helpdesk.Api/Incident.cs
@@ -26,6 +38,26 @@ concept ResolutionType : Enum
   temporary
   permanent
   notAnIncident
+
+type Contact
+  file Helpdesk.Api/Incident.cs
+  contactChannel ContactChannel
+  firstName String optional
+  lastName String optional
+  emailAddress String optional
+  phoneNumber String optional
+
+type ContractDuration
+  file Helpdesk.Api/Customer.cs
+  start Date
+  end Date
+
+type IncidentNote
+  file Helpdesk.Api/IncidentDetails.cs
+  type IncidentNoteType
+  from Uuid
+  content String
+  visibleToCustomer Bool
 
 module HelpdeskApi
 

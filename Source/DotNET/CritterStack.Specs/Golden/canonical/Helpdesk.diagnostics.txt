@@ -9,8 +9,6 @@ GEN0004 Warning Unsupported | Helpdesk.Api/Program.cs | The recognized Aggregate
 GEN0004 Warning Unsupported | Helpdesk.Api/TryAssignPriorityHandler.cs | The recognized Handler artifact 'TryAssignPriorityHandler.LoadAsync(IncidentDetails, Marten.IDocumentSession)' cannot yet be represented by the Screenplay lowerer and was omitted
 GEN0004 Warning Unsupported | Helpdesk.Api/TryAssignPriorityHandler.cs | The recognized Reaction artifact 'TryAssignPriority' cannot yet be represented by the Screenplay lowerer and was omitted
 MARTEN0003 Information Unsupported | Helpdesk.Api/LogIncident.cs | Marten document 'Customer' is persisted, queried, or explicitly configured, but the current Screenplay language has no ordinary document-state declaration
-PLAY0165 Warning  |  | Unknown type 'Contact' on 'contact' of command 'LogIncident' - declare it with 'concept Contact : <Primitive>' or 'type Contact'
-PLAY0165 Warning  |  | Unknown type 'Contact' on 'contact' of event 'IncidentLogged' - declare it with 'concept Contact : <Primitive>' or 'type Contact'
 WOLVERINE0002 Information Unsupported | Helpdesk.Api/CategoriseIncident.cs | HTTP POST route '/api/incidents/categorise' for 'CategoriseIncident' is not represented by the current Screenplay language
 WOLVERINE0002 Information Unsupported | Helpdesk.Api/LogIncident.cs | HTTP POST route '/api/incidents' for 'LogIncident' is not represented by the current Screenplay language
 WOLVERINE0003 Information Unsupported | Helpdesk.Api/CategoriseIncident.cs | The expected stream version on 'CategoriseIncident' cannot be represented exactly by Screenplay concurrency
