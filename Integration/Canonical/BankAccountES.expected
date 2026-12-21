@@ -1,5 +1,5 @@
 # JasperFx/CritterStackSamples @ e28ef4a3c502e9b9983d0018c570a64e79046faa
-source-sha256: 3d9e513c0a5b65860b3f88efdf0388677add0a4d6d350f1019b6887fc67ecdc9
+source-sha256: 239ccb6b0a690cf8262eaf67ac89cfc6361dfc2283da9b186a7a5f27cf74d683
 source: command DepositFunds
 source: command WithdrawFunds
 source: command OpenAccount

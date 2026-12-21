@@ -17,6 +17,22 @@ public class when_composing_vogen_and_critter_stack_by_default : given.a_compose
     [Fact] void should_generate_the_vogen_uuid_concept() => _result.Source.ShouldContain("concept OrderId : Uuid");
     [Fact] void should_generate_the_vogen_text_concept() => _result.Source.ShouldContain("concept CustomerCode : String");
     [Fact] void should_resolve_the_command_concept_usage() => _result.Source.ShouldContain("id OrderId");
+    [Theory]
+    [InlineData("type Shipment")]
+    [InlineData("type Destination")]
+    void should_declare_composite_field_types_at_each_depth(string declaration) => _result.Source.ShouldContain(declaration);
+
+    [Theory]
+    [InlineData("CustomerCode")]
+    [InlineData("OrderStatus")]
+    void should_not_redeclare_concepts_as_composites(string name) => _result.Source.ShouldNotContain($"type {name}");
+
+    [Theory]
+    [InlineData("PLAY0165")]
+    [InlineData("DOTNETFT0001")]
+    [InlineData("DOTNETFT0002")]
+    void should_resolve_fields_in_composites(string code) =>
+        _result.Diagnostics.Where(diagnostic => string.Equals(diagnostic.Code, code, StringComparison.Ordinal)).ShouldBeEmpty();
     [Fact]
     void should_preserve_nullable_concept_usage()
     {

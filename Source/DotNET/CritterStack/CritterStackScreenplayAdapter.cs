@@ -42,11 +42,37 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
 
     /// <inheritdoc/>
     public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options) =>
-        ConceptTypeReferenceBinder.WithoutMissingConcepts(
-            [AnalyzeForComposition(context, options, useSharedPlacement: context.Projects.Any(_ => _.SourceContext is not null))])[0];
+        AnalyzeStandalone(context, options, useSharedPlacement: context.Projects.Any(_ => _.SourceContext is not null));
+
+    internal static AdapterContribution WithCompositeTypes(
+        DotNetAnalysisContext context,
+        AdapterContribution contribution,
+        IReadOnlyList<AdapterContribution> contributions)
+    {
+        var admitted = contribution.Facts.OfType<ArtifactFact>()
+            .Select(fact => fact.Definition.Key)
+            .Where(key => key.Kind != ArtifactKind.Concept)
+            .Distinct()
+            .ToLookup(key => key.Subject);
+        var roots = context.Projects
+            .SelectMany(project => new DotNetArtifactCatalog(project.Compilation).Types
+                .SelectMany(type => admitted[project.SubjectForType(type)].Select(key => KeyValuePair.Create(type, key))))
+            .ToArray();
+        var declared = contributions.SelectMany(_ => _.Facts).OfType<ArtifactFact>()
+            .Where(fact => fact.Definition.Key.Kind == ArtifactKind.Concept)
+            .Select(fact => fact.Subject)
+            .ToHashSet();
+        var observed = ConceptTypeReferenceBinder.ObserveFieldTypes(context, contribution, roots);
+        var closure = DotNetCompositeTypeFacts.EmitForArtifacts(roots, declared, context, observed);
+        return EnumConceptFacts.AddTo(context, observed with
+        {
+            Facts = [.. observed.Facts, .. closure.Facts],
+            Diagnostics = [.. observed.Diagnostics, .. closure.Diagnostics]
+        });
+    }
 
     internal AdapterContribution AnalyzeCompatibility(DotNetAnalysisContext context, DotNetAdapterOptions options) =>
-        ConceptTypeReferenceBinder.WithoutMissingConcepts([AnalyzeForComposition(context, options, useSharedPlacement: false)])[0];
+        AnalyzeStandalone(context, options, useSharedPlacement: false);
 
     /// <summary>
     /// Analyzes while retaining type subjects that independently composed adapters may contribute concepts for.
@@ -107,11 +133,17 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
             ? CritterStackSourcePlacement.Derive(context, options, placements, diagnostics)
             : CritterStackSourcePlacement.Compatibility(placements));
 
-        return EnumConceptFacts.AddTo(context, new AdapterContribution
+        return new AdapterContribution
         {
             Adapter = Identity,
             Facts = facts,
             Diagnostics = diagnostics
-        });
+        };
+    }
+
+    AdapterContribution AnalyzeStandalone(DotNetAnalysisContext context, DotNetAdapterOptions options, bool useSharedPlacement)
+    {
+        var contribution = AnalyzeForComposition(context, options, useSharedPlacement);
+        return ConceptTypeReferenceBinder.WithoutMissingTypes(context, [WithCompositeTypes(context, contribution, [contribution])])[0];
     }
 }

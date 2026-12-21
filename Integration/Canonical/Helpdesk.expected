@@ -1,5 +1,5 @@
 # JasperFx/CritterStackHelpDesk @ b67659dd7ca6d8ff07e7b9dad20affc4a37b6062
-source-sha256: 624f212b1049330287c8d5c20b9f841cb23af4a575fc96fbb243c9329054c437
+source-sha256: 79d7f10ee5db0eee41066f07581d1bacb612e754a6e5ace97828c960dbab2e7b
 source: concept IncidentCategory : Enum
 source: concept IncidentPriority : Enum
 source: concept IncidentStatus : Enum

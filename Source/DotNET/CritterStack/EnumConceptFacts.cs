@@ -16,7 +16,9 @@ static class EnumConceptFacts
     public static AdapterContribution AddTo(DotNetAnalysisContext context, AdapterContribution contribution)
     {
         var artifacts = contribution.Facts.OfType<ArtifactFact>().ToArray();
-        var referencedSubjects = ConceptTypeReferenceBinder.ReferencedSubjects(context, artifacts);
+        var referencedSubjects = ConceptTypeReferenceBinder.ReferencedSubjects(context, artifacts)
+            .Concat(CompositeMemberUses(contribution.Facts).Select(_ => _.ObservedTypeSubject).OfType<SubjectId>())
+            .ToHashSet();
         var concepts = artifacts
             .Where(_ => _.Definition.Key.Kind == ArtifactKind.Concept)
             .Select(_ => _.Subject)
@@ -100,8 +102,12 @@ static class EnumConceptFacts
             .OfType<ArtifactFact>()
             .SelectMany(_ => _.Definition.Properties)
             .Select(_ => _.Type)
-            .Where(type => !IsConceptReference(type, conceptSubjects) && !_primitiveNames.Contains(type.Name))
+            .Where(type => !IsConceptReference(type, conceptSubjects))
             .Select(_ => _.Name)
+            .Concat(CompositeMemberUses(contributions.SelectMany(_ => _.Facts))
+                .Where(type => type.ObservedScope is not null || type.ObservedTypeSubject is not { } subject || !conceptSubjects.Contains(subject))
+                .Select(_ => _.Name))
+            .Where(name => !_primitiveNames.Contains(name))
             .ToHashSet(StringComparer.Ordinal);
         var captured = ConceptsIn(contributions)
             .Where(_ => enumSubjects.Contains(_.Subject) && plainNames.Contains(_.Definition.Name))
@@ -146,6 +152,11 @@ static class EnumConceptFacts
         type.Subject is { } subject &&
         type.TargetArtifactKind is null or ArtifactKind.Concept &&
         conceptSubjects.Contains(subject);
+
+    static IEnumerable<TypeUseDefinition> CompositeMemberUses(IEnumerable<GenerationFact> facts) => facts
+        .OfType<ArtifactMemberTypeUseFact>()
+        .Where(_ => _.Definition.Member.Artifact.Kind == ArtifactKind.CompositeType)
+        .Select(_ => _.Definition.Type);
 
     static IEnumerable<ArtifactFact> ConceptsIn(IReadOnlyList<AdapterContribution> contributions) => contributions
         .SelectMany(_ => _.Facts)
