@@ -122,7 +122,7 @@ Runtime filters, conditional registrations, runtime-selected types, and null or 
 
 The adapter detects `PublishEventsToWolverine`, `ProcessEventsWithWolverineHandlersInStrictOrder`, `SubscribeToEvents`, `SubscribeToEvent<T>().TransformedTo<TMessage>()` and `UseFastEventForwarding` on recognized Wolverine/Marten owners. `WOLVERINE0027` reports the source location and resolvable types, but creates no Reaction, Consumer, Consumes or Cascades facts for forwarding. A bare `SubscribeToEvent<T>()` reports an incomplete transformation without claiming forwarding is enabled. Literal `UseFastEventForwarding = false` is silent. The HelpDesk 1.x spelling `EventForwardingToWolverine` is not recognized; the presence of that sample does not establish forwarding coverage.
 
-`[DeduplicatedWithResponse]`, `[AlwaysPublishResponse]` and `[Topic]` each produce `WOLVERINE0028` at the attribute. They add no response replay, deduplication, publication or routing execution facts.
+`[DeduplicatedWithResponse]` produces `WOLVERINE0028`, `[AlwaysPublishResponse]` produces `WOLVERINE0031` and `[Topic]` produces `WOLVERINE0032`, each at the attribute, so a handler carrying several gets one diagnostic per attribute. They add no response replay, deduplication, publication or routing execution facts.
 
 ### Diagnostic reference
 
@@ -140,9 +140,11 @@ These entries describe the cases above, not every use of a diagnostic code. Revi
 | `WOLVERINE0020` | `CompoundStageOmitted` | Information / Unsupported for resolved compound stages. |
 | `WOLVERINE0026` | `FailureStageConditionOmitted` | Warning / Unsupported; failure-only messages remain diagnostic-only. |
 | `WOLVERINE0027` | `EventForwardingOmitted` | Warning / Unsupported. |
-| `WOLVERINE0028` | `EndpointIdempotencyOmitted` | Warning / Unsupported. |
+| `WOLVERINE0028` | `EndpointIdempotencyOmitted` | Warning / Unsupported; response deduplication (`[DeduplicatedWithResponse]`) only. |
 | `WOLVERINE0029` | `AuthoredAbstractionUnresolved` | Warning / Unknown for unresolved authored traversal when explicitly enabled. |
 | `WOLVERINE0030` | `NaturalKeyIdentityOmitted` | Information / Unsupported, located at the property attribute. |
+| `WOLVERINE0031` | `AlwaysPublishResponseOmitted` | Warning / Unsupported; always-publish semantics (`[AlwaysPublishResponse]`) are not represented. |
+| `WOLVERINE0032` | `TopicRoutingOmitted` | Warning / Unsupported; topic routing (`[Topic]`) is not represented. |
 | `CRITTERSTACK0005` | `EnumNumbersNotPreserved` | Warning / Unsupported; the enum has aliased or out-of-int32 numbering, is not declared as a concept, and its uses keep the plain type name. |
 
 ## Declared Wolverine slice patterns
