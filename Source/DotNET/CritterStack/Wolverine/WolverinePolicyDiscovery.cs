@@ -9,12 +9,12 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverinePolicyDiscovery
 {
-    static readonly HashSet<string> _endpointPolicies =
-    [
-        WellKnownTypes.WolverineDeduplicatedWithResponseAttribute,
-        WellKnownTypes.WolverineAlwaysPublishResponseAttribute,
-        WellKnownTypes.WolverineTopicAttribute
-    ];
+    static readonly Dictionary<string, (string Code, string Meaning)> _endpointPolicies = new()
+    {
+        [WellKnownTypes.WolverineDeduplicatedWithResponseAttribute] = (WolverineDiagnosticCodes.EndpointIdempotencyOmitted, "controls response deduplication"),
+        [WellKnownTypes.WolverineAlwaysPublishResponseAttribute] = (WolverineDiagnosticCodes.AlwaysPublishResponseOmitted, "controls always-publish response semantics"),
+        [WellKnownTypes.WolverineTopicAttribute] = (WolverineDiagnosticCodes.TopicRoutingOmitted, "controls topic routing")
+    };
 
     public static IReadOnlyList<GenerationDiagnostic> Discover(
         DotNetProjectCompilation project,
@@ -53,15 +53,20 @@ internal static partial class WolverinePolicyDiscovery
         ISymbol owner,
         List<GenerationDiagnostic> diagnostics)
     {
-        foreach (var attribute in owner.GetAttributes().Where(_ => _.AttributeClass is { } type &&
-                     _endpointPolicies.Contains(DotNetSubjectIds.MetadataName(type))))
+        foreach (var attribute in owner.GetAttributes())
         {
+            if (attribute.AttributeClass is not { } type ||
+                !_endpointPolicies.TryGetValue(DotNetSubjectIds.MetadataName(type), out var policy))
+            {
+                continue;
+            }
+
             diagnostics.Add(new()
             {
-                Code = WolverineDiagnosticCodes.EndpointIdempotencyOmitted,
+                Code = policy.Code,
                 Severity = GenerationDiagnosticSeverity.Warning,
                 Outcome = GenerationDiagnosticOutcome.Unsupported,
-                Message = $"Wolverine policy '{attribute.AttributeClass!.Name}' controls response deduplication, publication, or routing; this behavior is not represented",
+                Message = $"Wolverine policy '{type.Name}' {policy.Meaning}; this behavior is not represented",
                 Source = AttributeSource(attribute, project),
                 Subject = subject
             });

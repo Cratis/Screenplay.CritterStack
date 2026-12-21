@@ -148,7 +148,7 @@ public static class WolverineDiagnosticCodes
     public const string EventForwardingOmitted = "WOLVERINE0027";
 
     /// <summary>
-    /// Authored response replay, always-publish, or topic-routing semantics could not be represented.
+    /// Authored response deduplication ([DeduplicatedWithResponse]) semantics could not be represented.
     /// </summary>
     public const string EndpointIdempotencyOmitted = "WOLVERINE0028";
 
@@ -161,4 +161,14 @@ public static class WolverineDiagnosticCodes
     /// An aggregate's natural-key identity could not be represented without guessing a stream identity.
     /// </summary>
     public const string NaturalKeyIdentityOmitted = "WOLVERINE0030";
+
+    /// <summary>
+    /// Authored always-publish response ([AlwaysPublishResponse]) semantics could not be represented.
+    /// </summary>
+    public const string AlwaysPublishResponseOmitted = "WOLVERINE0031";
+
+    /// <summary>
+    /// Authored topic routing ([Topic]) semantics could not be represented.
+    /// </summary>
+    public const string TopicRoutingOmitted = "WOLVERINE0032";
 }
