@@ -109,6 +109,9 @@ public sealed class CritterStackScreenplayGenerator(
         CritterStackScreenplayOptions options,
         bool useCompatibilityPlacement)
     {
+        var hasCombinedAdapter = adapters.Any(adapter => adapter is CritterStackScreenplayAdapter);
+        RejectOverlappingCoverage(hasCombinedAdapter);
+
         var context = new DotNetAnalysisContext(projects);
         var adapterOptions = new DotNetAdapterOptions
         {
@@ -116,26 +119,43 @@ public sealed class CritterStackScreenplayGenerator(
             Module = options.Module,
             NamespaceSegmentsToSkip = options.NamespaceSegmentsToSkip
         };
+        var generationOptions = new ScreenplayGenerationOptions
+        {
+            Domain = options.Domain ?? (projects.Count == 1 ? projects[0].Name : "Application")
+        };
+        if (!hasCombinedAdapter && adapters.Any(adapter => adapter is IDescribedDotNetScreenplayAdapter))
+        {
+            var roster = adapters.Select(adapter => adapter is IDescribedDotNetScreenplayAdapter described
+                ? DotNetAdapterRegistration.For(described)
+                : DotNetAdapterRegistration.ForLegacy(adapter));
+            return generator.Generate(DotNetAdapterRunner.Run(roster, context, adapterOptions), generationOptions);
+        }
+
         var implementations = options.FollowAuthoredAbstractions ? new AuthoredImplementationManifest(context) : null;
         var analyses = adapters
             .Where(_ => _.CanAnalyze(context))
             .Select(adapter => (Adapter: adapter, Contribution: adapter switch
             {
                 CritterStackScreenplayAdapter critterStack => critterStack.AnalyzeForComposition(context, adapterOptions, useSharedPlacement: !useCompatibilityPlacement, implementations: implementations),
-                MartenScreenplayAdapter marten => marten.AnalyzeForComposition(context, adapterOptions),
                 _ => adapter.Analyze(context, adapterOptions)
             }))
             .ToArray();
         var contributions = analyses.Select(_ => _.Contribution).ToArray();
-        var withComposites = analyses.Select(analysis => analysis.Adapter is CritterStackScreenplayAdapter or MartenScreenplayAdapter
+        var withComposites = analyses.Select(analysis => analysis.Adapter is CritterStackScreenplayAdapter
             ? CritterStackScreenplayAdapter.WithCompositeTypes(context, analysis.Contribution, contributions)
             : analysis.Contribution);
         var boundContributions = ConceptTypeReferenceBinder.WithoutConflictingConcepts(
             ConceptTypeReferenceBinder.Bind(context, [.. withComposites]));
-        var domain = options.Domain ?? (projects.Count == 1 ? projects[0].Name : "Application");
-
         return generator.Generate(
             ConceptTypeReferenceBinder.WithoutMissingTypes(context, boundContributions),
-            new ScreenplayGenerationOptions { Domain = domain });
+            generationOptions);
+    }
+
+    void RejectOverlappingCoverage(bool hasCombinedAdapter)
+    {
+        if (hasCombinedAdapter && adapters.Any(adapter => adapter is MartenScreenplayAdapter or WolverineScreenplayAdapter or WolverineMartenScreenplayAdapter))
+        {
+            throw new OverlappingCritterStackAdapters();
+        }
     }
 }

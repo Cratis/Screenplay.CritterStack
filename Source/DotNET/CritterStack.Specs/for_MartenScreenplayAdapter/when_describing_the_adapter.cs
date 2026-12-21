@@ -18,9 +18,18 @@ public class when_describing_the_adapter : Specification
     [Fact] void should_declare_only_current_atomic_fact_families() => _descriptor.EmittedFactCapabilities.ShouldContainOnly(
         GenerationFactCapability.Artifact,
         GenerationFactCapability.ArtifactPlacement,
-        GenerationFactCapability.ArtifactMemberDeclaration,
-        GenerationFactCapability.ArtifactMemberTypeUse,
         GenerationFactCapability.ConceptRepresentation,
         GenerationFactCapability.Relationship,
-        GenerationFactCapability.TypeUseBinding);
+        GenerationFactCapability.BackendScope,
+        GenerationFactCapability.ArtifactUsageDeclaration,
+        GenerationFactCapability.MethodArtifactUsage,
+        GenerationFactCapability.ArtifactDeclaration,
+        GenerationFactCapability.ArtifactMemberDeclaration,
+        GenerationFactCapability.ArtifactMemberTypeUse,
+        GenerationFactCapability.ArtifactMemberRoleSelection,
+        GenerationFactCapability.TypeUseBinding,
+        GenerationFactCapability.TypeUseBindingPolicy,
+        GenerationFactCapability.TypeUseTargetOmitted,
+        GenerationFactCapability.MethodFactSupport,
+        GenerationFactCapability.OccurrenceOmissionDiagnostic);
 }

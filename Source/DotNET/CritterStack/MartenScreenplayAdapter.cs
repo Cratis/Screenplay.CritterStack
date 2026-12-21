@@ -40,11 +40,20 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         [
             GenerationFactCapability.Artifact,
             GenerationFactCapability.ArtifactPlacement,
-            GenerationFactCapability.ArtifactMemberDeclaration,
-            GenerationFactCapability.ArtifactMemberTypeUse,
             GenerationFactCapability.ConceptRepresentation,
             GenerationFactCapability.Relationship,
-            GenerationFactCapability.TypeUseBinding
+            GenerationFactCapability.BackendScope,
+            GenerationFactCapability.ArtifactUsageDeclaration,
+            GenerationFactCapability.MethodArtifactUsage,
+            GenerationFactCapability.ArtifactDeclaration,
+            GenerationFactCapability.ArtifactMemberDeclaration,
+            GenerationFactCapability.ArtifactMemberTypeUse,
+            GenerationFactCapability.ArtifactMemberRoleSelection,
+            GenerationFactCapability.TypeUseBinding,
+            GenerationFactCapability.TypeUseBindingPolicy,
+            GenerationFactCapability.TypeUseTargetOmitted,
+            GenerationFactCapability.MethodFactSupport,
+            GenerationFactCapability.OccurrenceOmissionDiagnostic
         ]
     };
 
@@ -73,13 +82,32 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
     }
 
     /// <inheritdoc/>
-    public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options)
+    public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options) =>
+        WithCompositeTypes(context, AnalyzeForComposition(context, options));
+
+    static AdapterContribution WithCompositeTypes(DotNetAnalysisContext context, AdapterContribution contribution)
     {
-        var contribution = AnalyzeForComposition(context, options);
-        return ConceptTypeReferenceBinder.WithoutMissingTypes(context, [CritterStackScreenplayAdapter.WithCompositeTypes(context, contribution, [contribution])])[0];
+        var artifacts = contribution.Facts.Select(fact => fact switch
+        {
+            ArtifactDeclarationFact declaration => declaration.Definition.Artifact,
+            ArtifactFact artifact => artifact.Definition.Key,
+            _ => null
+        }).OfType<ArtifactKey>().Distinct().ToArray();
+        var admitted = artifacts.Where(key => key.Kind != ArtifactKind.Concept).ToLookup(key => key.Subject);
+        var roots = context.Projects
+            .SelectMany(project => new DotNetArtifactCatalog(project.Compilation).Types
+                .SelectMany(type => admitted[project.SubjectForType(type)].Select(key => KeyValuePair.Create(type, key))))
+            .ToArray();
+        var declared = artifacts.Where(key => key.Kind == ArtifactKind.Concept).Select(key => key.Subject).ToHashSet();
+        var closure = DotNetCompositeTypeFacts.EmitForArtifacts(roots, declared, context, contribution);
+        return EnumConceptFacts.AddToNative(context, contribution with
+        {
+            Facts = [.. contribution.Facts, .. closure.Facts],
+            Diagnostics = [.. contribution.Diagnostics, .. closure.Diagnostics]
+        });
     }
 
-    internal AdapterContribution AnalyzeForComposition(DotNetAnalysisContext context, DotNetAdapterOptions options)
+    AdapterContribution AnalyzeForComposition(DotNetAnalysisContext context, DotNetAdapterOptions options)
     {
         var facts = new List<GenerationFact>();
         var diagnostics = new List<GenerationDiagnostic>();
@@ -92,14 +120,11 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         foreach (var project in context.Projects)
         {
             var subjectCheckpoint = subjects.Checkpoint();
-            var marten = MartenFacts.Discover(project, options, Identity, subjects, stores);
-            var documents = MartenDocumentFacts.Discover(
-                project,
-                Identity,
-                subjects,
-                marten.Documents,
-                ownership,
-                includeIntegrationApis: false);
+            var marten = MartenFacts.Discover(new MartenCollectedFacts(project, options, Identity, subjects) { NativeContext = context }, stores);
+            var observations = new MartenDocumentObservations(project, Identity, ownership)
+                .Discover(MartenProjectionDiscovery.Discover(project, Identity, stores));
+            var documents = new MartenDocumentCandidates(project, context, subjects).Discover(observations);
+            var reads = new MartenSessionReadFacts(project, Identity, subjects, ownership).Emit(observations);
             if (subjects.HasBlockingDiagnosticsSince(subjectCheckpoint))
             {
                 continue;
@@ -107,6 +132,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
 
             facts.AddRange(marten.Facts);
             facts.AddRange(documents.Facts);
+            facts.AddRange(reads);
             diagnostics.AddRange(marten.Diagnostics);
             diagnostics.AddRange(documents.Diagnostics);
             placements.AddRange(marten.Placements ?? []);
