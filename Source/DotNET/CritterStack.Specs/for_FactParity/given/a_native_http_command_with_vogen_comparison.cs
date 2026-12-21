@@ -78,9 +78,7 @@ public abstract class a_native_http_command_with_vogen_comparison : a_native_htt
         // TEST-ONLY oracle snapshot: the established compatibility composition (bind to the independent concept, then drop missing ones) wrapped
         // into an admitted snapshot, because legacy marten:/wolverine: fact ids cannot pass real runner admission. Native admission stays real.
         var legacy = new CritterStackScreenplayAdapter();
-        var composed = ConceptTypeReferenceBinder.WithoutMissingTypes(
-            context,
-            ConceptTypeReferenceBinder.Bind(context, [legacy.Analyze(context, new()), VogenContribution]));
+        var composed = legacy_oracle_snapshot.ComposeCompatibility(context, VogenContribution);
         Oracle = new ScreenplayDefinitionGenerator().Generate(
             LegacyOracleSnapshot([(bridge.Descriptor with { Identity = legacy.Identity }, composed[0]), (vogen.Descriptor, composed[1])]),
             new() { Domain = "FactParity" });

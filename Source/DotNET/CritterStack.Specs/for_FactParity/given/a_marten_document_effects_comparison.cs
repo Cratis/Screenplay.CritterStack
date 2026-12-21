@@ -92,6 +92,33 @@ public abstract class a_marten_document_effects_comparison : Specification
 
     protected static string Artifacts(GeneratedScreenplayDefinition result) => JsonSerializer.Serialize(Definitions(result));
 
+    // Documented, accepted difference (decision-gap10-enum-concept-kind.md): native binds a member to the kind of its declared target; the
+    // compatibility reader leaves TargetArtifactKind null. Composite field types (#149) are such targets, so only that field is excluded here;
+    // HasOnlyTheDocumentedBindingKindDelta pins its exact shape.
+    protected static string ArtifactsWithoutBindingKinds(GeneratedScreenplayDefinition result) => JsonSerializer.Serialize(Definitions(result)
+        .Select(definition => definition with
+        {
+            Properties = [.. definition.Properties.Select(property => property with { Type = property.Type with { TargetArtifactKind = null } })]
+        }));
+
+    protected static bool HasOnlyTheDocumentedBindingKindDelta(GeneratedScreenplayDefinition actual, GeneratedScreenplayDefinition expected)
+    {
+        var targets = Definitions(actual)
+            .Where(definition => definition.Key.Kind is ArtifactKind.Concept or ArtifactKind.CompositeType)
+            .ToLookup(definition => definition.Key.Subject, definition => (ArtifactKind?)definition.Key.Kind);
+        return Types(actual).Zip(Types(expected), (native, compatibility) => compatibility.TargetArtifactKind is null
+                ? BindsToItsDeclaredTarget(native, targets)
+                : native.TargetArtifactKind == compatibility.TargetArtifactKind)
+            .All(_ => _);
+    }
+
+    static bool BindsToItsDeclaredTarget(TypeReferenceDefinition type, ILookup<SubjectId, ArtifactKind?> targets) =>
+        type.Subject is null ? type.TargetArtifactKind is null : targets[type.Subject].Contains(type.TargetArtifactKind);
+
+    static IEnumerable<TypeReferenceDefinition> Types(GeneratedScreenplayDefinition result) => Definitions(result)
+        .SelectMany(definition => definition.Properties)
+        .Select(property => property.Type);
+
     protected static string Relationships(GeneratedScreenplayDefinition result) =>
         JsonSerializer.Serialize(result.Graph.Relationships.SelectMany(relationship => relationship.Definitions));
 

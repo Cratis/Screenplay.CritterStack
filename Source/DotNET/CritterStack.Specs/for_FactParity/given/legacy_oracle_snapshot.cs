@@ -6,6 +6,21 @@ namespace Cratis.CritterStack.Screenplay.for_FactParity.given;
 // Test only: legacy marten:/wolverine: fact IDs cannot pass the combined adapter's prefix validator.
 static class legacy_oracle_snapshot
 {
+    /// <summary>
+    /// Composes the compatibility adapter with an independent concept producer as the public facade does: the composite closure (#149)
+    /// sees the roster's concepts, then references bind to the independent concepts and missing ones are dropped.
+    /// </summary>
+    /// <param name="context">The analysis context.</param>
+    /// <param name="independent">The independent concept producer's contribution.</param>
+    /// <returns>The compatibility and independent contributions.</returns>
+    public static IReadOnlyList<AdapterContribution> ComposeCompatibility(DotNetAnalysisContext context, AdapterContribution independent)
+    {
+        var compatibility = new CritterStackScreenplayAdapter().AnalyzeForComposition(context, new(), useSharedPlacement: context.Projects.Any(_ => _.SourceContext is not null));
+        return ConceptTypeReferenceBinder.WithoutMissingTypes(
+            context,
+            ConceptTypeReferenceBinder.Bind(context, [CritterStackScreenplayAdapter.WithCompositeTypes(context, compatibility, [compatibility, independent]), independent]));
+    }
+
     public static AdapterRunSnapshot Create(IEnumerable<(AdapterDescriptor Descriptor, AdapterContribution Contribution)> contributions) => new()
     {
         Adapters =

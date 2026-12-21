@@ -158,9 +158,7 @@ public class a_marten_concept_comparison : Specification
         Expected = generator.Generate(legacy_oracle_snapshot.Create([(legacyDescriptor, compatibility)]), generation);
 
         // Keep the public compatibility composition, then take a test-only snapshot without changing its facts.
-        var composed = ConceptTypeReferenceBinder.WithoutMissingTypes(
-            analysis,
-            ConceptTypeReferenceBinder.Bind(analysis, [compatibility, vogen.Analyze(analysis, adapterOptions)]));
+        var composed = legacy_oracle_snapshot.ComposeCompatibility(analysis, vogen.Analyze(analysis, adapterOptions));
         ExpectedWithVogen = generator.Generate(legacy_oracle_snapshot.Create([(legacyDescriptor, composed[0]), (vogen.Descriptor, composed[1])]), generation);
         MartenOnly = new CritterStackScreenplayGenerator([marten]).Generate([project], options);
         MartenThenVogen = new CritterStackScreenplayGenerator([marten, vogen]).Generate([project], options);
@@ -199,12 +197,22 @@ public class a_marten_concept_comparison : Specification
         Relationships(actual) == Relationships(expected);
 
     // Documented, accepted difference (decision-gap10-enum-concept-kind.md, Revision 2026-11-24): native binds a concept-typed member to Concept;
-    // the compatibility reader leaves TargetArtifactKind null. Only that one field is excluded below; this check pins its exact shape.
-    protected static bool HasOnlyTheDocumentedConceptKindDelta(GeneratedScreenplayDefinition actual, GeneratedScreenplayDefinition expected) => Types(actual)
-        .Zip(Types(expected), (native, compatibility) => compatibility.TargetArtifactKind is null
-            ? native.TargetArtifactKind == (native.Subject is null ? null : ArtifactKind.Concept)
-            : native.TargetArtifactKind == compatibility.TargetArtifactKind)
-        .All(_ => _);
+    // the compatibility reader leaves TargetArtifactKind null. Composite field types (#149) bind the same way, to their declared CompositeType.
+    // Only that one field is excluded below; this check pins its exact shape.
+    protected static bool HasOnlyTheDocumentedConceptKindDelta(GeneratedScreenplayDefinition actual, GeneratedScreenplayDefinition expected)
+    {
+        var targets = Definitions(actual)
+            .Where(definition => definition.Key.Kind is ArtifactKind.Concept or ArtifactKind.CompositeType)
+            .ToLookup(definition => definition.Key.Subject, definition => (ArtifactKind?)definition.Key.Kind);
+        return Types(actual)
+            .Zip(Types(expected), (native, compatibility) => compatibility.TargetArtifactKind is null
+                ? BindsToItsDeclaredTarget(native, targets)
+                : native.TargetArtifactKind == compatibility.TargetArtifactKind)
+            .All(_ => _);
+    }
+
+    static bool BindsToItsDeclaredTarget(TypeReferenceDefinition type, ILookup<SubjectId, ArtifactKind?> targets) =>
+        type.Subject is null ? type.TargetArtifactKind is null : targets[type.Subject].Contains(type.TargetArtifactKind);
 
     protected static bool NativeBindsConceptWhereCompatibilityIsNull(GeneratedScreenplayDefinition actual, GeneratedScreenplayDefinition expected) => Types(actual)
         .Zip(Types(expected))

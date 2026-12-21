@@ -63,8 +63,10 @@ public class when_marten_projections_and_sessions_use_documents : given.a_marten
 
     void Because() => Compare(Application);
 
-    [Fact] void should_preserve_every_artifact_definition() => Artifacts(Native).ShouldEqual(Artifacts(Expected));
-    [Fact] void should_preserve_every_artifact_definition_in_reverse_order() => Artifacts(Reverse).ShouldEqual(Artifacts(Expected));
+    [Fact] void should_preserve_every_artifact_definition() => ArtifactsWithoutBindingKinds(Native).ShouldEqual(ArtifactsWithoutBindingKinds(Expected));
+    [Fact] void should_preserve_every_artifact_definition_in_reverse_order() => ArtifactsWithoutBindingKinds(Reverse).ShouldEqual(ArtifactsWithoutBindingKinds(Expected));
+    [Fact] void should_only_bind_the_documented_target_kinds() => HasOnlyTheDocumentedBindingKindDelta(Native, Expected).ShouldBeTrue();
+    [Fact] void should_only_bind_the_documented_target_kinds_in_reverse_order() => HasOnlyTheDocumentedBindingKindDelta(Reverse, Expected).ShouldBeTrue();
     [Fact] void should_preserve_every_relationship_definition() => Relationships(Native).ShouldEqual(Relationships(Expected));
     [Fact] void should_preserve_every_relationship_definition_in_reverse_order() => Relationships(Reverse).ShouldEqual(Relationships(Expected));
     [Fact] void should_preserve_complete_diagnostics() => Diagnostics(Native).ShouldEqual(Diagnostics(Expected));
@@ -75,5 +77,7 @@ public class when_marten_projections_and_sessions_use_documents : given.a_marten
     [Fact] void should_preserve_verification_status_in_reverse_order() => Reverse.IsSuccess.ShouldEqual(Expected.IsSuccess);
     [Fact] void should_admit_every_marten_fact_in_the_public_roster() => Public.Diagnostics.ShouldNotContain(_ => _.Code == "DOTNETADAPTER007");
     [Fact] void should_print_the_same_source_in_the_public_roster() => Public.Source.ShouldEqual(Native.Source);
-    [Fact] void should_not_emit_compatibility_document_artifacts() => Contribution.Facts.OfType<ArtifactFact>().Where(fact => fact.Definition.Key.Kind != ArtifactKind.Concept).ShouldBeEmpty();
+
+    // Composite field types (#149) are declared only through DotNetCompositeTypeFacts' ArtifactFact; documents stay native declarations.
+    [Fact] void should_not_emit_compatibility_document_artifacts() => Contribution.Facts.OfType<ArtifactFact>().Where(fact => fact.Definition.Key.Kind is not (ArtifactKind.Concept or ArtifactKind.CompositeType)).ShouldBeEmpty();
 }

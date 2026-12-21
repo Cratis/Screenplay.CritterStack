@@ -63,10 +63,12 @@ public class when_aggregate_projections_emit_native_declarations : application
     [Fact] void should_preserve_printed_source_in_reverse_order() => _reverse.Source.ShouldEqual(_expected.Source);
     [Fact] void should_preserve_verification_status() => _actual.IsSuccess.ShouldEqual(_expected.IsSuccess);
     [Fact] void should_preserve_verification_status_in_reverse_order() => _reverse.IsSuccess.ShouldEqual(_expected.IsSuccess);
-    [Fact] void should_not_emit_compatibility_projection_artifacts() => _native.Facts.OfType<ArtifactFact>().Where(fact => fact.Definition.Key.Kind != ArtifactKind.Concept).ShouldBeEmpty();
 
-    // Accepted metadata delta: decision-gap10-enum-concept-kind.md, Revision 2026-11-24.
-    [Fact] void should_keep_the_accepted_native_concept_discriminator() => BoundTypes(_actual).Select(type => type.TargetArtifactKind).Distinct().ShouldContainOnly(ArtifactKind.Concept);
+    // Composite field types (#149) are declared only through DotNetCompositeTypeFacts' ArtifactFact; projections stay native declarations.
+    [Fact] void should_not_emit_compatibility_projection_artifacts() => _native.Facts.OfType<ArtifactFact>().Where(fact => fact.Definition.Key.Kind is not (ArtifactKind.Concept or ArtifactKind.CompositeType)).ShouldBeEmpty();
+
+    // Accepted metadata delta: decision-gap10-enum-concept-kind.md, Revision 2026-11-24. Native binds the composite field type (#149) by its kind too.
+    [Fact] void should_keep_the_accepted_native_concept_discriminator() => BoundTypes(_actual).Select(type => type.TargetArtifactKind).Distinct().ShouldContainOnly(ArtifactKind.Concept, ArtifactKind.CompositeType);
     [Fact] void should_keep_the_accepted_compatibility_null_discriminator() => BoundTypes(_expected).Select(type => type.TargetArtifactKind).Distinct().ShouldContainOnly((ArtifactKind?)null);
     [Fact] void should_not_change_discriminators_on_unbound_types() => Definitions(_actual).SelectMany(definition => definition.Properties).Where(property => property.Type.Subject is null).ShouldEachConformTo(property => property.Type.TargetArtifactKind is null);
     [Fact] void should_declare_both_aggregate_occurrences() => _native.Facts.OfType<ArtifactDeclarationFact>().Count(fact => fact.Definition.Artifact.Kind == ArtifactKind.Aggregate).ShouldEqual(2);

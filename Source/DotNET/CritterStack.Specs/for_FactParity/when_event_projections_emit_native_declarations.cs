@@ -27,7 +27,9 @@ public class when_event_projections_emit_native_declarations : application
     [Fact] void should_preserve_complete_diagnostics() => diagnostic_parity.Meaning(_actual.Diagnostics).ShouldEqual(diagnostic_parity.Meaning(_expected.Diagnostics));
     [Fact] void should_preserve_printed_source() => _actual.Source.ShouldEqual(_expected.Source);
     [Fact] void should_preserve_verification_status() => _actual.IsSuccess.ShouldEqual(_expected.IsSuccess);
-    [Fact] void should_not_emit_compatibility_projection_artifacts() => _native.Facts.OfType<ArtifactFact>().ShouldBeEmpty();
+
+    // Composite field types (#149), here the authored AsyncOptions stub, are declared only through DotNetCompositeTypeFacts' ArtifactFact.
+    [Fact] void should_not_emit_compatibility_projection_artifacts() => _native.Facts.OfType<ArtifactFact>().Where(fact => fact.Definition.Key.Kind != ArtifactKind.CompositeType).ShouldBeEmpty();
     [Fact] void should_declare_conventional_projection_once() => Declarations(ArtifactKind.Projection, "ConventionalProjection").Select(fact => fact.Definition.Artifact).Distinct().Count().ShouldEqual(1);
     [Fact] void should_declare_switch_projection_once() => Declarations(ArtifactKind.Projection, "SwitchProjection").Select(fact => fact.Definition.Artifact).Distinct().Count().ShouldEqual(1);
     [Fact] void should_not_declare_an_unregistered_empty_projection() => Declarations(ArtifactKind.Projection, "EmptyProjection").ShouldBeEmpty();
