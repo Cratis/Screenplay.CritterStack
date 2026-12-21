@@ -40,29 +40,46 @@ static class ConceptTypeReferenceBinder
         ];
     }
 
-    /// <summary>
-    /// Removes type subjects that do not resolve to a concept contributed by any of the contributions.
-    /// </summary>
-    /// <remarks>
-    /// Method-backed properties bind source-owned types so enum concepts can be discovered. A type that is
-    /// not composed as a concept (for example a [Flags] enum, a generated enum, an authored record, or a value
-    /// object without its concept adapter) keeps its name, shape, and optionality without a concept reference,
-    /// instead of making the lowerer omit the whole artifact. Enum concepts whose concept name collides with another
-    /// subject's concept, or whose name is printed for a different type without a concept reference, are removed first,
-    /// so their uses are normalized the same way.
-    /// </remarks>
-    /// <param name="contributions">The contributions to normalize together.</param>
-    /// <returns>The contributions whose property type subjects all reference contributed concepts.</returns>
-    public static IReadOnlyList<AdapterContribution> WithoutMissingConcepts(IReadOnlyList<AdapterContribution> contributions)
+    public static IReadOnlyList<AdapterContribution> WithoutConflictingConcepts(IReadOnlyList<AdapterContribution> contributions) =>
+        EnumConceptFacts.WithoutCapturedNames(EnumConceptFacts.WithoutConflictingNames(contributions));
+
+    public static AdapterContribution ObserveFieldTypes(
+        DotNetAnalysisContext context,
+        AdapterContribution contribution,
+        IReadOnlyList<KeyValuePair<INamedTypeSymbol, ArtifactKey>> roots)
     {
-        contributions = EnumConceptFacts.WithoutCapturedNames(EnumConceptFacts.WithoutConflictingNames(contributions));
-        var conceptSubjects = contributions
+        var types = roots.ToLookup(root => root.Value, root => root.Key);
+        return contribution with
+        {
+            Facts =
+            [
+                .. contribution.Facts.Select(fact => fact is ArtifactFact artifact &&
+                    types[artifact.Definition.Key].FirstOrDefault() is { } sourceType
+                        ? RewriteProperties(artifact, sourceType, (property, sourceProperty) => ObserveFieldType(context, property, sourceProperty))
+                        : fact)
+            ]
+        };
+    }
+
+    /// <summary>
+    /// Keeps the plain name, shape, and optionality of properties whose exact type is not declared as a value type.
+    /// </summary>
+    /// <param name="context">The analysis context identifying enums intentionally left as plain names.</param>
+    /// <param name="contributions">The contributions after concept and composite nomination.</param>
+    /// <returns>The contributions whose property type subjects all reference declared value types.</returns>
+    public static IReadOnlyList<AdapterContribution> WithoutMissingTypes(DotNetAnalysisContext context, IReadOnlyList<AdapterContribution> contributions)
+    {
+        var valueSubjects = contributions
             .SelectMany(_ => _.Facts)
             .OfType<ArtifactFact>()
-            .Where(_ => _.Definition.Key.Kind == ArtifactKind.Concept)
+            .Where(_ => _.Definition.Key.Kind is ArtifactKind.Concept or ArtifactKind.CompositeType)
             .Select(_ => _.Subject)
             .ToHashSet();
-        bool IsMissing(PropertyDefinition property) => property.Type.Subject is { } subject && !conceptSubjects.Contains(subject);
+        var unnamedEnums = SourceTypes(context)
+            .Where(pair => pair.Value.TypeKind == TypeKind.Enum && !valueSubjects.Contains(pair.Key))
+            .Select(pair => pair.Key)
+            .ToHashSet();
+        bool IsMissing(PropertyDefinition property) => property.Type.Subject is { } subject && !valueSubjects.Contains(subject);
 
         return
         [
@@ -70,8 +87,9 @@ static class ConceptTypeReferenceBinder
             {
                 Facts =
                 [
-                    .. contribution.Facts.Select(fact => fact is ArtifactFact artifact && artifact.Definition.Properties.Any(IsMissing)
-                        ? artifact with
+                    .. contribution.Facts.Select(fact => fact switch
+                    {
+                        ArtifactFact artifact when artifact.Definition.Properties.Any(IsMissing) => artifact with
                         {
                             Definition = artifact.Definition with
                             {
@@ -82,8 +100,14 @@ static class ConceptTypeReferenceBinder
                                         : property)
                                 ]
                             }
-                        }
-                        : fact)
+                        },
+                        ArtifactMemberTypeUseFact member when member.Definition.Member.Artifact.Kind == ArtifactKind.CompositeType &&
+                            member.Definition.Type is { ObservedScope: null, Nodes: null, ObservedTypeSubject: { } subject } && unnamedEnums.Contains(subject) => member with
+                        {
+                            Definition = member.Definition with { Type = member.Definition.Type with { ObservedTypeSubject = null } }
+                        },
+                        _ => fact
+                    })
                 ]
             })
         ];
@@ -121,16 +145,21 @@ static class ConceptTypeReferenceBinder
         IReadOnlySet<SubjectId> conceptSubjects,
         Dictionary<SubjectId, INamedTypeSymbol> sourceTypes)
     {
-        if (!sourceTypes.TryGetValue(artifact.Subject, out var sourceType))
-        {
-            return artifact;
-        }
+        return sourceTypes.TryGetValue(artifact.Subject, out var sourceType)
+            ? RewriteProperties(artifact, sourceType, (property, sourceProperty) => BindProperty(context, property, conceptSubjects, sourceProperty))
+            : artifact;
+    }
 
+    static ArtifactFact RewriteProperties(
+        ArtifactFact artifact,
+        INamedTypeSymbol sourceType,
+        Func<PropertyDefinition, IPropertySymbol, PropertyDefinition> rewrite)
+    {
         var sourceProperties = PropertiesOf(sourceType)
             .GroupBy(_ => PropertyName(_.Name), StringComparer.Ordinal)
             .ToDictionary(_ => _.Key, _ => _.First(), StringComparer.Ordinal);
         var properties = artifact.Definition.Properties
-            .Select(property => BindProperty(context, property, conceptSubjects, sourceProperties))
+            .Select(property => sourceProperties.TryGetValue(property.Name, out var sourceProperty) ? rewrite(property, sourceProperty) : property)
             .ToArray();
 
         return artifact with { Definition = artifact.Definition with { Properties = properties } };
@@ -140,17 +169,21 @@ static class ConceptTypeReferenceBinder
         DotNetAnalysisContext context,
         PropertyDefinition property,
         IReadOnlySet<SubjectId> conceptSubjects,
-        Dictionary<string, IPropertySymbol> sourceProperties)
+        IPropertySymbol sourceProperty)
     {
-        if (!sourceProperties.TryGetValue(property.Name, out var sourceProperty))
-        {
-            return property;
-        }
-
         var type = DotNetTypeShapes.TypeReferenceFor(sourceProperty.Type, context);
         return type.Subject is not null && conceptSubjects.Contains(type.Subject)
             ? property with { Type = type }
             : property;
+    }
+
+    static PropertyDefinition ObserveFieldType(DotNetAnalysisContext context, PropertyDefinition property, IPropertySymbol sourceProperty)
+    {
+        var observed = DotNetTypeShapes.TypeReferenceFor(sourceProperty.Type, context);
+        return property.Type.Subject is null && observed.Subject is not null &&
+            string.Equals(property.Type.Name, observed.Name, StringComparison.Ordinal) && property.Type.IsCollection == observed.IsCollection
+                ? property with { Type = property.Type with { Subject = observed.Subject } }
+                : property;
     }
 
     static IEnumerable<IPropertySymbol> PropertiesOf(INamedTypeSymbol type)

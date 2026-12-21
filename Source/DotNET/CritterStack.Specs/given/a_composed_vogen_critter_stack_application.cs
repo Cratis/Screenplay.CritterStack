@@ -49,7 +49,9 @@ public class a_composed_vogen_critter_stack_application : Specification
         }
 
         public enum OrderStatus { Draft, Placed }
-        public sealed record PlaceOrder(OrderId Id, CustomerCode Code, CustomerCode? ReferralCode, OrderStatus Status = OrderStatus.Draft);
+        public sealed record Destination(CustomerCode Code, OrderStatus Status);
+        public sealed record Shipment(Destination Destination);
+        public sealed record PlaceOrder(OrderId Id, CustomerCode Code, CustomerCode? ReferralCode, Shipment Shipment, OrderStatus Status = OrderStatus.Draft);
         public sealed record Order(OrderId Id, CustomerCode Code, CustomerCode? ReferralCode, OrderStatus Status = OrderStatus.Draft);
 
         public static class PlaceOrderHandler

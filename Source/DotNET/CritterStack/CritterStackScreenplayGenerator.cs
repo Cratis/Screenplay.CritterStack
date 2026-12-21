@@ -117,17 +117,25 @@ public sealed class CritterStackScreenplayGenerator(
             NamespaceSegmentsToSkip = options.NamespaceSegmentsToSkip
         };
         var implementations = options.FollowAuthoredAbstractions ? new AuthoredImplementationManifest(context) : null;
-        var contributions = adapters
+        var analyses = adapters
             .Where(_ => _.CanAnalyze(context))
-            .Select(adapter => adapter is CritterStackScreenplayAdapter critterStackAdapter
-                ? critterStackAdapter.AnalyzeForComposition(context, adapterOptions, useSharedPlacement: !useCompatibilityPlacement, implementations: implementations)
-                : adapter.Analyze(context, adapterOptions))
+            .Select(adapter => (Adapter: adapter, Contribution: adapter switch
+            {
+                CritterStackScreenplayAdapter critterStack => critterStack.AnalyzeForComposition(context, adapterOptions, useSharedPlacement: !useCompatibilityPlacement, implementations: implementations),
+                MartenScreenplayAdapter marten => marten.AnalyzeForComposition(context, adapterOptions),
+                _ => adapter.Analyze(context, adapterOptions)
+            }))
             .ToArray();
-        var boundContributions = ConceptTypeReferenceBinder.WithoutMissingConcepts(ConceptTypeReferenceBinder.Bind(context, contributions));
+        var contributions = analyses.Select(_ => _.Contribution).ToArray();
+        var withComposites = analyses.Select(analysis => analysis.Adapter is CritterStackScreenplayAdapter or MartenScreenplayAdapter
+            ? CritterStackScreenplayAdapter.WithCompositeTypes(context, analysis.Contribution, contributions)
+            : analysis.Contribution);
+        var boundContributions = ConceptTypeReferenceBinder.WithoutConflictingConcepts(
+            ConceptTypeReferenceBinder.Bind(context, [.. withComposites]));
         var domain = options.Domain ?? (projects.Count == 1 ? projects[0].Name : "Application");
 
         return generator.Generate(
-            boundContributions,
+            ConceptTypeReferenceBinder.WithoutMissingTypes(context, boundContributions),
             new ScreenplayGenerationOptions { Domain = domain });
     }
 }

@@ -27,7 +27,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         Category = AdapterCategory.EventStore,
         CompatibleGenerationVersions = new GenerationVersionRange
         {
-            MinimumInclusive = new Version(0, 23, 0)
+            MinimumInclusive = new Version(0, 42, 0)
         },
         RequiredHostCapabilities =
         [
@@ -40,8 +40,11 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         [
             GenerationFactCapability.Artifact,
             GenerationFactCapability.ArtifactPlacement,
+            GenerationFactCapability.ArtifactMemberDeclaration,
+            GenerationFactCapability.ArtifactMemberTypeUse,
             GenerationFactCapability.ConceptRepresentation,
-            GenerationFactCapability.Relationship
+            GenerationFactCapability.Relationship,
+            GenerationFactCapability.TypeUseBinding
         ]
     };
 
@@ -71,6 +74,12 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
 
     /// <inheritdoc/>
     public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options)
+    {
+        var contribution = AnalyzeForComposition(context, options);
+        return ConceptTypeReferenceBinder.WithoutMissingTypes(context, [CritterStackScreenplayAdapter.WithCompositeTypes(context, contribution, [contribution])])[0];
+    }
+
+    internal AdapterContribution AnalyzeForComposition(DotNetAnalysisContext context, DotNetAdapterOptions options)
     {
         var facts = new List<GenerationFact>();
         var diagnostics = new List<GenerationDiagnostic>();
@@ -106,11 +115,11 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         diagnostics.AddRange(subjects.Diagnostics);
         facts.AddRange(CritterStackSourcePlacement.Derive(context, options, placements, diagnostics));
 
-        return EnumConceptFacts.AddTo(context, new AdapterContribution
+        return new AdapterContribution
         {
             Adapter = Identity,
             Facts = facts,
             Diagnostics = diagnostics
-        });
+        };
     }
 }
