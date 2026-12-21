@@ -18,8 +18,9 @@ internal static partial class WolverineFacts
 {
     /// <summary>
     /// Internal, deliberately not a public stable code: reports that this still-incomplete producer did not emit an endpoint.
+    /// Reserved so it never collides with a public <see cref="WolverineDiagnosticCodes"/> value.
     /// </summary>
-    internal const string NativeHttpCommandOmittedCode = "WOLVERINE0031";
+    internal const string NativeHttpCommandOmittedCode = "WOLVERINE0033";
 
     /// <summary>
     /// Emits the native facts of every effect-free HTTP command endpoint in the context.

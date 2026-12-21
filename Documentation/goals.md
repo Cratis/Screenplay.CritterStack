@@ -145,6 +145,7 @@ These entries describe the cases above, not every use of a diagnostic code. Revi
 | `WOLVERINE0030` | `NaturalKeyIdentityOmitted` | Information / Unsupported, located at the property attribute. |
 | `WOLVERINE0031` | `AlwaysPublishResponseOmitted` | Warning / Unsupported; always-publish semantics (`[AlwaysPublishResponse]`) are not represented. |
 | `WOLVERINE0032` | `TopicRoutingOmitted` | Warning / Unsupported; topic routing (`[Topic]`) is not represented. |
+| `WOLVERINE0033` | Reserved | Reserved internal code for the incomplete native Wolverine HTTP command contribution; public adapters do not emit it. |
 | `CRITTERSTACK0005` | `EnumNumbersNotPreserved` | Warning / Unsupported; the enum has aliased or out-of-int32 numbering, is not declared as a concept, and its uses keep the plain type name. |
 
 ## Declared Wolverine slice patterns
