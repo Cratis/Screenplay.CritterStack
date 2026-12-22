@@ -135,9 +135,11 @@ static class WellKnownTypes
     public const string WolverineMartenOps = "Wolverine.Marten.MartenOps";
     public const string WolverineMartenOp = "Wolverine.Marten.IMartenOp";
     public const string WolverineMartenStoreAttribute = "Wolverine.Marten.MartenStoreAttribute";
-    public const string WolverineEventForwarding = "Wolverine.Marten.IEventForwarding";
+    public const string WolverineEventForwarding = "Wolverine.Persistence.EventSourcing.Forwarding.IEventForwarding";
+    public const string WolverineMartenEventForwarding = "Wolverine.Marten.IEventForwarding";
     public const string WolverineMartenIntegration = "Wolverine.Marten.MartenIntegration";
-    public const string WolverineEventForwardingTransform = "Wolverine.Marten.EventForwardingTransform`1";
+    public const string WolverineEventForwardingTransform = "Wolverine.Persistence.EventSourcing.Forwarding.EventForwardingTransform`1";
+    public const string WolverineMartenEventForwardingTransform = "Wolverine.Marten.EventForwardingTransform`1";
     public const string WolverineOptionsMartenExtensions = "Wolverine.Marten.WolverineOptionsMartenExtensions";
     public const string WolverineAncillaryMartenExtensions = "Wolverine.Marten.AncillaryWolverineOptionsMartenExtensions";
     public const string WolverinePublishingRelay = "Wolverine.Marten.Subscriptions.IPublishingRelay";
