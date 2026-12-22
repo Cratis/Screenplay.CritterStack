@@ -5,6 +5,19 @@ namespace Cratis.CritterStack.Screenplay.for_WolverineScreenplayAdapter;
 
 public class when_probing_without_authored_wolverine_use : given.an_atomic_adapter_probe_context
 {
+    internal const string ConventionOnlyHandlers = """
+        namespace App
+        {
+            public sealed record Ping(string Code);
+            public sealed record Pong(string Code);
+            public static class PingHandler
+            {
+                public static Pong Handle(Ping message) => new(message.Code);
+            }
+        }
+        """;
+
+    AdapterProbeResult _conventionOnly = null!;
     AdapterProbeResult _noUse = null!;
     AdapterProbeResult _martenOnly = null!;
     AdapterProbeResult _integrationOnly = null!;
@@ -17,6 +30,7 @@ public class when_probing_without_authored_wolverine_use : given.an_atomic_adapt
     {
         _martenContext = CreateContext(MartenUse);
         _noUse = _adapter.Probe(CreateContext(NoUse));
+        _conventionOnly = _adapter.Probe(CreateContext(ConventionOnlyHandlers));
         _martenOnly = _adapter.Probe(_martenContext);
         _integrationOnly = _adapter.Probe(CreateContext(IntegrationUse));
         _generatedOnly = _adapter.Probe(CreateContext(WolverineUse, generatedApplication: true));
@@ -24,6 +38,7 @@ public class when_probing_without_authored_wolverine_use : given.an_atomic_adapt
     }
 
     [Fact] void should_not_admit_framework_types_that_are_merely_available() => _noUse.ShouldBeOfExactType<AdapterProbeNotApplicable>();
+    [Fact] void should_not_admit_convention_only_handlers() => _conventionOnly.ShouldBeOfExactType<AdapterProbeNotApplicable>();
     [Fact] void should_not_admit_marten_only_source() => _martenOnly.ShouldBeOfExactType<AdapterProbeNotApplicable>();
     [Fact] void should_not_make_the_legacy_bridge_applicable_for_marten_only_source() => _adapter.CanAnalyze(_martenContext).ShouldBeFalse();
     [Fact] void should_not_treat_integration_apis_as_wolverine_apis() => _integrationOnly.ShouldBeOfExactType<AdapterProbeNotApplicable>();

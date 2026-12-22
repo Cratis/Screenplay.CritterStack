@@ -17,7 +17,7 @@ internal static partial class WolverineFacts
     // The native contribution is deliberately partial; everything it cannot yet represent completely is reported, never silently dropped.
     internal static GenerationDiagnostic NativeOmitted(string subjectDescription, SourceRange? source, SubjectId subject) => new()
     {
-        Code = NativeHttpCommandOmittedCode,
+        Code = WolverineDiagnosticCodes.NativeEntryPointOmitted,
         Severity = GenerationDiagnosticSeverity.Warning,
         Outcome = GenerationDiagnosticOutcome.Unsupported,
         Message = $"{subjectDescription} and is not yet emitted by the native Wolverine contribution",
@@ -43,7 +43,7 @@ internal static partial class WolverineFacts
 
             var shape = DiscoverStateChangeShape(method, request, requestType, scope, isHttpEndpoint: false);
             var stages = WolverineCompoundStages.StagesFor(method, requestType, scope);
-            if (HasUnsupportedPersistence(scope, shape, request) || stages.Any(stage => StageNeedsPersistence(scope, stage)))
+            if (HasUnsupportedPersistence(scope, shape, request) || stages.Any(stage => StageHasUnprovedConsequences(scope, stage)))
             {
                 RememberOmittedCommand(scope, shape, requestType, omittedCommands);
                 scope.Diagnostics.Add(NativeOmitted(
@@ -66,7 +66,7 @@ internal static partial class WolverineFacts
         var project = scope.Project;
         if (HasUnsupportedPersistenceApi(scope, shape.Method) ||
             shape.Method.Parameters.Any(parameter => HasUnsupportedBoundary(parameter, project)) ||
-            shape.ReturnConsequences.Any(IsUnsupportedPersistenceReturn))
+            HasUnprovedReturns(shape, project))
         {
             return true;
         }
@@ -286,14 +286,17 @@ internal static partial class WolverineFacts
     static bool IsUnsupportedStateInput(IParameterSymbol parameter, DotNetProjectCompilation project) =>
         WolverineDcb.HasAttributedParameter(parameter, project) || WolverineEventStreams.IsEventStream(parameter.Type);
 
+    static bool HasUnprovedReturns(StateChangeShape shape, DotNetProjectCompilation project) =>
+        HasUnprovedOutgoingMessages(shape.Method, project) || shape.ReturnConsequences.Any(IsUnsupportedPersistenceReturn);
+
     static bool IsUnsupportedPersistenceReturn(WolverineReturnConsequence consequence) =>
         consequence.MartenOperation is not null ||
-        consequence.Kind is WolverineReturnConsequenceKind.PersistenceOperation or WolverineReturnConsequenceKind.SagaState ||
+        consequence.Kind is WolverineReturnConsequenceKind.PersistenceOperation or WolverineReturnConsequenceKind.SagaState
+            or WolverineReturnConsequenceKind.SideEffect or WolverineReturnConsequenceKind.Unknown ||
         (consequence.Type is INamedTypeSymbol type && WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineMartenOp));
 
     static bool HasUnsupportedPersistenceApi(WolverineFactScope scope, IMethodSymbol method) =>
-        HasDocumentPersistence(method, scope.Project) ||
-        HasMartenOperations(scope, method) ||
+        HasUnprovedPersistenceCalls(scope, method) ||
         HasMartenAttribute(method) ||
         HasMartenAttribute(method.ContainingType) ||
         method.Parameters.Any(HasMartenAttribute) ||
@@ -318,10 +321,13 @@ internal static partial class WolverineFacts
         return false;
     }
 
-    static bool StageNeedsPersistence(WolverineFactScope scope, WolverineCompoundStage stage) =>
-        HasDocumentPersistence(stage.Method, scope.Project) ||
+    static bool HasUnprovedPersistenceCalls(WolverineFactScope scope, IMethodSymbol method) =>
+        HasDocumentPersistence(method, scope.Project) || HasMartenOperations(scope, method) || HasUnprovedSessionCalls(method, scope.Project);
+
+    static bool StageHasUnprovedConsequences(WolverineFactScope scope, WolverineCompoundStage stage) =>
+        HasUnprovedPersistenceCalls(scope, stage.Method) ||
         DocumentDeletes(stage.Method, scope.Project).Any() ||
-        HasMartenOperations(scope, stage.Method) ||
+        HasUnprovedOutgoingMessages(stage.Method, scope.Project) ||
         HasExactNativeAttribute(stage.Method, WellKnownTypes.WolverineAggregateHandlerAttribute, scope.Project) ||
         stage.Method.Parameters.Any(parameter => IsStateInputParameter(parameter, scope.Project) ||
             IsUnsupportedStateInput(parameter, scope.Project) || HasUnsupportedBoundary(parameter, scope.Project));

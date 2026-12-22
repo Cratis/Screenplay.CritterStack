@@ -23,6 +23,6 @@ public class when_handlers_have_no_consequences : given.a_native_http_command_co
     void Because() => Compare(Application);
 
     [Fact] void should_emit_no_facts() => Native.Facts.ShouldBeEmpty();
-    [Fact] void should_not_report_an_omission() => Native.Diagnostics.Any(_ => _.Code == WolverineFacts.NativeHttpCommandOmittedCode).ShouldBeFalse();
+    [Fact] void should_not_report_an_omission() => Native.Diagnostics.Any(_ => _.Code == WolverineDiagnosticCodes.NativeEntryPointOmitted).ShouldBeFalse();
     [Fact] void should_be_admitted_by_the_real_runner() => IsAdmitted.ShouldBeTrue();
 }

@@ -33,7 +33,7 @@ public abstract class a_wolverine_persistence_comparison : a_native_http_command
         }
         """;
 
-    protected IEnumerable<GenerationDiagnostic> Omissions => Native.Diagnostics.Where(_ => _.Code == WolverineFacts.NativeHttpCommandOmittedCode);
+    protected IEnumerable<GenerationDiagnostic> Omissions => Native.Diagnostics.Where(_ => _.Code == WolverineDiagnosticCodes.NativeEntryPointOmitted);
 
     protected IEnumerable<RelationshipDefinition> NativeReads => Native.Facts.OfType<RelationshipFact>()
         .Select(_ => _.Definition)

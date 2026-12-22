@@ -193,11 +193,10 @@ static class WolverineSagaFacts
             EvidenceStrength.Conventional,
             $"Authored Wolverine saga {role.Role} role method");
 
-        // Marten operations are not yet emitted natively, so the whole role is reported rather than emitted in part.
-        if (scope.NativeContext is not null && ReturnConsequences(method, project).Any(consequence => consequence.MartenOperation is not null))
+        if (scope.NativeContext is not null && NativeOmissionReason(method, project) is { } reason)
         {
             scope.Diagnostics.Add(WolverineFacts.NativeOmitted(
-                $"Saga handler '{sagaType.Name}.{method.Name}' has Marten consequences",
+                $"Saga handler '{sagaType.Name}.{method.Name}' {reason}",
                 roleEvidence.Source,
                 handlerSubject));
             return;
@@ -220,6 +219,21 @@ static class WolverineSagaFacts
         }
 
         AddConsequenceFacts(scope, new(sagaType, role, handlerSubject, roleEvidence));
+    }
+
+    static string? NativeOmissionReason(IMethodSymbol method, DotNetProjectCompilation project)
+    {
+        var consequences = ReturnConsequences(method, project);
+        if (consequences.Any(consequence => consequence.MartenOperation is not null))
+        {
+            return "has Marten consequences";
+        }
+
+        return WolverineFacts.HasUnprovedSessionCalls(method, project) ||
+            WolverineFacts.HasUnprovedOutgoingMessages(method, project) ||
+            consequences.Any(consequence => consequence.Kind is WolverineReturnConsequenceKind.SideEffect or WolverineReturnConsequenceKind.Unknown)
+                ? "has unproved return or persistence consequences"
+                : null;
     }
 
     static void AddHandlerFacts(

@@ -27,7 +27,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         Category = AdapterCategory.EventStore,
         CompatibleGenerationVersions = new GenerationVersionRange
         {
-            MinimumInclusive = new Version(0, 42, 0)
+            MinimumInclusive = new Version(0, 44, 0)
         },
         RequiredHostCapabilities =
         [
@@ -53,7 +53,8 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
             GenerationFactCapability.TypeUseBindingPolicy,
             GenerationFactCapability.TypeUseTargetOmitted,
             GenerationFactCapability.MethodFactSupport,
-            GenerationFactCapability.OccurrenceOmissionDiagnostic
+            GenerationFactCapability.OccurrenceOmissionDiagnostic,
+            GenerationFactCapability.MixedSlicePlacementFallback
         ]
     };
 
@@ -170,7 +171,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         }
 
         diagnostics.AddRange(subjects.Diagnostics);
-        facts.AddRange(CritterStackSourcePlacement.Derive(context, options, placements, diagnostics));
+        facts.AddRange(CritterStackSourcePlacement.DeriveAtomic(context, options, placements, diagnostics));
 
         return new AdapterContribution
         {

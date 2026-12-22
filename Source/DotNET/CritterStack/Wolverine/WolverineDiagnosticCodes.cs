@@ -171,4 +171,14 @@ public static class WolverineDiagnosticCodes
     /// Authored topic routing ([Topic]) semantics could not be represented.
     /// </summary>
     public const string TopicRoutingOmitted = "WOLVERINE0032";
+
+    /// <summary>
+    /// The native Wolverine adapter recognized an entry point or saga role but could not prove its behavior.
+    /// </summary>
+    public const string NativeEntryPointOmitted = "WOLVERINE0033";
+
+    /// <summary>
+    /// Applicable authored Wolverine source could not be mapped to a stable source identity.
+    /// </summary>
+    public const string UnsafeSourceMapping = "WOLVERINE0034";
 }

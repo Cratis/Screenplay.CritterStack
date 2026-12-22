@@ -31,7 +31,7 @@ public class when_http_commands_have_supported_consequences : given.a_native_htt
 
     [Fact] void should_emit_all_three_commands() => Commands(Public).Select(_ => _.Name).Order(StringComparer.Ordinal).ToArray().ShouldEqual(["Simple", "Touch", "WithBus"]);
     [Fact] void should_emit_the_read() => Native.Facts.OfType<RelationshipFact>().Count(_ => _.Definition.Key.Kind == RelationshipKind.Reads).ShouldEqual(1);
-    [Fact] void should_not_report_an_omission() => Native.Diagnostics.ShouldNotContain(_ => _.Code == WolverineFacts.NativeHttpCommandOmittedCode);
+    [Fact] void should_not_report_an_omission() => Native.Diagnostics.ShouldNotContain(_ => _.Code == WolverineDiagnosticCodes.NativeEntryPointOmitted);
     [Fact] void should_be_admitted_by_the_real_runner() => IsAdmitted.ShouldBeTrue();
     [Fact] void should_match_the_artifacts() => ArtifactsMatchWithOnlyTheDocumentedDelta().ShouldBeTrue();
     [Fact] void should_match_the_relationships() => Relationships(Public).ShouldEqual(Relationships(Expected));

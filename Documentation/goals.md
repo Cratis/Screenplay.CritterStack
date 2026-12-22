@@ -62,6 +62,18 @@ Some recovered types come from adapter composition, while source placement decid
 
 `CritterStackScreenplayGenerator.Generate` composes source contributions and passes them to Screenplay.Generation. Review the candidate and its diagnostics together: readable model source does not turn an unsupported lifecycle or unresolved source flow into represented behavior. To investigate a missing shape, follow the [adapter extension guide](guides/extend-source-adapter.md): choose the owning framework reader, add a focused authored-source scenario, and check the recovered relationships and loss diagnostics before updating a compatibility expectation. Compatibility expectations apply only to the package/sample versions they exercise; they are not a general support promise.
 
+### Independent adapters and the combined adapter
+
+`FollowAuthoredAbstractions` applies only on the combined-adapter path. `CritterStackScreenplayGenerator` does not apply it when running the independent adapters.
+
+The independent `WolverineScreenplayAdapter` omits handlers, endpoints, and saga roles whose behavior it cannot prove and reports `WOLVERINE0033`. The combined adapter can still emit some of those shapes. Convention-only handlers do not establish Wolverine use for the independent adapter. Select the host project containing `UseWolverine` along with its handler libraries. Handlers bound to a named Marten store are among the shapes the independent Wolverine adapter omits with `WOLVERINE0033`.
+
+When both independent adapters run, an event belongs to the command that produces it; with several producers it is placed from its own source. A folder that mixes slice kinds is split as in the combined adapter, but the warning is `GEN0079` instead of `CRITTERSTACK0004`. The remedy is the same: folders, namespaces, or the `--skip-segments`, `--feature-root` and `--module` options.
+
+The independent Wolverine adapter does not infer composite field types. A record used only in a Wolverine command or message keeps its plain type name. The independent adapters bind a member targeting a concept to that artifact kind; the combined adapter leaves the target kind empty.
+
+`MartenScreenplayAdapter` requires Screenplay.Generation 0.44.0 or later.
+
 ### Known divergence: atomic Marten composites and independent concepts
 
 When the atomic `MartenScreenplayAdapter` and an independent concept producer such as Vogen analyze the same authored type, Marten can nominate a composite field type while the other adapter nominates a concept. An atomic adapter cannot see another adapter's concepts. Generation therefore reports `GEN0098` for the type, and `GEN0047`, `GEN0051` and `GEN0040` for the member that uses it and the facts that depend on that member. In the parity fixture, the atomic graph contains the conflicting `Other.Status` composite and omits the `Order` document that uses it. The concept, the rest of the graph, and the printed source still match the compatibility result.
@@ -153,7 +165,8 @@ These entries describe the cases above, not every use of a diagnostic code. Revi
 | `WOLVERINE0030` | `NaturalKeyIdentityOmitted` | Information / Unsupported, located at the property attribute. |
 | `WOLVERINE0031` | `AlwaysPublishResponseOmitted` | Warning / Unsupported; always-publish semantics (`[AlwaysPublishResponse]`) are not represented. |
 | `WOLVERINE0032` | `TopicRoutingOmitted` | Warning / Unsupported; topic routing (`[Topic]`) is not represented. |
-| `WOLVERINE0033` | Reserved | Reserved internal code for the incomplete native Wolverine HTTP command contribution; public adapters do not emit it. |
+| `WOLVERINE0033` | `NativeEntryPointOmitted` | Warning / Unsupported when the independent Wolverine adapter recognizes an entry point or saga role but cannot prove its behavior. |
+| `WOLVERINE0034` | `UnsafeSourceMapping` | Error / Unknown when applicable authored Wolverine source lacks authoritative stable source mapping. |
 | `CRITTERSTACK0005` | `EnumNumbersNotPreserved` | Warning / Unsupported; the enum has aliased or out-of-int32 numbering, is not declared as a concept, and its uses keep the plain type name. |
 
 ## Declared Wolverine slice patterns

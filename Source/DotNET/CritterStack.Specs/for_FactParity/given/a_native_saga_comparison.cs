@@ -28,7 +28,7 @@ public abstract class a_native_saga_comparison : a_native_http_command_compariso
         }
         """;
 
-    protected IEnumerable<GenerationDiagnostic> Omissions => Native.Diagnostics.Where(_ => _.Code == WolverineFacts.NativeHttpCommandOmittedCode);
+    protected IEnumerable<GenerationDiagnostic> Omissions => Native.Diagnostics.Where(_ => _.Code == WolverineDiagnosticCodes.NativeEntryPointOmitted);
 
     protected bool HasUniqueFactIds => Native.Facts.Select(_ => _.Id).Distinct().Count() == Native.Facts.Count;
 

@@ -31,9 +31,8 @@ public class when_consumers_filter_by_diagnostic_code : Specification
     [Fact] void should_expose_the_always_publish_response_code_as_a_stable_constant() => _wolverineCodes.GetField(nameof(WolverineDiagnosticCodes.AlwaysPublishResponseOmitted)).GetRawConstantValue().ShouldEqual("WOLVERINE0031");
     [Fact] void should_expose_the_topic_routing_code_as_a_stable_constant() => _wolverineCodes.GetField(nameof(WolverineDiagnosticCodes.TopicRoutingOmitted)).GetRawConstantValue().ShouldEqual("WOLVERINE0032");
 
-    [Fact]
-    void should_keep_the_internal_native_http_command_code_distinct_from_every_public_code() => _wolverineCodes
-        .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-        .Select(field => field.GetRawConstantValue())
-        .ShouldNotContain(WolverineFacts.NativeHttpCommandOmittedCode);
+    [Theory]
+    [InlineData(nameof(WolverineDiagnosticCodes.NativeEntryPointOmitted), "WOLVERINE0033")]
+    [InlineData(nameof(WolverineDiagnosticCodes.UnsafeSourceMapping), "WOLVERINE0034")]
+    void should_expose_the_native_wolverine_codes_as_stable_constants(string name, string code) => _wolverineCodes.GetField(name).GetRawConstantValue().ShouldEqual(code);
 }
