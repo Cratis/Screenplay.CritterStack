@@ -68,6 +68,12 @@ public class an_unread_consequence_application : Specification
                 System.Threading.Tasks.Task<object> FetchStreamAsync(System.Guid id);
                 void ArchiveStream(System.Guid streamId);
                 System.Threading.Tasks.Task AppendExclusive(System.Guid streamId, params object[] events);
+                void UnArchiveStream(System.Guid streamId);
+                void TombstoneStream(System.Guid streamId);
+                void OverwriteEvent(object @event);
+                void CompletelyReplaceEvent(long sequence, object @event);
+                System.Threading.Tasks.Task CompactStreamAsync<T>(System.Guid streamId);
+                void AssignTagWhere(object expression, object tag);
             }
         }
         namespace Marten.Events

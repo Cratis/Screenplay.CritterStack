@@ -11,7 +11,8 @@ public class when_returned_outgoing_messages_are_only_partly_read : given.an_unr
     void Establish() => _project = CreateApplication(
         Case("Added", "Wolverine.OutgoingMessages messages = [new Known(command.Id)]; messages.Add(new Later(command.Id)); return messages;"),
         Case("Spread", "object[] others = [command]; return [.. others];"),
-        Case("Helper", "return Build();"));
+        Case("Helper", "return Build();"),
+        ("Unread/ValueTaskHelper.cs", ValueTaskHelper));
 
     void Because() => _result = new CritterStackScreenplayAdapter().Analyze(new([_project]), new());
 
@@ -21,10 +22,22 @@ public class when_returned_outgoing_messages_are_only_partly_read : given.an_unr
     [InlineData("Unread/Added.cs")]
     [InlineData("Unread/Spread.cs")]
     [InlineData("Unread/Helper.cs")]
+    [InlineData("Unread/ValueTaskHelper.cs")]
     void should_report_the_unread_messages_once(string path) =>
         _result.Diagnostics.Count(diagnostic => diagnostic.Code == WolverineDiagnosticCodes.OutgoingMessagesUnresolved && diagnostic.Source?.Path == path).ShouldEqual(1);
 
     [Fact] void should_keep_the_known_cascade() => _result.Facts.OfType<RelationshipFact>().Count(fact => fact.Definition.Key.Kind == RelationshipKind.Cascades).ShouldEqual(1);
+
+    const string ValueTaskHelper =
+        """
+        namespace Unread.ValueTaskHelperCase;
+        public record Change(System.Guid Id);
+        public static class ChangeHandler
+        {
+            public static System.Threading.Tasks.ValueTask<Wolverine.OutgoingMessages> Handle(Change command) => new(Build());
+            static Wolverine.OutgoingMessages Build() => [];
+        }
+        """;
 
     static (string Path, string Source) Case(string name, string body) => (
         $"Unread/{name}.cs",
