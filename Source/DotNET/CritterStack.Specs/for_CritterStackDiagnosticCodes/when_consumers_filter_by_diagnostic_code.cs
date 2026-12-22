@@ -37,5 +37,6 @@ public class when_consumers_filter_by_diagnostic_code : Specification
     [InlineData(nameof(WolverineDiagnosticCodes.EventStoreOperationOmitted), "WOLVERINE0035")]
     [InlineData(nameof(WolverineDiagnosticCodes.OutgoingMessagesUnresolved), "WOLVERINE0036")]
     [InlineData(nameof(WolverineDiagnosticCodes.SideEffectOmitted), "WOLVERINE0037")]
+    [InlineData(nameof(WolverineDiagnosticCodes.DocumentDeleteOmitted), "WOLVERINE0038")]
     void should_expose_the_native_wolverine_codes_as_stable_constants(string name, string code) => _wolverineCodes.GetField(name).GetRawConstantValue().ShouldEqual(code);
 }

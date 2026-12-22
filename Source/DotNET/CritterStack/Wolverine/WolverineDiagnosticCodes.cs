@@ -196,4 +196,9 @@ public static class WolverineDiagnosticCodes
     /// A message handler or HTTP endpoint returns a custom side effect that is not represented.
     /// </summary>
     public const string SideEffectOmitted = "WOLVERINE0037";
+
+    /// <summary>
+    /// A Wolverine entry point deletes documents through an operation that is not represented.
+    /// </summary>
+    public const string DocumentDeleteOmitted = "WOLVERINE0038";
 }

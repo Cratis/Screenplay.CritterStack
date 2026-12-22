@@ -74,6 +74,10 @@ public class an_unread_consequence_application : Specification
                 void CompletelyReplaceEvent(long sequence, object @event);
                 System.Threading.Tasks.Task CompactStreamAsync<T>(System.Guid streamId);
                 void AssignTagWhere(object expression, object tag);
+                System.Threading.Tasks.Task WriteToAggregate<T>(System.Guid id, System.Action<IEventStream<T>> writing);
+                System.Threading.Tasks.Task WriteToAggregate<T>(System.Guid id, System.Func<IEventStream<T>, System.Threading.Tasks.Task> writing);
+                System.Threading.Tasks.Task WriteExclusivelyToAggregate<T>(System.Guid id, System.Action<IEventStream<T>> writing);
+                System.Threading.Tasks.Task WriteExclusivelyToAggregate<T>(System.Guid id, System.Func<IEventStream<T>, System.Threading.Tasks.Task> writing);
             }
         }
         namespace Marten.Events
@@ -82,7 +86,12 @@ public class an_unread_consequence_application : Specification
         }
         namespace Marten
         {
-            public interface IDocumentSession
+            public interface IDocumentOperations
+            {
+                void HardDelete<T>(T document);
+                void HardDeleteWhere<T>(System.Func<T, bool> predicate);
+            }
+            public interface IDocumentSession : IDocumentOperations
             {
                 Events.IEventStoreOperations Events { get; }
                 System.Threading.Tasks.Task SaveChangesAsync();
