@@ -250,16 +250,19 @@ internal static partial class WolverineFacts
                 binding.Explanation);
             if (artifactIds.Add(artifactId))
             {
-                scope.Facts.Add(Artifact(
-                    artifactId,
-                    scope.Key(documentSubject, ArtifactKind.ReadModel),
-                    binding.DocumentType.Name,
-                    SourceFileOf(binding.DocumentType, scope.Project),
-                    DotNetTypeShapes.PropertiesOf(binding.DocumentType),
-                    evidence));
+                var key = scope.Key(documentSubject, ArtifactKind.ReadModel);
+                var file = SourceFileOf(binding.DocumentType, scope.Project);
+                if (scope.NativeContext is { } context)
+                {
+                    DeclareNativeArtifact(scope.Facts, context, new(key, binding.DocumentType.Name, file, binding.DocumentType, evidence));
+                }
+                else
+                {
+                    scope.Facts.Add(Artifact(artifactId, key, binding.DocumentType.Name, file, DotNetTypeShapes.PropertiesOf(binding.DocumentType), evidence));
+                }
             }
 
-            scope.Facts.Add(Relationship(scope, new WolverineRelationshipFact(
+            AddPersistenceRelationship(scope, Relationship(scope, new WolverineRelationshipFact(
                 $"wolverine:reads:{sourceSubject.Value}:{documentSubject.Value}:{parameter.Name}",
                 sourceSubject,
                 RelationshipKind.Reads,
@@ -324,12 +327,17 @@ internal static partial class WolverineFacts
         IReadOnlyList<WolverineProductionDecision> productions) =>
         WolverineCommandMembers.Materialize(
             WolverineCommandMembers.Describe(commandType),
-            WolverineCommandMembers.SelectIdentifier(new WolverineCommandIdentityInput(
-                commandType,
-                shape.AggregateType,
-                shape.ParameterBindings,
-                shape.FetchedBindings.Count > 0,
-                LinkedStreamIdentity(productions))));
+            WolverineCommandMembers.SelectIdentifier(CommandIdentityInput(commandType, shape, productions)));
+
+    static WolverineCommandIdentityInput CommandIdentityInput(
+        INamedTypeSymbol commandType,
+        StateChangeShape shape,
+        IReadOnlyList<WolverineProductionDecision> productions) => new(
+            commandType,
+            shape.AggregateType,
+            shape.ParameterBindings,
+            shape.FetchedBindings.Count > 0,
+            LinkedStreamIdentity(productions));
 
     static IReadOnlyList<PropertyDefinition> QueryProperties(
         IMethodSymbol method,

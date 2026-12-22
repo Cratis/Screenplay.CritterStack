@@ -23,7 +23,7 @@ internal static partial class WolverineFacts
     internal const string NativeHttpCommandOmittedCode = "WOLVERINE0033";
 
     /// <summary>
-    /// Emits the native facts of every entry point in the context that needs no persistence.
+    /// Emits the native facts of every entry point in the context whose consequences are supported.
     /// </summary>
     /// <param name="context">The analysis context.</param>
     /// <param name="options">The adapter options.</param>
@@ -125,28 +125,29 @@ internal static partial class WolverineFacts
         var command = DescribeEndpointCommand(scope, endpoint);
         var stagesNeedPersistence = stages.Any(stage => StageNeedsPersistence(scope, stage));
         var supported = !stagesNeedPersistence && IsSupportedEndpointCommand(scope, command.Shape);
-        if (supported && IsForwardedCommand(scope, command, [], handledCommands))
-        {
-            AddForwarderDiagnostics(scope, command, validation);
-            AddResolvedCompoundStageConsequences(scope, command.CommandSubject, endpoint.Method, stages);
-            return;
-        }
-
         var deletesDocuments = !supported && stages.Count == 0 && IsDocumentDeleteEndpointCommand(scope, command);
-        if (deletesDocuments)
-        {
-            // Only document-delete commands take the source-proved backend ownership; the other commands stay Legacy.
-            scope = owned;
-            if (!scope.RequireOwnership(endpoint.Method))
-            {
-                return;
-            }
-        }
-        else if (!supported)
+        if (!supported && !deletesDocuments)
         {
             scope.Diagnostics.Add(NativeHttpCommandOmitted(scope, endpoint, stagesNeedPersistence
                 ? "has compound-stage consequences"
                 : "has persistence, state-input, bus, return or Marten consequences"));
+            return;
+        }
+
+        if (deletesDocuments || !HasNoPersistenceEffects(command.Shape, scope.Project))
+        {
+            scope = owned;
+        }
+
+        if (!scope.RequireOwnership(endpoint.Method))
+        {
+            return;
+        }
+
+        if (supported && IsForwardedCommand(scope, command, [], handledCommands))
+        {
+            AddForwarderDiagnostics(scope, command, validation);
+            AddResolvedCompoundStageConsequences(scope, command.CommandSubject, endpoint.Method, stages);
             return;
         }
 
@@ -160,7 +161,10 @@ internal static partial class WolverineFacts
         if (!scope.Facts.OfType<ArtifactDeclarationFact>().Any(_ => _.Id == declaration.Id))
         {
             scope.Facts.Add(declaration);
-            scope.Facts.AddRange(NativeCommandMembers(context, key, command));
+            foreach (var member in NativeCommandMembers(context, key, command))
+            {
+                AddNativeFact(scope.Facts, member);
+            }
         }
 
         scope.Placements.Add(new(
@@ -171,6 +175,11 @@ internal static partial class WolverineFacts
             evidence));
         scope.Facts.Add(NativeCommandEntryPoint(scope, key, endpoint.Method, evidence));
         scope.Diagnostics.Add(NativeHttpMetadata(command));
+        if (!deletesDocuments)
+        {
+            AddStateReadFacts(scope, command.CommandSubject, command.CommandName, command.Shape, isHttpEndpoint: true);
+        }
+
         AddEndpointValidationDiagnostics(scope, command, validation);
         if (deletesDocuments)
         {
@@ -180,17 +189,17 @@ internal static partial class WolverineFacts
         }
         else
         {
-            AddStandaloneBoundaryDiagnostics(scope, endpoint.Method);
             AddEffectFacts(scope, command.CommandSubject, command.Shape, evidence);
             AddResolvedCompoundStageConsequences(scope, command.CommandSubject, endpoint.Method, stages);
         }
     }
 
     static bool IsSupportedEndpointCommand(WolverineFactScope scope, StateChangeShape shape) =>
-        !NeedsPersistence(scope, shape) &&
+        !HasUnsupportedPersistence(scope, shape) &&
         shape.ReturnConsequences.All(_ => _.Kind is WolverineReturnConsequenceKind.HttpResponse
             or WolverineReturnConsequenceKind.Cascade
-            or WolverineReturnConsequenceKind.OutgoingMessages);
+            or WolverineReturnConsequenceKind.OutgoingMessages
+            or WolverineReturnConsequenceKind.StorageAction);
 
     static GenerationDiagnostic NativeHttpCommandOmitted(WolverineFactScope scope, HttpEndpoint endpoint, string reason) => NativeOmitted(
         $"HTTP {endpoint.Verb} endpoint '{endpoint.Method.ContainingType.Name}.{endpoint.Method.Name}' {reason}",

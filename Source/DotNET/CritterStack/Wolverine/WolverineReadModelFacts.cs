@@ -90,7 +90,7 @@ internal static partial class WolverineFacts
             Explanation = $"Wolverine reads '{modelType.Name}' through read-only aggregate parameter '{parameter.Name}'"
         };
         AddAggregateArtifact(scope, modelSubject, modelType, evidence);
-        scope.Facts.Add(Relationship(
+        AddPersistenceRelationship(scope, Relationship(
             $"wolverine:reads:{sourceSubject.Value}:{discriminator}:{modelSubject.Value}",
             sourceSubject,
             RelationshipKind.Reads,

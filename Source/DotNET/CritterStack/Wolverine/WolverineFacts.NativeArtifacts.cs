@@ -35,7 +35,10 @@ internal static partial class WolverineFacts
         });
         if (memberType is not null && !declared)
         {
-            facts.AddRange(WolverineCommandMembers.DeclareNative(memberType, key, context, evidence, authored));
+            foreach (var member in WolverineCommandMembers.DeclareNative(memberType, key, context, evidence, authored))
+            {
+                AddNativeFact(facts, member);
+            }
         }
     }
 
@@ -45,6 +48,27 @@ internal static partial class WolverineFacts
         {
             facts.Add(fact);
         }
+    }
+
+    static void AddPersistenceRelationship(WolverineFactScope scope, RelationshipFact relationship)
+    {
+        if (scope.NativeContext is null)
+        {
+            scope.Facts.Add(relationship);
+            return;
+        }
+
+        var existing = scope.Facts.OfType<RelationshipFact>().FirstOrDefault(fact => fact.Id == relationship.Id);
+        if (existing is not null && existing.Definition != relationship.Definition)
+        {
+            var key = relationship.Definition.Key;
+            relationship = relationship with
+            {
+                Id = new() { Value = $"{relationship.Id.Value}:{key.Kind}:{key.Discriminator}:{relationship.Definition.SourceMember}" }
+            };
+        }
+
+        AddNativeFact(scope.Facts, relationship);
     }
 
     // AuthoredProperties limits the members to the named ones; null keeps every member.

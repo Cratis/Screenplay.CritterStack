@@ -4,11 +4,12 @@
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 /// <summary>
-/// Source-native emission of sagas and of message handlers without persistence. What cannot be emitted yet is reported, never dropped.
+/// Source-native emission of sagas and of message handlers with supported consequences. What cannot be emitted yet is reported, never dropped.
 /// </summary>
 internal static partial class WolverineFacts
 {
@@ -41,7 +42,7 @@ internal static partial class WolverineFacts
 
             var shape = DiscoverStateChangeShape(method, request, requestType, scope, isHttpEndpoint: false);
             var stages = WolverineCompoundStages.StagesFor(method, requestType, scope);
-            if (NeedsPersistence(scope, shape) || stages.Any(stage => StageNeedsPersistence(scope, stage)))
+            if (HasUnsupportedPersistence(scope, shape) || stages.Any(stage => StageNeedsPersistence(scope, stage)))
             {
                 RememberOmittedCommand(scope, shape, requestType, omittedCommands);
                 scope.Diagnostics.Add(NativeOmitted(
@@ -55,16 +56,50 @@ internal static partial class WolverineFacts
         AnalyzeWithSlicePattern(scope, method, null, owned => AnalyzeHandler(owned, method, validation));
     }
 
-    static bool NeedsPersistence(WolverineFactScope scope, StateChangeShape shape) =>
-        !HasNoPersistenceEffects(shape, scope.Project) ||
-        HasDocumentPersistence(shape.Method, scope.Project) ||
-        HasMartenOperations(scope, shape.Method) ||
+    static bool HasUnsupportedPersistence(WolverineFactScope scope, StateChangeShape shape) =>
+        HasUnsupportedPersistenceApi(scope, shape.Method) ||
         HasEventSourcingShape(shape) ||
-        shape.Method.Parameters.Any(parameter => IsStateInputParameter(parameter, scope.Project)) ||
+        IsAggregateWorkflow(shape.Method) ||
+        !HasNoProducedEvents(shape) ||
+        shape.AppendDiscovery.HasDirectWrite ||
         shape.Aggregate is not null ||
-        shape.StreamBindings.Count > 0 ||
-        shape.ReturnConsequences.Any(consequence => consequence.MartenOperation is not null ||
-            consequence.Kind is WolverineReturnConsequenceKind.PersistenceOperation or WolverineReturnConsequenceKind.SagaState);
+        shape.Method.Parameters.Any(parameter => IsUnsupportedStateInput(parameter, scope.Project)) ||
+        shape.ReturnConsequences.Any(IsUnsupportedPersistenceReturn);
+
+    static bool IsUnsupportedStateInput(IParameterSymbol parameter, DotNetProjectCompilation project) =>
+        WolverineDcb.HasAttributedParameter(parameter, project) || WolverineEventStreams.IsEventStream(parameter.Type);
+
+    static bool IsUnsupportedPersistenceReturn(WolverineReturnConsequence consequence) =>
+        consequence.MartenOperation is not null ||
+        consequence.Kind is WolverineReturnConsequenceKind.PersistenceOperation or WolverineReturnConsequenceKind.SagaState ||
+        (consequence.Type is INamedTypeSymbol type && WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineMartenOp));
+
+    static bool HasUnsupportedPersistenceApi(WolverineFactScope scope, IMethodSymbol method) =>
+        HasDocumentPersistence(method, scope.Project) ||
+        HasMartenOperations(scope, method) ||
+        HasMartenAttribute(method) ||
+        HasMartenAttribute(method.ContainingType) ||
+        method.Parameters.Any(HasMartenAttribute) ||
+        WolverineMethodSyntax.Declarations(method, scope.Project).Any(declaration =>
+            declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(invocation =>
+                declaration.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol called &&
+                CritterStackAdapterProbe.IsIntegrationApi((called.ReducedFrom ?? called).ContainingNamespace.ToDisplayString())));
+
+    static bool HasMartenAttribute(ISymbol symbol) =>
+        symbol.GetAttributes().Any(attribute => IsMartenAttribute(attribute.AttributeClass));
+
+    static bool IsMartenAttribute(INamedTypeSymbol? attributeType)
+    {
+        for (var type = attributeType; type is not null; type = type.BaseType)
+        {
+            if (CritterStackAdapterProbe.IsIntegrationApi(type.ContainingNamespace.ToDisplayString()))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     static bool StageNeedsPersistence(WolverineFactScope scope, WolverineCompoundStage stage) =>
         HasDocumentPersistence(stage.Method, scope.Project) ||

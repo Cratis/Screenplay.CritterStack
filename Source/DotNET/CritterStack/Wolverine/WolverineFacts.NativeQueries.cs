@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis;
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 /// <summary>
-/// Source-native emission of HTTP queries that read nothing through Marten or Wolverine persistence.
+/// Source-native emission of HTTP queries with supported Wolverine reads.
 /// </summary>
 internal static partial class WolverineFacts
 {
@@ -19,7 +19,11 @@ internal static partial class WolverineFacts
         HttpEndpoint endpoint,
         WolverineValidationAuthorizationDiscoveryResult validation)
     {
-        scope = scope.WithOwnership(BackendOwnership.Legacy);
+        if (!endpoint.Method.Parameters.Any(IsPersistenceBoundParameter))
+        {
+            scope = scope.WithOwnership(BackendOwnership.Legacy);
+        }
+
         var project = scope.Project;
         var method = endpoint.Method;
         var stages = EndpointStages(scope, endpoint);
@@ -27,9 +31,10 @@ internal static partial class WolverineFacts
         var compiledQueries = MartenCompiledQueryDiscovery.Discover(method, subject, project, scope.Adapter, scope.Subjects);
         if (compiledQueries.Links.Count > 0 ||
             compiledQueries.Diagnostics.Count > 0 ||
-            HasMartenOperations(scope, method) ||
-            HasDocumentPersistence(method, project) ||
-            method.Parameters.Any(parameter => IsStateInputParameter(parameter, project)) ||
+            HasUnsupportedPersistenceApi(scope, method) ||
+            IsAggregateWorkflow(method) ||
+            method.Parameters.Any(parameter => IsReadModelParameter(parameter, project) ||
+                IsUnsupportedStateInput(parameter, project)) ||
             stages.Any(stage => StageNeedsPersistence(scope, stage)))
         {
             scope.Diagnostics.Add(NativeOmitted(
@@ -58,6 +63,12 @@ internal static partial class WolverineFacts
 
         scope.Placements.AddRange(result.Placements ?? []);
         scope.Diagnostics.AddRange(result.Diagnostics);
+        if (!scope.Ownership.CanEmit)
+        {
+            return;
+        }
+
+        AddPersistenceBoundReads(scope, subject, method, aggregateParameter: null, unscopedSource: true);
         AddResolvedCompoundStageConsequences(scope, subject, method, stages);
     }
 }

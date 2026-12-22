@@ -168,13 +168,25 @@ internal static partial class WolverineFacts
         var (handler, commandSubject, productions, compatibilityPlacement, evidence) = plan;
         var shape = handler.Shape;
         var key = scope.Key(commandSubject, ArtifactKind.Command);
-        scope.Facts.Add(Artifact(
-            $"wolverine:command:{commandSubject.Value}",
-            key,
-            handler.RequestType.Name,
-            evidence.Source?.Path,
-            CommandProperties(handler.RequestType, shape, productions),
-            evidence));
+        if (scope.NativeContext is { } context)
+        {
+            DeclareNativeArtifact(scope.Facts, context, new(key, handler.RequestType.Name, evidence.Source?.Path, handler.RequestType, evidence));
+            if (WolverineCommandMembers.IdentifyNative(CommandIdentityInput(handler.RequestType, shape, productions), key, evidence) is { } identity)
+            {
+                AddNativeFact(scope.Facts, identity);
+            }
+        }
+        else
+        {
+            scope.Facts.Add(Artifact(
+                $"wolverine:command:{commandSubject.Value}",
+                key,
+                handler.RequestType.Name,
+                evidence.Source?.Path,
+                CommandProperties(handler.RequestType, shape, productions),
+                evidence));
+        }
+
         scope.Placements.Add(new(
             scope.PlacementId($"wolverine:placement:command:{commandSubject.Value}"),
             key,

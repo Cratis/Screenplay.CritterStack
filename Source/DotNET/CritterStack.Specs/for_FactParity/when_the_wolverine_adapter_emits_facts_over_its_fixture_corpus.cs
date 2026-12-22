@@ -4,7 +4,7 @@
 namespace Cratis.CritterStack.Screenplay.for_FactParity;
 
 /// <summary>Guards that every fact kind the native Wolverine adapter emits is a capability its descriptor declares.</summary>
-public class when_the_wolverine_adapter_emits_facts_over_its_fixture_corpus : given.a_native_http_command_comparison
+public class when_the_wolverine_adapter_emits_facts_over_its_fixture_corpus : given.a_wolverine_persistence_comparison
 {
     const string Application =
         """
@@ -18,10 +18,6 @@ public class when_the_wolverine_adapter_emits_facts_over_its_fixture_corpus : gi
                 public static DeliveryMessage<T> DelayedFor<T>(this T message, System.TimeSpan delay) => new(message);
             }
         }
-        namespace Wolverine.Http
-        {
-            public sealed class WolverineGetAttribute(string route) : System.Attribute;
-        }
         namespace FactParity
         {
             public enum Tier { Basic, Plus }
@@ -30,6 +26,12 @@ public class when_the_wolverine_adapter_emits_facts_over_its_fixture_corpus : gi
             public sealed record Register(System.Guid Id, Tier Tier, System.Collections.Generic.List<Line> Lines);
             public sealed record Registered(System.Guid Id, Line First);
             public sealed record Remove(System.Guid Id);
+            public sealed record Revise(System.Guid Id);
+            public static class ReviseHandler
+            {
+                public static Wolverine.Persistence.IStorageAction<Document> Handle(Revise command, [Wolverine.Persistence.Entity] Document document) =>
+                    Wolverine.Persistence.Storage.Update(document);
+            }
             public sealed record Item(int Id, Tier Tier);
             public sealed record StartOrder(System.Guid OrderSagaId);
             public sealed class OrderSaga : Wolverine.Saga
@@ -53,9 +55,11 @@ public class when_the_wolverine_adapter_emits_facts_over_its_fixture_corpus : gi
         }
         """;
 
-    void Because() => CompareWithMarten(Application);
+    void Because() => CompareWithMarten($"{PersistenceFramework}\n{Application}");
 
     [Fact] void should_declare_every_emitted_fact_capability() => Admission.Diagnostics.ShouldNotContain(_ => _.Code == AdapterContributionAdmissionDiagnosticCode.UndeclaredFactCapability);
     [Fact] void should_be_admitted_by_the_real_runner() => IsAdmitted.ShouldBeTrue();
+    [Fact] void should_emit_a_persistence_input() => NativeReads.ShouldContain(_ => _.Key.Discriminator == "entity");
+    [Fact] void should_emit_a_storage_action() => Native.Facts.OfType<RelationshipFact>().ShouldContain(_ => _.Definition.Key.Kind == RelationshipKind.Updates);
     [Fact] void should_emit_more_than_five_fact_kinds() => Native.Facts.Select(_ => _.GetType()).Distinct().Count().ShouldBeGreaterThan(5);
 }

@@ -405,13 +405,22 @@ internal static partial class WolverineFacts
         Evidence evidence)
     {
         WolverineNaturalKeyDiscovery.AddDiagnostics(scope, aggregateType);
-        scope.Facts.Add(Artifact(
-            $"wolverine:aggregate:{aggregateSubject.Value}",
-            scope.Key(aggregateSubject, ArtifactKind.Aggregate),
-            aggregateType.Name,
-            SourceFileOf(aggregateType, scope.Project),
-            DotNetTypeShapes.PropertiesOf(aggregateType),
-            evidence));
+        var key = scope.Key(aggregateSubject, ArtifactKind.Aggregate);
+        var file = SourceFileOf(aggregateType, scope.Project);
+        if (scope.NativeContext is { } context)
+        {
+            DeclareNativeArtifact(scope.Facts, context, new(key, aggregateType.Name, file, aggregateType, evidence));
+        }
+        else
+        {
+            scope.Facts.Add(Artifact(
+                $"wolverine:aggregate:{aggregateSubject.Value}",
+                key,
+                aggregateType.Name,
+                file,
+                DotNetTypeShapes.PropertiesOf(aggregateType),
+                evidence));
+        }
     }
 
     static Evidence StateBindingEvidence(
