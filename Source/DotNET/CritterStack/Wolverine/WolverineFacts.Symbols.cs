@@ -16,11 +16,13 @@ internal static partial class WolverineFacts
         DotNetSymbols.IsOrInheritsFrom(type, WellKnownTypes.WolverineLegacyIgnoreAttribute);
 
     // Reflection finds the attribute on an overridden method too.
-    internal static bool IsIgnoredMethod(IMethodSymbol method)
+    internal static bool IsIgnoredMethod(IMethodSymbol method) => IsIgnored(method) || OverridesIgnored(method);
+
+    internal static bool OverridesIgnored(IMethodSymbol method)
     {
-        for (var current = method; current is not null; current = current.OverriddenMethod)
+        for (var current = method.OverriddenMethod; current is not null; current = current.OverriddenMethod)
         {
-            if (IsIgnored(current))
+            if (PassesOnIgnore(current))
             {
                 return true;
             }
@@ -31,6 +33,23 @@ internal static partial class WolverineFacts
 
     static bool IsIgnored(ISymbol symbol) =>
         symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type));
+
+    static bool PassesOnIgnore(ISymbol symbol) =>
+        symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type) && IsInheritedAttribute(type));
+
+    // An attribute is inherited unless the closest usage declaration says otherwise.
+    static bool IsInheritedAttribute(INamedTypeSymbol type)
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            if (current.GetAttributes().FirstOrDefault(attribute => attribute.AttributeClass?.ToDisplayString() == "System.AttributeUsageAttribute") is { } usage)
+            {
+                return !usage.NamedArguments.Any(argument => argument.Key == nameof(AttributeUsageAttribute.Inherited) && argument.Value.Value is false);
+            }
+        }
+
+        return true;
+    }
 
     static bool IsPublicSourceType(INamedTypeSymbol type, DotNetProjectCompilation project) =>
         type.DeclaredAccessibility == Accessibility.Public && type.Locations.Any(_ => IsAuthoredSourceLocation(_, project));

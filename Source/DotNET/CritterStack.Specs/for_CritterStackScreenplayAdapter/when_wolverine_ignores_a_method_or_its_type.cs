@@ -23,6 +23,7 @@ public class when_wolverine_ignores_a_method_or_its_type : given.an_unread_conse
         Case("IgnoredHandler", "", "[Wolverine.WolverineIgnore] public abstract Changed Handle(Change command);", OverriddenHandler),
         Case("IgnoredOverriddenStage", "", "[Wolverine.WolverineIgnore] public abstract Changed Before(Change command);", OverriddenStage),
         Case("DerivedIgnore", "", "[Skip] public abstract Changed Before(Change command);", OverriddenStage),
+        Case("NotInheritedIgnore", "[SkipHere]", "[SkipHere] public abstract Changed Before(Change command);", OverriddenStage),
         Case("IgnoredStage", "", "", $"[Wolverine.WolverineIgnore] {Stage}"),
         Case("IgnoredBase", "[Wolverine.WolverineIgnore]", "", Handler),
         Case("ExplicitIgnoredBase", "[Wolverine.WolverineIgnore]", "", Handler, "Changes"),
@@ -37,6 +38,8 @@ public class when_wolverine_ignores_a_method_or_its_type : given.an_unread_conse
             """
             namespace Unread;
             public class SkipAttribute : Wolverine.WolverineIgnoreAttribute;
+            [System.AttributeUsage(System.AttributeTargets.All, Inherited = false)]
+            public class SkipHereAttribute : Wolverine.WolverineIgnoreAttribute;
             public static class Configuration
             {
                 public static void Configure(Wolverine.Configuration.HandlerDiscovery discovery) => discovery.IncludeType<ExplicitIgnoredBaseCase.Changes>();
@@ -55,6 +58,7 @@ public class when_wolverine_ignores_a_method_or_its_type : given.an_unread_conse
     [InlineData("ExplicitIgnoredBase", true)]
     [InlineData("Saga", true)]
     [InlineData("GeneratedSagaRole", true)]
+    [InlineData("NotInheritedIgnore", true)]
     [InlineData("IgnoredHandler", false)]
     [InlineData("IgnoredStage", false)]
     [InlineData("IgnoredOverriddenStage", false)]

@@ -15,7 +15,7 @@ internal static partial class WolverineFacts
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {
-            if (IsIgnored(current))
+            if (PassesOnIgnore(current))
             {
                 return true;
             }

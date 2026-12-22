@@ -95,8 +95,7 @@ static class WolverineSagaFacts
 
     // Only authored attributes count on the method itself. An overridden method can come from generated source.
     internal static bool IsIgnoredMethod(IMethodSymbol method, DotNetProjectCompilation project) =>
-        IsIgnored(method, project) ||
-        (method.OverriddenMethod is { } overridden && WolverineFacts.IsIgnoredMethod(overridden));
+        IsIgnored(method, project) || WolverineFacts.OverridesIgnored(method);
 
     internal static bool IsPublicAuthoredMember(ISymbol member, DotNetProjectCompilation project) =>
         !member.IsStatic &&
