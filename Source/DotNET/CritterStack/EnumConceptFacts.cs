@@ -11,6 +11,8 @@ namespace Cratis.CritterStack.Screenplay;
 
 internal static partial class EnumConceptFacts
 {
+    internal static string ConflictMessage(string name) => $"Enum '{name}' shares its name with another source type or concept; it is not declared as a concept and its uses keep the plain type name without a concept reference";
+
     // Positional numbering (0, 1, 2, ...) is left implicit so existing output stays byte-identical; any other valid numbering
     // is carried in full. Numbers must be distinct int32 values, so aliases and wider values cannot be represented.
     static EnumNumbering NumberingOf(INamedTypeSymbol type, EnumDeclarationSyntax declaration)
@@ -100,8 +102,6 @@ internal static partial class EnumConceptFacts
         Source = evidence.Source,
         Message = message
     };
-
-    internal static string ConflictMessage(string name) => $"Enum '{name}' shares its name with another source type or concept; it is not declared as a concept and its uses keep the plain type name without a concept reference";
 
     static string ConceptFactId(AdapterIdentity adapter, SubjectId subject) => $"{adapter.Id}:concept:{subject.Value}";
 
