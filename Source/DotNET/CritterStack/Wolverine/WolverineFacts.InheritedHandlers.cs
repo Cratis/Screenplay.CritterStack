@@ -43,6 +43,7 @@ internal static partial class WolverineFacts
                 Outcome = GenerationDiagnosticOutcome.Unsupported,
                 Message = message,
                 Source = CritterStackSource.EvidenceFor(type, scope.Adapter, project, EvidenceStrength.Exact, message).Source,
+
                 // The shared resolver blocks a project's facts when a type has several owners. A warning must not do that.
                 Subject = project.SubjectForType(type)
             });
