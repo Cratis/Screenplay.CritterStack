@@ -46,8 +46,7 @@ public class when_an_enum_name_captures_an_independent_unbound_type : Specificat
 
     static DotNetProjectCompilation CreateProject()
     {
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+        var references = SharedPlatformReferences.All.ToArray();
         var metadata = CSharpCompilation.Create(
             "External",
             [CSharpSyntaxTree.ParseText("namespace External; public sealed class Status;")],

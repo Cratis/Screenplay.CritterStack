@@ -39,12 +39,7 @@ public class a_marten_adapter_context : Specification
             public static void Configure(object options) => Marten.Events.Aggregation.AggregateExtensions.SelfAggregate<Student>(options);
         }
         """;
-    static readonly IReadOnlyList<MetadataReference> _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path))
-    ];
+    static readonly IReadOnlyList<MetadataReference> _references = SharedPlatformReferences.All;
 
     protected MartenScreenplayAdapter Adapter = null!;
     protected DotNetAnalysisContext Context = null!;

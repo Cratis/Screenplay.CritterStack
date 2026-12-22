@@ -136,7 +136,7 @@ public class a_marten_evolve_application : Specification
     {
         var framework = CSharpSyntaxTree.ParseText(FrameworkSource, path: "/workspace/Framework.cs");
         var application = CSharpSyntaxTree.ParseText(ApplicationSource, path: "/workspace/Evolution/Projections.cs");
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+        var references = SharedPlatformReferences.All;
         return new DotNetProjectCompilation
         {
             Name = "Evolution",

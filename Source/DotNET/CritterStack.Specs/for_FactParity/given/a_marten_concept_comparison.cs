@@ -114,7 +114,7 @@ public class a_marten_concept_comparison : Specification
     {
         var framework = CSharpSyntaxTree.ParseText(FrameworkSource, path: "/workspace/Ordering/Framework.cs");
         var application = CSharpSyntaxTree.ParseText(Source, path: "/workspace/Ordering/Application.cs");
-        var platform = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+        var platform = SharedPlatformReferences.All.ToArray();
         using var sharedTypes = new MemoryStream();
         CSharpCompilation.Create(
             "Vogen.SharedTypes",

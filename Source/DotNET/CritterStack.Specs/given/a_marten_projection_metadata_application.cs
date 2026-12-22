@@ -321,12 +321,7 @@ public class a_marten_projection_metadata_application : a_projection_events_stub
         }
         """;
 
-    static readonly IReadOnlyList<MetadataReference> _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(_ => MetadataReference.CreateFromFile(_))
-    ];
+    static readonly IReadOnlyList<MetadataReference> _references = SharedPlatformReferences.All;
 
     protected AdapterContribution Contribution = null!;
     protected ResolvedApplicationGraph Graph = null!;

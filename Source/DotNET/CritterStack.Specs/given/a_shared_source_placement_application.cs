@@ -154,12 +154,7 @@ public class a_shared_source_placement_application : Specification
         public partial record SubmitOrder;
         """;
 
-    static readonly IReadOnlyList<MetadataReference> _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(_ => MetadataReference.CreateFromFile(_))
-    ];
+    static readonly IReadOnlyList<MetadataReference> _references = SharedPlatformReferences.All;
 
     protected CritterStackScreenplayAdapter Adapter = null!;
     protected DotNetAdapterOptions AdapterOptions = null!;

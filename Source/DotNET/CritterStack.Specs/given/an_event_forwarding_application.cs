@@ -88,8 +88,7 @@ public class an_event_forwarding_application : Specification
 
     void Establish()
     {
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator).Select(_ => MetadataReference.CreateFromFile(_));
+        var references = SharedPlatformReferences.All;
         var compilation = CSharpCompilation.Create(
             "Forwarding",
             [CSharpSyntaxTree.ParseText(Framework, path: "/workspace/Framework.cs"),
