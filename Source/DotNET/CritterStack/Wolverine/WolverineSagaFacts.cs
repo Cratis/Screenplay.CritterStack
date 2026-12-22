@@ -229,12 +229,19 @@ static class WolverineSagaFacts
             return "has Marten consequences";
         }
 
-        return WolverineFacts.HasUnprovedSessionCalls(method, project) ||
+        return HasUnrepresentedCompiledQuery(method, project) || WolverineFacts.HasUnprovedSessionCalls(method, project) ||
             WolverineFacts.HasUnprovedOutgoingMessages(method, project) ||
             consequences.Any(consequence => consequence.Kind is WolverineReturnConsequenceKind.SideEffect or WolverineReturnConsequenceKind.Unknown)
                 ? "has unproved return or persistence consequences"
                 : null;
     }
+
+    // Saga roles do not emit a read edge for these queries, even when the call and plan resolve.
+    static bool HasUnrepresentedCompiledQuery(IMethodSymbol method, DotNetProjectCompilation project) =>
+        WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
+            declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(invocation =>
+                declaration.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol called &&
+                MartenCompiledQueryDiscovery.IsCompiledQueryExecution(called)));
 
     static void AddHandlerFacts(
         WolverineSagaFactScope scope,

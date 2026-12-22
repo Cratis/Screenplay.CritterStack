@@ -34,16 +34,20 @@ internal static partial class WolverineFacts
 
     static bool IsUnprovedSessionCall(InvocationExpressionSyntax syntax, SemanticModel model)
     {
+        var boundReceiver = SessionReceiver(syntax.Expression) is { } receiver && IsSessionBoundValue(receiver, model);
         if (model.GetOperation(syntax) is not IInvocationOperation invocation)
         {
-            return syntax.Expression is MemberAccessExpressionSyntax access && IsSessionContract(model.GetTypeInfo(access.Expression).Type);
+            return boundReceiver;
         }
 
         // In Marten 10, Events is a Marten interface, but its write members are inherited from JasperFx.
         var called = invocation.TargetMethod.ReducedFrom ?? invocation.TargetMethod;
-        return (IsSessionContract(called.ContainingType) || IsSessionContract(invocation.Instance?.Type) ||
-            (called.IsExtensionMethod && IsSessionContract(called.Parameters[0].Type))) && !IsProvedSessionConsumer(syntax, called, model);
+        return IsSessionOperation(invocation, called, boundReceiver) && !IsProvedSessionConsumer(syntax, called, model);
     }
+
+    static bool IsSessionOperation(IInvocationOperation invocation, IMethodSymbol called, bool boundReceiver) =>
+        boundReceiver || IsSessionContract(called.ContainingType) || IsSessionContract(invocation.Instance?.Type) ||
+        (called.IsExtensionMethod && IsSessionContract(called.Parameters[0].Type));
 
     static bool IsSessionContract(ITypeSymbol? type) => type switch
     {

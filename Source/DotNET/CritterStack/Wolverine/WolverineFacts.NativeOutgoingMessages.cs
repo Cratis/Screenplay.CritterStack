@@ -18,10 +18,11 @@ internal static partial class WolverineFacts
             !HasOnlyResolvedOutgoingCollections(declaration.Declaration, declaration.SemanticModel, slots, project));
     }
 
-    static int[] OutgoingMessageSlots(IMethodSymbol method) => WolverineReturnTypes.CreatedValues(method)
-        .Select((type, slot) => (type, slot))
-        .Where(item => item.type is INamedTypeSymbol named && WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineOutgoingMessages))
-        .Select(item => item.slot).ToArray();
+    static int[] OutgoingMessageSlots(IMethodSymbol method) =>
+        [.. WolverineReturnTypes.CreatedValues(method)
+            .Select((type, slot) => (type, slot))
+            .Where(item => item.type is INamedTypeSymbol named && WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineOutgoingMessages))
+            .Select(item => item.slot)];
 
     static bool HasOnlyResolvedOutgoingCollections(
         MethodDeclarationSyntax declaration,

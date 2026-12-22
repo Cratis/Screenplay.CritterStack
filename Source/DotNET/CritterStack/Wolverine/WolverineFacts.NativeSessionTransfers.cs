@@ -14,38 +14,166 @@ internal static partial class WolverineFacts
 {
     static bool HasUnprovedSessionTransfers(IMethodSymbol method, DotNetProjectCompilation project) =>
         WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
-            HasUnprovedSessionTransfers(new WolverineMethodScope(declaration.Declaration, declaration.SemanticModel, project)));
+            declaration.Declaration.DescendantNodes().OfType<ExpressionSyntax>().Any(expression =>
+                IsSessionEscape(expression, declaration.SemanticModel))) || HasUnfollowedSessionMember(method, project);
 
-    static bool HasUnprovedSessionTransfers(WolverineMethodScope scope) =>
-        scope.Declaration.DescendantNodes().Any(node => node switch
-        {
-            InvocationExpressionSyntax invocation => TransfersSession(invocation, scope),
-            BaseObjectCreationExpressionSyntax creation when scope.Model.GetTypeInfo(creation).Type?.TypeKind != TypeKind.Delegate =>
-                creation.ArgumentList?.Arguments.Any(argument => CarriesSession(argument.Expression, scope)) == true,
-            ElementAccessExpressionSyntax access => access.ArgumentList.Arguments.Any(argument => CarriesSession(argument.Expression, scope)),
-            _ => false
-        });
+    // Check where each session value goes, including ones buried inside an argument, initializer or closure.
+    static bool IsSessionEscape(ExpressionSyntax expression, SemanticModel model) =>
+        IsValueExpression(expression, model) &&
+        (IsSessionBoundValue(expression, model) || IsSessionMethodGroup(expression, model)) &&
+        model.GetConstantValue(expression) is not { HasValue: true, Value: null } &&
+        !IsAllowedSessionUse(expression, model);
 
-    static bool TransfersSession(InvocationExpressionSyntax invocation, WolverineMethodScope scope)
+    static bool IsValueExpression(ExpressionSyntax expression, SemanticModel model) => expression.Parent switch
     {
-        var model = scope.Model;
-        var called = model.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
-        if (IsProvedSessionConsumer(invocation, called, model))
-        {
-            return false;
-        }
+        MemberAccessExpressionSyntax access when access.Name == expression => false,
+        MemberBindingExpressionSyntax binding when binding.Name == expression => false,
+        NameColonSyntax or NameEqualsSyntax => false,
+        _ => !expression.IsKind(SyntaxKind.NullLiteralExpression) &&
+            model.GetSymbolInfo(expression).Symbol is not (ITypeSymbol or INamespaceSymbol or IAliasSymbol)
+    };
 
-        return invocation.ArgumentList.Arguments.Any(argument => CarriesSession(argument.Expression, scope)) ||
-            TransfersSessionThroughReceiver(invocation, called, scope);
+    static bool IsSessionBoundValue(ExpressionSyntax expression, SemanticModel model)
+    {
+        var types = model.GetTypeInfo(expression);
+        return IsSessionContract(types.Type) || IsSessionContract(types.ConvertedType) || IsSessionBoundProperty(expression, model);
     }
 
-    static bool TransfersSessionThroughReceiver(InvocationExpressionSyntax invocation, IMethodSymbol? called, WolverineMethodScope scope) =>
-        called switch
+    // Store and connection properties can expose persistence without implementing a session interface.
+    static bool IsSessionBoundProperty(ExpressionSyntax expression, SemanticModel model)
+    {
+        if (expression is ConditionalAccessExpressionSyntax conditional)
         {
-            { ReducedFrom: not null } => SessionReceiver(invocation.Expression) is { } receiver && CarriesSession(receiver, scope),
-            { MethodKind: MethodKind.DelegateInvoke } => CarriesSession(invocation.Expression, scope),
-            _ => false
-        };
+            return IsSessionBoundProperty(conditional.WhenNotNull, model);
+        }
+
+        return model.GetSymbolInfo(expression).Symbol is IPropertySymbol property &&
+            property.Type.IsReferenceType && property.Type.SpecialType is not SpecialType.System_String &&
+            SessionReceiver(expression) is { } receiver && IsSessionBoundValue(receiver, model);
+    }
+
+    static bool IsSessionMethodGroup(ExpressionSyntax expression, SemanticModel model) =>
+        !IsInvocationTarget(expression) && model.GetSymbolInfo(expression).Symbol is IMethodSymbol &&
+        SessionReceiver(expression) is { } receiver && IsSessionBoundValue(receiver, model);
+
+    static bool IsAllowedSessionUse(ExpressionSyntax expression, SemanticModel model)
+    {
+        if (SessionWrapper(expression, model) is { } wrapper)
+        {
+            return IsAllowedSessionUse(wrapper, model);
+        }
+
+        return IsUnderNameof(expression, model) || IsAllowedSessionPosition(expression, model);
+    }
+
+    static bool IsAllowedSessionPosition(ExpressionSyntax expression, SemanticModel model) => expression.Parent switch
+    {
+        MemberAccessExpressionSyntax access => access.Expression == expression && IsAllowedSessionReceiver(access, model),
+        ConditionalAccessExpressionSyntax access => IsAllowedConditionalReceiver(expression, access, model),
+        ArgumentSyntax argument => IsAllowedSessionArgument(argument, model),
+        EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax variable } => IsSessionLocal(model.GetDeclaredSymbol(variable)),
+        AssignmentExpressionSyntax assignment when assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) =>
+            IsAllowedSessionAssignment(expression, assignment, model),
+        ExpressionStatementSyntax => true,
+        _ => IsNullCheck(expression, model)
+    };
+
+    static bool IsAllowedConditionalReceiver(ExpressionSyntax expression, ConditionalAccessExpressionSyntax access, SemanticModel model) =>
+        access.Expression == expression && IsAllowedSessionReceiver(FirstConditionalMember(access.WhenNotNull), model);
+
+    static ExpressionSyntax? SessionWrapper(ExpressionSyntax expression, SemanticModel model) => expression.Parent switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => parenthesized,
+        PostfixUnaryExpressionSyntax unary when unary.IsKind(SyntaxKind.SuppressNullableWarningExpression) => unary,
+        CastExpressionSyntax cast when IsSessionContract(model.GetTypeInfo(cast).Type) => cast,
+        BinaryExpressionSyntax binary when IsTransparentSessionBinary(binary, model) => binary,
+        _ => BranchWrapper(expression)
+    };
+
+    static ExpressionSyntax? BranchWrapper(ExpressionSyntax expression) => expression.Parent switch
+    {
+        ConditionalExpressionSyntax conditional when conditional.Condition != expression => conditional,
+        SwitchExpressionArmSyntax arm when arm.Expression == expression => arm.Parent as SwitchExpressionSyntax,
+        ConditionalAccessExpressionSyntax access when access.WhenNotNull == expression => access,
+        _ => null
+    };
+
+    static bool IsTransparentSessionBinary(BinaryExpressionSyntax binary, SemanticModel model) => binary.Kind() switch
+    {
+        SyntaxKind.CoalesceExpression => true,
+        SyntaxKind.AsExpression => IsSessionContract(model.GetTypeInfo(binary).Type),
+        _ => false
+    };
+
+    static bool IsAllowedSessionReceiver(ExpressionSyntax member, SemanticModel model) => model.GetSymbolInfo(member).Symbol switch
+    {
+        IPropertySymbol property => IsMartenSessionMember(property),
+        IMethodSymbol method => !IsInvocationTarget(member) || IsMartenSessionMember(method) ||
+            (member.Parent is InvocationExpressionSyntax invocation && IsProvedSessionConsumer(invocation, method, model)),
+        _ => false
+    };
+
+    static bool IsMartenSessionMember(ISymbol member)
+    {
+        var declared = member is IMethodSymbol { ReducedFrom: { } extension } ? extension : member;
+        var ns = declared.ContainingNamespace.ToDisplayString();
+        return ns is "Marten" or "JasperFx.Events" || ns.StartsWith("Marten.", StringComparison.Ordinal) ||
+            ns.StartsWith("JasperFx.Events.", StringComparison.Ordinal);
+    }
+
+    static ExpressionSyntax FirstConditionalMember(ExpressionSyntax expression) => expression switch
+    {
+        InvocationExpressionSyntax invocation => FirstConditionalMember(invocation.Expression),
+        MemberAccessExpressionSyntax access => FirstConditionalMember(access.Expression),
+        ConditionalAccessExpressionSyntax access => FirstConditionalMember(access.Expression),
+        _ => expression
+    };
+
+    static bool IsInvocationTarget(ExpressionSyntax expression) =>
+        expression.Parent is InvocationExpressionSyntax invocation && invocation.Expression == expression;
+
+    static ExpressionSyntax? SessionReceiver(ExpressionSyntax target) => target switch
+    {
+        MemberAccessExpressionSyntax access => access.Expression,
+        MemberBindingExpressionSyntax => target.Ancestors().OfType<ConditionalAccessExpressionSyntax>()
+            .FirstOrDefault(access => access.WhenNotNull.Span.Contains(target.Span))?.Expression,
+        _ => null
+    };
+
+    static bool IsAllowedSessionArgument(ArgumentSyntax argument, SemanticModel model) =>
+        argument.RefKindKeyword.IsKind(SyntaxKind.None) && argument.Parent?.Parent is InvocationExpressionSyntax invocation &&
+        IsProvedSessionConsumer(invocation, model.GetSymbolInfo(invocation).Symbol as IMethodSymbol, model);
+
+    static bool IsAllowedSessionAssignment(ExpressionSyntax expression, AssignmentExpressionSyntax assignment, SemanticModel model) =>
+        assignment.Left == expression || IsSessionLocal(model.GetSymbolInfo(assignment.Left).Symbol) ||
+        model.GetOperation(assignment.Left) is IDiscardOperation;
+
+    static bool IsSessionLocal(ISymbol? symbol) => symbol is ILocalSymbol { RefKind: RefKind.None } local && IsSessionContract(local.Type);
+
+    static bool IsNullCheck(ExpressionSyntax expression, SemanticModel model) => expression.Parent switch
+    {
+        BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.EqualsExpression) || binary.IsKind(SyntaxKind.NotEqualsExpression) =>
+            IsNullComparison(expression, binary, model),
+        IsPatternExpressionSyntax pattern when pattern.Expression == expression => IsNullPattern(pattern.Pattern),
+        _ => false
+    };
+
+    static bool IsNullComparison(ExpressionSyntax expression, BinaryExpressionSyntax binary, SemanticModel model) =>
+        model.GetSymbolInfo(binary).Symbol is not IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } &&
+        model.GetConstantValue(binary.Left == expression ? binary.Right : binary.Left) is { HasValue: true, Value: null };
+
+    static bool IsNullPattern(PatternSyntax pattern) => pattern switch
+    {
+        ConstantPatternSyntax constant => constant.Expression.IsKind(SyntaxKind.NullLiteralExpression),
+        UnaryPatternSyntax unary => IsNullPattern(unary.Pattern),
+        ParenthesizedPatternSyntax parenthesized => IsNullPattern(parenthesized.Pattern),
+        RecursivePatternSyntax { Type: null, PositionalPatternClause: null, PropertyPatternClause.Subpatterns.Count: 0, Designation: null } => true,
+        _ => false
+    };
+
+    static bool IsUnderNameof(ExpressionSyntax expression, SemanticModel model) =>
+        expression.Ancestors().OfType<InvocationExpressionSyntax>().Any(invocation => invocation.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" } &&
+            model.GetOperation(invocation) is INameOfOperation);
 
     static bool IsProvedSessionConsumer(InvocationExpressionSyntax invocation, IMethodSymbol? called, SemanticModel model) =>
         called is null
@@ -60,74 +188,4 @@ internal static partial class WolverineFacts
         "System.GC" => string.Equals(called.Name, "KeepAlive", StringComparison.Ordinal),
         _ => false
     };
-
-    static bool CarriesSession(ExpressionSyntax expression, WolverineMethodScope scope) =>
-        CarriesSession(expression, scope, new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default));
-
-    // Follow values, not every descendant: passing the result of a direct read is not passing the session used to perform it.
-    static bool CarriesSession(ExpressionSyntax expression, WolverineMethodScope scope, HashSet<ILocalSymbol> visited) =>
-        IsSessionContract(scope.Model.GetTypeInfo(expression).Type) || expression switch
-        {
-            BaseObjectCreationExpressionSyntax creation => DelegateCarriesSession(creation, scope, visited),
-            MemberAccessExpressionSyntax member => IsSessionMethodGroup(member, scope, visited),
-            IdentifierNameSyntax identifier => LocalCarriesSession(identifier, scope, visited),
-            TupleExpressionSyntax tuple => tuple.Arguments.Any(argument => CarriesSession(argument.Expression, scope, visited)),
-            _ => SessionValueParts(expression).Any(part => CarriesSession(part, scope, visited))
-        };
-
-    static IEnumerable<ExpressionSyntax> SessionValueParts(ExpressionSyntax expression) => expression switch
-    {
-        ConditionalExpressionSyntax conditional => [conditional.WhenTrue, conditional.WhenFalse],
-        SwitchExpressionSyntax @switch => @switch.Arms.Select(arm => arm.Expression),
-        BinaryExpressionSyntax binary => BinarySessionValueParts(binary),
-        _ => UnwrappedSessionValue(expression)
-    };
-
-    static IEnumerable<ExpressionSyntax> UnwrappedSessionValue(ExpressionSyntax expression) => expression switch
-    {
-        ParenthesizedExpressionSyntax parenthesized => [parenthesized.Expression],
-        PostfixUnaryExpressionSyntax suppression when suppression.IsKind(SyntaxKind.SuppressNullableWarningExpression) => [suppression.Operand],
-        CastExpressionSyntax cast => [cast.Expression],
-        _ => []
-    };
-
-    static IEnumerable<ExpressionSyntax> BinarySessionValueParts(BinaryExpressionSyntax binary) => binary.Kind() switch
-    {
-        SyntaxKind.AsExpression => [binary.Left],
-        SyntaxKind.CoalesceExpression => [binary.Left, binary.Right],
-        _ => []
-    };
-
-    static bool DelegateCarriesSession(BaseObjectCreationExpressionSyntax creation, WolverineMethodScope scope, HashSet<ILocalSymbol> visited) =>
-        scope.Model.GetTypeInfo(creation).Type?.TypeKind == TypeKind.Delegate &&
-        creation.ArgumentList?.Arguments.Any(argument => CarriesSession(argument.Expression, scope, visited)) == true;
-
-    static bool IsSessionMethodGroup(MemberAccessExpressionSyntax member, WolverineMethodScope scope, HashSet<ILocalSymbol> visited) =>
-        scope.Model.GetSymbolInfo(member).Symbol is IMethodSymbol && CarriesSession(member.Expression, scope, visited);
-
-    static ExpressionSyntax? SessionReceiver(ExpressionSyntax target) => target switch
-    {
-        MemberAccessExpressionSyntax access => access.Expression,
-        MemberBindingExpressionSyntax => target.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>()?.Expression,
-        _ => null
-    };
-
-    static bool LocalCarriesSession(IdentifierNameSyntax identifier, WolverineMethodScope scope, HashSet<ILocalSymbol> visited)
-    {
-        if (scope.Model.GetSymbolInfo(identifier).Symbol is not ILocalSymbol local || !visited.Add(local))
-        {
-            return false;
-        }
-
-        var variable = local.DeclaringSyntaxReferences.SingleOrDefault()?.GetSyntax() as VariableDeclaratorSyntax;
-        return HasSessionInitializer(variable, scope, visited) || HasSessionAssignment(local, scope, visited);
-    }
-
-    static bool HasSessionInitializer(VariableDeclaratorSyntax? variable, WolverineMethodScope scope, HashSet<ILocalSymbol> visited) =>
-        variable?.Initializer?.Value is { } initializer && CarriesSession(initializer, scope, visited);
-
-    static bool HasSessionAssignment(ILocalSymbol local, WolverineMethodScope scope, HashSet<ILocalSymbol> visited) =>
-        scope.Declaration.DescendantNodes().OfType<AssignmentExpressionSyntax>().Any(assignment =>
-            SymbolEqualityComparer.Default.Equals(scope.Model.GetSymbolInfo(assignment.Left).Symbol, local) &&
-            CarriesSession(assignment.Right, scope, visited));
 }
