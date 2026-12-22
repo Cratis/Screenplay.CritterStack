@@ -20,13 +20,14 @@ internal static partial class WolverineFacts
                      .OrderBy(DotNetSubjectIds.MetadataName, StringComparer.Ordinal))
         {
             var isSaga = WolverineSagaFacts.IsAdmissibleType(type, project, policy);
-            if ((!isSaga && !IsCandidateType(type, project)) || InheritsIgnore(type))
+            var ignored = InheritsIgnore(type);
+            if ((!isSaga && !IsCandidateType(type, project)) || (ignored && !policy.IncludesExplicitly(type)))
             {
                 continue;
             }
 
             var inherited = InheritedMethods(type)
-                .Where(method => isSaga ? WolverineSagaRoles.IsRoleName(method.Name) && method.Parameters.Length > 0 : IsEntryPoint(type, method, project, policy))
+                .Where(method => isSaga ? IsInheritedRole(method) : IsEntryPoint(type, method, project, policy, ignored))
                 .ToArray();
             if (inherited.Length == 0)
             {
@@ -51,8 +52,17 @@ internal static partial class WolverineFacts
     static string QuotedNames(IEnumerable<string> names) =>
         string.Join(", ", names.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(name => $"'{name}'"));
 
-    static bool IsEntryPoint(INamedTypeSymbol type, IMethodSymbol method, DotNetProjectCompilation project, WolverineHandlerDiscoveryPolicy policy) =>
-        EndpointFor(method) is not null ||
+    static bool IsInheritedRole(IMethodSymbol method) =>
+        WolverineSagaRoles.IsRoleName(method.Name) && method.Parameters.Length > 0 && !IsPrimitive(method.ReturnType);
+
+    // Explicit registration makes Wolverine look for handlers in an ignored type, but not for endpoints.
+    static bool IsEntryPoint(
+        INamedTypeSymbol type,
+        IMethodSymbol method,
+        DotNetProjectCompilation project,
+        WolverineHandlerDiscoveryPolicy policy,
+        bool ignored) =>
+        (!ignored && EndpointFor(method) is not null) ||
         (IsHandler(type, method, policy) &&
          !IsPrimitive(method.ReturnType) &&
          RequestParameter(method, project) is { } request &&
@@ -97,9 +107,11 @@ internal static partial class WolverineFacts
         }
     }
 
+    // Wolverine excludes 'Dispose' by name, both as a handler and as an endpoint.
     static bool IsInheritable(IMethodSymbol method) =>
         method is { DeclaredAccessibility: Accessibility.Public, MethodKind: MethodKind.Ordinary, IsStatic: false, IsGenericMethod: false } &&
-        !IsIgnored(method);
+        !string.Equals(method.Name, nameof(IDisposable.Dispose), StringComparison.Ordinal) &&
+        !IsIgnoredMethod(method);
 
     // Reflection still returns a method hidden with 'new', so its route exists. A hidden handler is left out: its body may not run.
     static bool IsReplacedBy(IMethodSymbol method, IMethodSymbol other) =>

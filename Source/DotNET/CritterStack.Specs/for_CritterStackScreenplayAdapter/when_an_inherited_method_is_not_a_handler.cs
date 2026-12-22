@@ -17,6 +17,55 @@ public class when_an_inherited_method_is_not_a_handler : given.an_unread_consequ
         Case("Primitive", "public int Handle(Change command) => 1;"),
         Case("Protected", "protected void Handle(Change command) { }"),
         Case("Unrelated", "public void Describe(Change command) { }"),
+        Case("Disposed", "[Wolverine.Http.WolverinePost(\"/disposed\")] public void Dispose() { }"),
+        Case("HiddenDispose", "[Wolverine.Http.WolverinePost(\"/hidden\")] public void Dispose() { }", "public new void Dispose() { }"),
+        ("Unread/PrimitiveSaga.cs",
+            """
+            namespace Unread.PrimitiveSagaCase;
+            public record Begin(System.Guid Id);
+            public record Change(System.Guid Id);
+            public abstract class CountingSaga : Wolverine.Saga
+            {
+                public System.Guid Id { get; set; }
+
+                public int Handle(Change command) => 1;
+            }
+            public class ChangeSaga : CountingSaga
+            {
+                public static ChangeSaga Start(Begin command) => new() { Id = command.Id };
+            }
+            """),
+        ("Unread/OverriddenIgnore.cs",
+            """
+            namespace Unread.OverriddenIgnoreCase;
+            public record Change(System.Guid Id);
+            public abstract class RootBase
+            {
+                [Wolverine.WolverineIgnore]
+                public virtual void Handle(Change command) { }
+            }
+            public abstract class ChangeBase : RootBase
+            {
+                public override void Handle(Change command) { }
+            }
+            public class ChangeHandler : ChangeBase;
+            """),
+        ("Unread/ExplicitEndpoint.cs",
+            """
+            namespace Unread.ExplicitEndpointCase;
+            public record Change(System.Guid Id);
+            [Wolverine.WolverineIgnore]
+            public abstract class ChangeBase
+            {
+                [Wolverine.Http.WolverinePost("/change")]
+                public void Post(Change command) { }
+            }
+            public class Changes : ChangeBase;
+            public static class Configuration
+            {
+                public static void Configure(Wolverine.Configuration.HandlerDiscovery discovery) => discovery.IncludeType<Changes>();
+            }
+            """),
         ("Unread/Framework.Base.cs",
             """
             namespace Marten.Testing

@@ -80,6 +80,22 @@ public class when_a_handler_inherits_its_method : given.an_unread_consequence_ap
         }
         """;
 
+    const string Explicit =
+        """
+        namespace Unread.Approving;
+        public record Approve(System.Guid Id);
+        [Wolverine.WolverineIgnore]
+        public abstract class ApprovalBase
+        {
+            public void Handle(Approve command) { }
+        }
+        public class Approvals : ApprovalBase;
+        public static class Configuration
+        {
+            public static void Configure(Wolverine.Configuration.HandlerDiscovery discovery) => discovery.IncludeType<Approvals>();
+        }
+        """;
+
     const string Saga =
         """
         namespace Unread.Renting;
@@ -108,6 +124,7 @@ public class when_a_handler_inherits_its_method : given.an_unread_consequence_ap
         ("Unread/Levels.cs", Levels),
         ("Unread/Endpoint.cs", Endpoint),
         ("Unread/Hidden.cs", Hidden),
+        ("Unread/Explicit.cs", Explicit),
         ("Unread/Saga.cs", Saga));
 
     void Because()
@@ -125,6 +142,7 @@ public class when_a_handler_inherits_its_method : given.an_unread_consequence_ap
     [InlineData("Unread/Levels.cs", "LevelHandler", "'Consume', 'Handle' from 'MiddleBase', 'RootBase'", 12)]
     [InlineData("Unread/Endpoint.cs", "ImportEndpoint", "'Post' from 'ImportBase'", 8)]
     [InlineData("Unread/Hidden.cs", "StatusEndpoint", "'Post' from 'StatusBase'", 7)]
+    [InlineData("Unread/Explicit.cs", "Approvals", "'Handle' from 'ApprovalBase'", 8)]
     [InlineData("Unread/Saga.cs", "RentalSaga", "'Handle' from 'TimedSaga'", 10)]
     void should_report_the_derived_type_once(string path, string type, string inherited, int line)
     {
