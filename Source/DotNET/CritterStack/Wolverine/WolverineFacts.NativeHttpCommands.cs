@@ -9,10 +9,10 @@ using Microsoft.CodeAnalysis;
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 /// <summary>
-/// Source-native emission of effect-free, non-query Wolverine HTTP commands: declaration, direct members,
-/// identifier role, entry mapping, source placement and the exact HTTP metadata diagnostic.
-/// Endpoints with persistence, return, bus, compound-stage or Marten consequences are deliberately not
-/// emitted here; they stay with the effect-bearing units that own those consequences.
+/// Source-native emission of Wolverine entry points without persistence, and of HTTP commands: declaration, direct members,
+/// identifier role, entry mapping, source placement, message effects and the exact HTTP metadata diagnostic.
+/// Entry points with persistence or Marten consequences are reported and not emitted here; they stay with the
+/// units that own those consequences.
 /// </summary>
 internal static partial class WolverineFacts
 {
@@ -23,13 +23,13 @@ internal static partial class WolverineFacts
     internal const string NativeHttpCommandOmittedCode = "WOLVERINE0033";
 
     /// <summary>
-    /// Emits the native facts of every effect-free HTTP command endpoint in the context.
+    /// Emits the native facts of every entry point in the context that needs no persistence.
     /// </summary>
     /// <param name="context">The analysis context.</param>
     /// <param name="options">The adapter options.</param>
     /// <param name="adapter">The producing adapter identity.</param>
     /// <returns>The native contribution, including derived source placement.</returns>
-    internal static AdapterContribution EmitNativeHttpCommands(
+    internal static AdapterContribution EmitNative(
         DotNetAnalysisContext context,
         DotNetAdapterOptions options,
         AdapterIdentity adapter)
@@ -62,12 +62,14 @@ internal static partial class WolverineFacts
                 Adapter = adapter,
                 Subjects = subjects,
                 Resolver = ownership,
+                NativeContext = context,
                 MiddlewareRegistrations = registrations,
                 Facts = facts,
                 Placements = placements,
                 Diagnostics = diagnostics
             };
-            EmitNativeCommands(scope, context, discovery.Policy, validation);
+            ReportNativeSagas(scope, discovery.Policy);
+            EmitNativeEntryPoints(scope, context, discovery.Policy, validation);
         }
 
         diagnostics.AddRange(subjects.Diagnostics);
@@ -75,21 +77,38 @@ internal static partial class WolverineFacts
         return CritterStackEnumConcepts.AddTo(context, new AdapterContribution { Adapter = adapter, Facts = facts, Diagnostics = diagnostics });
     }
 
-    static void EmitNativeCommands(
+    // Handlers run first so an endpoint that only forwards its command to a handler can defer to it.
+    static void EmitNativeEntryPoints(
         WolverineFactScope scope,
         DotNetAnalysisContext context,
         WolverineHandlerDiscoveryPolicy policy,
         WolverineValidationAuthorizationDiscoveryResult validation)
     {
         var entries = ObserveEntryPoints(scope.Project, policy);
+        var firstFact = scope.Facts.Count;
+        var handledCommands = new HashSet<ArtifactKey>();
         foreach (var entry in entries.Where(entry => entry.Endpoint is null))
         {
-            EmitNativeDeleteHandler(scope, context, entry.Method, validation);
+            EmitNativeHandler(scope, context, entry.Method, validation, handledCommands);
         }
 
-        foreach (var endpoint in entries.Select(entry => entry.Endpoint).OfType<HttpEndpoint>().Where(endpoint => !endpoint.IsQuery))
+        handledCommands.UnionWith(scope.Facts.Skip(firstFact)
+            .OfType<ArtifactDeclarationFact>()
+            .Where(fact => fact.Definition.Artifact.Kind == ArtifactKind.Command)
+            .Select(fact => fact.Definition.Artifact));
+        foreach (var endpoint in entries.Select(entry => entry.Endpoint).OfType<HttpEndpoint>())
         {
-            AnalyzeWithSlicePattern(scope, endpoint.Method, endpoint, owned => EmitNativeHttpCommand(owned, context, endpoint, validation));
+            AnalyzeWithSlicePattern(scope, endpoint.Method, endpoint, owned =>
+            {
+                if (endpoint.IsQuery)
+                {
+                    EmitNativeQuery(owned, context, endpoint, validation);
+                }
+                else
+                {
+                    EmitNativeHttpCommand(owned, context, endpoint, validation, handledCommands);
+                }
+            });
         }
     }
 
@@ -97,30 +116,37 @@ internal static partial class WolverineFacts
         WolverineFactScope scope,
         DotNetAnalysisContext context,
         HttpEndpoint endpoint,
-        WolverineValidationAuthorizationDiscoveryResult validation)
+        WolverineValidationAuthorizationDiscoveryResult validation,
+        HashSet<ArtifactKey> handledCommands)
     {
         var owned = scope;
         scope = scope.WithOwnership(BackendOwnership.Legacy);
-        if (EndpointStages(scope, endpoint).Count > 0)
+        var stages = EndpointStages(scope, endpoint);
+        var command = DescribeEndpointCommand(scope, endpoint);
+        var stagesNeedPersistence = stages.Any(stage => StageNeedsPersistence(scope, stage));
+        var supported = !stagesNeedPersistence && IsSupportedEndpointCommand(scope, command.Shape);
+        if (supported && IsForwardedCommand(scope, command, [], handledCommands))
         {
-            scope.Diagnostics.Add(NativeHttpCommandOmitted(scope, endpoint, "has compound-stage consequences"));
+            AddForwarderDiagnostics(scope, command, validation);
+            AddResolvedCompoundStageConsequences(scope, command.CommandSubject, endpoint.Method, stages);
             return;
         }
 
-        var command = DescribeEndpointCommand(scope, endpoint);
-        var deletesDocuments = !IsEffectFreeEndpointCommand(scope, command) && IsDocumentDeleteEndpointCommand(scope, command);
+        var deletesDocuments = !supported && stages.Count == 0 && IsDocumentDeleteEndpointCommand(scope, command);
         if (deletesDocuments)
         {
-            // Only document-delete commands take the source-proved backend ownership; effect-free commands stay Legacy.
+            // Only document-delete commands take the source-proved backend ownership; the other commands stay Legacy.
             scope = owned;
             if (!scope.RequireOwnership(endpoint.Method))
             {
                 return;
             }
         }
-        else if (!IsEffectFreeEndpointCommand(scope, command))
+        else if (!supported)
         {
-            scope.Diagnostics.Add(NativeHttpCommandOmitted(scope, endpoint, "has persistence, state-input, bus, return or Marten consequences"));
+            scope.Diagnostics.Add(NativeHttpCommandOmitted(scope, endpoint, stagesNeedPersistence
+                ? "has compound-stage consequences"
+                : "has persistence, state-input, bus, return or Marten consequences"));
             return;
         }
 
@@ -152,31 +178,24 @@ internal static partial class WolverineFacts
             AddConsistentAggregateDiagnostics(scope, command.Shape);
             AddNativeDocumentDeletes(scope, EmissionFor(scope, command.CommandSubject, evidence), endpoint.Method);
         }
+        else
+        {
+            AddStandaloneBoundaryDiagnostics(scope, endpoint.Method);
+            AddEffectFacts(scope, command.CommandSubject, command.Shape, evidence);
+            AddResolvedCompoundStageConsequences(scope, command.CommandSubject, endpoint.Method, stages);
+        }
     }
 
-    static bool IsEffectFreeEndpointCommand(WolverineFactScope scope, EndpointCommand command)
-    {
-        var shape = command.Shape;
-        return HasNoPersistenceEffects(shape, scope.Project) &&
-               !HasMartenOperations(scope, command.Endpoint.Method) &&
-               !command.Endpoint.Method.Parameters.Any(_ => IsStateInputParameter(_, scope.Project)) &&
-               shape.Aggregate is null &&
-               shape.StreamBindings.Count == 0 &&
-               shape.BusConsequences.Count == 0 &&
-               shape.OutgoingMessages.Count == 0 &&
-               shape.ReturnConsequences.All(_ => _.Kind == WolverineReturnConsequenceKind.HttpResponse);
-    }
+    static bool IsSupportedEndpointCommand(WolverineFactScope scope, StateChangeShape shape) =>
+        !NeedsPersistence(scope, shape) &&
+        shape.ReturnConsequences.All(_ => _.Kind is WolverineReturnConsequenceKind.HttpResponse
+            or WolverineReturnConsequenceKind.Cascade
+            or WolverineReturnConsequenceKind.OutgoingMessages);
 
-    // The native contribution is deliberately partial; every endpoint it cannot yet represent completely is reported, never silently dropped.
-    static GenerationDiagnostic NativeHttpCommandOmitted(WolverineFactScope scope, HttpEndpoint endpoint, string reason) => new()
-    {
-        Code = NativeHttpCommandOmittedCode,
-        Severity = GenerationDiagnosticSeverity.Warning,
-        Outcome = GenerationDiagnosticOutcome.Unsupported,
-        Message = $"HTTP {endpoint.Verb} endpoint '{endpoint.Method.ContainingType.Name}.{endpoint.Method.Name}' {reason} and is not yet emitted by the native Wolverine contribution",
-        Source = MethodEvidence(endpoint.Method, scope.Project, scope.Adapter, EvidenceStrength.Exact, "Wolverine HTTP endpoint").Source,
-        Subject = MethodSubject(scope.Project, endpoint.Method, "command")
-    };
+    static GenerationDiagnostic NativeHttpCommandOmitted(WolverineFactScope scope, HttpEndpoint endpoint, string reason) => NativeOmitted(
+        $"HTTP {endpoint.Verb} endpoint '{endpoint.Method.ContainingType.Name}.{endpoint.Method.Name}' {reason}",
+        MethodEvidence(endpoint.Method, scope.Project, scope.Adapter, EvidenceStrength.Exact, "Wolverine HTTP endpoint").Source,
+        MethodSubject(scope.Project, endpoint.Method, "command"));
 
     static ArtifactDeclarationFact NativeCommandDeclaration(WolverineFactScope scope, ArtifactKey key, string name, Evidence evidence) => new()
     {

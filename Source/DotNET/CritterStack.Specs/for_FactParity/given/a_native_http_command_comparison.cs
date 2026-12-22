@@ -8,7 +8,7 @@ using diagnostic_parity = Cratis.CritterStack.Screenplay.given.diagnostic_parity
 namespace Cratis.CritterStack.Screenplay.for_FactParity.given;
 
 /// <summary>
-/// Compares the native effect-free HTTP command fragment, run through the real Wolverine descriptor, identity and probe in the public
+/// Compares the native Wolverine contribution, run through the real Wolverine descriptor, identity and probe in the public
 /// described-roster generator, to the compatibility oracle with full diagnostics.
 /// </summary>
 public abstract class a_native_http_command_comparison : Specification
@@ -340,6 +340,6 @@ public abstract class a_native_http_command_comparison : Specification
         public AdapterProbeResult Probe(DotNetAnalysisContext context) => _real.Probe(context);
 
         public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options) =>
-            WolverineFacts.EmitNativeHttpCommands(context, options, Identity);
+            _real.Analyze(context, options);
     }
 }

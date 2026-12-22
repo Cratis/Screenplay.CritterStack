@@ -1,13 +1,15 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.CritterStack.Screenplay.Wolverine;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 
 namespace Cratis.CritterStack.Screenplay;
 
 /// <summary>
-/// Admits authored Wolverine application source without requiring Marten. Admission and descriptor only; emission is not yet cut over.
+/// Admits authored Wolverine application source without requiring Marten and emits the entry points that need no persistence.
+/// Every other recognised entry point is reported.
 /// </summary>
 sealed class WolverineScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDotNetScreenplayAdapter
 {
@@ -21,7 +23,7 @@ sealed class WolverineScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDo
         Identity = new AdapterIdentity { Id = AdapterId, Version = AdapterVersion },
         SourceLanguage = AdapterSourceLanguage.CSharp,
         Category = AdapterCategory.ApplicationFramework,
-        CompatibleGenerationVersions = new GenerationVersionRange { MinimumInclusive = new Version(0, 23, 0) },
+        CompatibleGenerationVersions = new GenerationVersionRange { MinimumInclusive = new Version(0, 42, 0) },
         RequiredHostCapabilities = CritterStackAdapterDescriptors.HostCapabilities,
         RequiredApiCapabilities = [CritterStackAdapterApiCapabilities.WolverineApplication],
         EmittedFactCapabilities =
@@ -32,7 +34,8 @@ sealed class WolverineScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDo
             GenerationFactCapability.ArtifactMemberTypeUse,
             GenerationFactCapability.ArtifactMemberRole,
             GenerationFactCapability.TypeUseBindingPolicy,
-            GenerationFactCapability.EntryPoint
+            GenerationFactCapability.EntryPoint,
+            GenerationFactCapability.EntryPointInputTransfer
         ]
     };
 
@@ -59,5 +62,5 @@ sealed class WolverineScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDo
     }
 
     public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options) =>
-        throw new NotSupportedException("Atomic Wolverine emission is not part of the foundation phase; only the descriptor and probe are available.");
+        WolverineFacts.EmitNative(context, options, Identity);
 }

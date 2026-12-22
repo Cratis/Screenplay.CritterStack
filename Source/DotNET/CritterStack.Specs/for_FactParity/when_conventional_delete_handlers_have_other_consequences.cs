@@ -56,7 +56,9 @@ public class when_conventional_delete_handlers_have_other_consequences : given.a
     void should_leave_all_four_commands_on_the_compatibility_path() => Commands(Expected).Select(command => command.Name).Order().ToArray()
         .ShouldEqual(["RemoveAndAppend", "RemoveAndCascade", "RemoveAndSend", "RemoveWithStage"]);
     [Fact] void should_emit_no_partial_native_facts() => Native.Facts.ShouldBeEmpty();
-    [Fact] void should_emit_no_partial_native_diagnostics() => Native.Diagnostics.ShouldBeEmpty();
+    [Fact]
+    void should_report_each_handler_as_omitted() =>
+        Native.Diagnostics.Count(_ => _.Code == WolverineFacts.NativeHttpCommandOmittedCode).ShouldEqual(4);
     [Fact] void should_emit_no_partial_commands_in_either_order() => Composites.SelectMany(Commands).ShouldBeEmpty();
     [Fact] void should_be_admitted_in_both_orders() => AllAdmitted().ShouldBeTrue();
 }
