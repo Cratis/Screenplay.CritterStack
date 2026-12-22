@@ -106,9 +106,7 @@ public class a_wolverine_marten_ops_application : Specification
 
     void Establish()
     {
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(_ => MetadataReference.CreateFromFile(_));
+        var references = SharedPlatformReferences.All;
         var compilation = CSharpCompilation.Create(
             "MartenOpsHandlers",
             [

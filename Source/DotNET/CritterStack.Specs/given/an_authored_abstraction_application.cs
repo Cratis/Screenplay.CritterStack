@@ -33,12 +33,7 @@ public class an_authored_abstraction_application : Specification
         }
         """;
 
-    static readonly IReadOnlyList<MetadataReference> _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path))
-    ];
+    static readonly IReadOnlyList<MetadataReference> _references = SharedPlatformReferences.All;
 
     protected virtual string ContractSource =>
         """

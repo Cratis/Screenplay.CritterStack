@@ -82,7 +82,7 @@ public class when_a_member_uses_an_unowned_source_type : Specification
         var compilation = CSharpCompilation.Create(
             "Ordering",
             [tree],
-            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path)),
+            SharedPlatformReferences.All,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         compilation.GetDiagnostics().Where(_ => _.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         return new DotNetProjectCompilation

@@ -59,11 +59,7 @@ public class when_a_used_document_is_registered_in_a_later_file : Specification
         }
         """;
 
-    static readonly MetadataReference[] _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path))
-    ];
+    static readonly MetadataReference[] _references = [.. SharedPlatformReferences.All];
 
     GeneratedScreenplayDefinition _combined = null!;
     GeneratedScreenplayDefinition _native = null!;
