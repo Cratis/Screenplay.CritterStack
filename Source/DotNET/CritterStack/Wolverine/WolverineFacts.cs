@@ -268,6 +268,11 @@ sealed class WolverineFactScope
 
     public AuthoredImplementationManifest? Implementations { get; init; }
 
+    /// <summary>
+    /// Gets the analysis context of a native emission; the combined path leaves it null.
+    /// </summary>
+    public DotNetAnalysisContext? NativeContext { get; init; }
+
     public required WolverineMiddlewareRegistrations MiddlewareRegistrations { get; init; }
 
     public required List<GenerationFact> Facts { get; init; }
@@ -289,6 +294,7 @@ sealed class WolverineFactScope
         Adapter = Adapter,
         Subjects = Subjects,
         Implementations = Implementations,
+        NativeContext = NativeContext,
         Resolver = Resolver,
         Ownership = ownership,
         MiddlewareRegistrations = MiddlewareRegistrations,

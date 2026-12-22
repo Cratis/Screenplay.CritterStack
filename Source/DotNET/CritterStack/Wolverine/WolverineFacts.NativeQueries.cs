@@ -1,0 +1,63 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+using Cratis.CritterStack.Screenplay.Marten;
+using Cratis.Screenplay.Generation;
+using Cratis.Screenplay.Generation.DotNet;
+using Microsoft.CodeAnalysis;
+
+namespace Cratis.CritterStack.Screenplay.Wolverine;
+
+/// <summary>
+/// Source-native emission of HTTP queries that read nothing through Marten or Wolverine persistence.
+/// </summary>
+internal static partial class WolverineFacts
+{
+    static void EmitNativeQuery(
+        WolverineFactScope scope,
+        DotNetAnalysisContext context,
+        HttpEndpoint endpoint,
+        WolverineValidationAuthorizationDiscoveryResult validation)
+    {
+        scope = scope.WithOwnership(BackendOwnership.Legacy);
+        var project = scope.Project;
+        var method = endpoint.Method;
+        var stages = EndpointStages(scope, endpoint);
+        var subject = MethodSubject(project, method, "query");
+        var compiledQueries = MartenCompiledQueryDiscovery.Discover(method, subject, project, scope.Adapter, scope.Subjects);
+        if (compiledQueries.Links.Any() ||
+            compiledQueries.Diagnostics.Any() ||
+            HasMartenOperations(scope, method) ||
+            HasDocumentPersistence(method, project) ||
+            method.Parameters.Any(parameter => IsStateInputParameter(parameter, project)) ||
+            stages.Any(stage => StageNeedsPersistence(scope, stage)))
+        {
+            scope.Diagnostics.Add(NativeOmitted(
+                $"HTTP {endpoint.Verb} query endpoint '{method.ContainingType.Name}.{method.Name}' has persistence, state-input or Marten reads",
+                MethodEvidence(method, project, scope.Adapter, EvidenceStrength.Exact, "Wolverine HTTP endpoint").Source,
+                subject));
+            return;
+        }
+
+        if (RequestParameter(method, project)?.Type is INamedTypeSymbol requestType)
+        {
+            scope.Diagnostics.AddRange(validation.ValidationDiagnostics(method, requestType, subject, isHttpEndpoint: true));
+        }
+
+        scope.Diagnostics.AddRange(validation.AuthorizationDiagnostics(method, subject));
+        if (ObserveQuery(project, endpoint) is not { } observation)
+        {
+            return;
+        }
+
+        var result = QueryArtifacts(project, context, scope.Options, scope.Adapter).Emit(observation, scope.Ownership);
+        foreach (var fact in result.Facts)
+        {
+            AddNativeFact(scope.Facts, fact);
+        }
+
+        scope.Placements.AddRange(result.Placements ?? []);
+        scope.Diagnostics.AddRange(result.Diagnostics);
+        AddResolvedCompoundStageConsequences(scope, subject, method, stages);
+    }
+}

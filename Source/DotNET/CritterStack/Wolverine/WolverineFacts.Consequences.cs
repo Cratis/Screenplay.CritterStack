@@ -339,21 +339,39 @@ internal static partial class WolverineFacts
         }
 
         var messageSubject = emission.Subjects.SubjectForType(emission.Project, messageType);
-        emission.Facts.Add(Artifact(
-            $"wolverine:message:{messageSubject.Value}",
-            new ArtifactKey { Subject = messageSubject, Kind = ArtifactKind.Message },
-            messageType.Name,
-            SourceFileOf(messageType, emission.Project),
-            emission.SagaAnalysis ? AuthoredMessageProperties(messageType, emission.Project) : DotNetTypeShapes.PropertiesOf(messageType),
-            emission.Evidence));
-        emission.Facts.Add(Relationship(
+        var messageKey = new ArtifactKey { Subject = messageSubject, Kind = ArtifactKind.Message };
+        var file = SourceFileOf(messageType, emission.Project);
+        if (emission.NativeContext is { } context)
+        {
+            DeclareNativeArtifact(emission.Facts, context, new(messageKey, messageType.Name, file, messageType, emission.Evidence));
+        }
+        else
+        {
+            emission.Facts.Add(Artifact(
+                $"wolverine:message:{messageSubject.Value}",
+                messageKey,
+                messageType.Name,
+                file,
+                emission.SagaAnalysis ? AuthoredMessageProperties(messageType, emission.Project) : DotNetTypeShapes.PropertiesOf(messageType),
+                emission.Evidence));
+        }
+
+        var relationship = Relationship(
             relationshipId,
             emission.SourceSubject,
             relationshipKind,
             messageSubject,
             emission.Evidence,
             discriminator: discriminator,
-            sourceScope: emission.Ownership.Scope));
+            sourceScope: emission.Ownership.Scope);
+        if (emission.NativeContext is null)
+        {
+            emission.Facts.Add(relationship);
+        }
+        else
+        {
+            AddNativeRelationship(emission.Facts, relationship, discriminator);
+        }
     }
 
     static void AddDocumentDeletes(WolverineFactScope scope, MessageEmission emission, IMethodSymbol method)
@@ -386,7 +404,8 @@ internal static partial class WolverineFacts
         SourceSubject = sourceSubject,
         Evidence = evidence,
         Facts = scope.Facts,
-        Ownership = scope.Ownership
+        Ownership = scope.Ownership,
+        NativeContext = scope.NativeContext
     };
 
     static MessageEmission SagaEmissionFor(WolverineSagaEmissionContext context) => new()
@@ -415,5 +434,7 @@ internal static partial class WolverineFacts
         public BackendOwnership Ownership { get; init; } = BackendOwnership.Legacy;
 
         public bool SagaAnalysis { get; init; }
+
+        public DotNetAnalysisContext? NativeContext { get; init; }
     }
 }

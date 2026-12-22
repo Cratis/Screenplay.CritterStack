@@ -18,7 +18,7 @@ public class when_describing_the_adapter : Specification
     [Fact] void should_agree_with_the_legacy_identity() => _adapter.Identity.ShouldEqual(_descriptor.Identity);
     [Fact] void should_own_application_framework_semantics() => _descriptor.Category.ShouldEqual(AdapterCategory.ApplicationFramework);
     [Fact] void should_analyze_csharp() => _descriptor.SourceLanguage.ShouldEqual(AdapterSourceLanguage.CSharp);
-    [Fact] void should_require_generation_0_23_or_later() => _descriptor.CompatibleGenerationVersions.MinimumInclusive.ShouldEqual(new Version(0, 23, 0));
+    [Fact] void should_require_generation_0_42_or_later() => _descriptor.CompatibleGenerationVersions.MinimumInclusive.ShouldEqual(new Version(0, 42, 0));
     [Fact] void should_require_exact_host_capabilities() => _descriptor.RequiredHostCapabilities.ShouldContainOnly(AdapterHostCapability.AuthoredSource, AdapterHostCapability.StableSourceLocations, AdapterHostCapability.SemanticAnalysis);
     [Fact] void should_require_only_the_wolverine_application_api() => _descriptor.RequiredApiCapabilities.ShouldContainOnly(CritterStackAdapterApiCapabilities.WolverineApplication);
     [Fact] void should_implement_both_adapter_contracts() => (_adapter is IDescribedDotNetScreenplayAdapter && _adapter is IDotNetScreenplayAdapter).ShouldBeTrue();

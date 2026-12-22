@@ -231,27 +231,36 @@ internal static partial class WolverineFacts
             GenerationSliceKind.Automation);
         var requestKey = scope.Key(requestSubject, ArtifactKind.Message);
         var reactionKey = scope.Key(reactionSubject, ArtifactKind.Reaction);
-        scope.Facts.Add(Artifact(
-            $"wolverine:message:{requestSubject.Value}",
-            requestKey,
-            requestType.Name,
-            SourceFileOf(requestType, project),
-            DotNetTypeShapes.PropertiesOf(requestType),
-            evidence));
-        scope.Facts.Add(Artifact(
-            $"wolverine:reaction:{reactionSubject.Value}",
-            reactionKey,
-            reactionName,
-            evidence.Source?.Path,
-            [],
-            evidence));
+        if (scope.NativeContext is { } context)
+        {
+            DeclareNativeArtifact(scope.Facts, context, new(requestKey, requestType.Name, SourceFileOf(requestType, project), requestType, evidence));
+            DeclareNativeArtifact(scope.Facts, context, new(reactionKey, reactionName, evidence.Source?.Path, null, evidence));
+        }
+        else
+        {
+            scope.Facts.Add(Artifact(
+                $"wolverine:message:{requestSubject.Value}",
+                requestKey,
+                requestType.Name,
+                SourceFileOf(requestType, project),
+                DotNetTypeShapes.PropertiesOf(requestType),
+                evidence));
+            scope.Facts.Add(Artifact(
+                $"wolverine:reaction:{reactionSubject.Value}",
+                reactionKey,
+                reactionName,
+                evidence.Source?.Path,
+                [],
+                evidence));
+        }
+
         scope.Placements.Add(new(
             scope.PlacementId($"wolverine:placement:reaction:{reactionSubject.Value}"),
             reactionKey,
             scope.Subjects.SubjectForType(project, handler.Method.ContainingType),
             compatibilityPlacement,
             evidence));
-        scope.Facts.Add(Relationship(scope, new WolverineRelationshipFact(
+        var handles = Relationship(scope, new WolverineRelationshipFact(
             $"wolverine:handles:{reactionSubject.Value}:{requestSubject.Value}",
             reactionSubject,
             RelationshipKind.Handles,
@@ -259,7 +268,8 @@ internal static partial class WolverineFacts
             evidence)
         {
             IsCollection = handler.Batched
-        }));
+        });
+        scope.Facts.Add(handles);
     }
 
     static bool IsHandler(
