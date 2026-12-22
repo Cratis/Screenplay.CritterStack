@@ -62,6 +62,14 @@ Some recovered types come from adapter composition, while source placement decid
 
 `CritterStackScreenplayGenerator.Generate` composes source contributions and passes them to Screenplay.Generation. Review the candidate and its diagnostics together: readable model source does not turn an unsupported lifecycle or unresolved source flow into represented behavior. To investigate a missing shape, follow the [adapter extension guide](guides/extend-source-adapter.md): choose the owning framework reader, add a focused authored-source scenario, and check the recovered relationships and loss diagnostics before updating a compatibility expectation. Compatibility expectations apply only to the package/sample versions they exercise; they are not a general support promise.
 
+### Known divergence: atomic Marten composites and independent concepts
+
+When the atomic `MartenScreenplayAdapter` and an independent concept producer such as Vogen analyze the same authored type, Marten can nominate a composite field type while the other adapter nominates a concept. An atomic adapter cannot see another adapter's concepts. Generation therefore reports `GEN0098` for the type, and `GEN0047`, `GEN0051` and `GEN0040` for the member that uses it and the facts that depend on that member. In the parity fixture, the atomic graph contains the conflicting `Other.Status` composite and omits the `Order` document that uses it. The concept, the rest of the graph, and the printed source still match the compatibility result.
+
+The gap applies to any atomic roster, including `CritterStackScreenplayGenerator` called with atomic adapters such as `[marten, vogen]`, because the generator runs such a roster through the atomic adapter runner. Only the compatibility path, a roster with the combined `CritterStackScreenplayAdapter`, avoids it: that path passes the roster's concepts into its composite closure and declares only the concept. When the gap applies, generation reports failure (`IsSuccess` is `false`) even though the printed source is identical.
+
+This is an approved divergence until [Cratis/Screenplay.Generation#180](https://github.com/Cratis/Screenplay.Generation/issues/180) lets an inferred composite yield to a concept another adapter contributes.
+
 ## Conventions and diagnostics
 
 The conventions below are recovered from authored source and symbol-bound framework APIs. Matching a method or attribute name alone does not establish framework behavior. The repository pins Marten 9.62.0 and Wolverine 6.64.2; the compatibility fixtures also exercise selected older APIs. These pins do not promise support for every version or configuration.
@@ -145,6 +153,7 @@ These entries describe the cases above, not every use of a diagnostic code. Revi
 | `WOLVERINE0030` | `NaturalKeyIdentityOmitted` | Information / Unsupported, located at the property attribute. |
 | `WOLVERINE0031` | `AlwaysPublishResponseOmitted` | Warning / Unsupported; always-publish semantics (`[AlwaysPublishResponse]`) are not represented. |
 | `WOLVERINE0032` | `TopicRoutingOmitted` | Warning / Unsupported; topic routing (`[Topic]`) is not represented. |
+| `WOLVERINE0033` | Reserved | Reserved internal code for the incomplete native Wolverine HTTP command contribution; public adapters do not emit it. |
 | `CRITTERSTACK0005` | `EnumNumbersNotPreserved` | Warning / Unsupported; the enum has aliased or out-of-int32 numbering, is not declared as a concept, and its uses keep the plain type name. |
 
 ## Declared Wolverine slice patterns

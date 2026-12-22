@@ -30,4 +30,10 @@ public class when_consumers_filter_by_diagnostic_code : Specification
     [Fact] void should_expose_the_natural_key_identity_code_as_a_stable_constant() => _wolverineCodes.GetField(nameof(WolverineDiagnosticCodes.NaturalKeyIdentityOmitted)).GetRawConstantValue().ShouldEqual("WOLVERINE0030");
     [Fact] void should_expose_the_always_publish_response_code_as_a_stable_constant() => _wolverineCodes.GetField(nameof(WolverineDiagnosticCodes.AlwaysPublishResponseOmitted)).GetRawConstantValue().ShouldEqual("WOLVERINE0031");
     [Fact] void should_expose_the_topic_routing_code_as_a_stable_constant() => _wolverineCodes.GetField(nameof(WolverineDiagnosticCodes.TopicRoutingOmitted)).GetRawConstantValue().ShouldEqual("WOLVERINE0032");
+
+    [Fact]
+    void should_keep_the_internal_native_http_command_code_distinct_from_every_public_code() => _wolverineCodes
+        .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+        .Select(field => field.GetRawConstantValue())
+        .ShouldNotContain(WolverineFacts.NativeHttpCommandOmittedCode);
 }
