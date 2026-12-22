@@ -87,7 +87,7 @@ internal static partial class WolverineFacts
         {
             var handlerSubject = MethodSubject(scope.Project, method, "handler");
             AddHandlerChainConfigurationDiagnostics(scope, handlerSubject, method);
-            AddUnreadConsequenceDiagnostics(scope, method, handlerSubject);
+            AddUnreadConsequenceDiagnostics(scope, method, handlerSubject, compoundStages);
             return;
         }
 
@@ -163,7 +163,7 @@ internal static partial class WolverineFacts
         AddEffectFacts(scope, commandSubject, shape, evidence);
         AddResolvedCompoundStageConsequences(scope, commandSubject, method, compoundStages);
         AddHandlerChainConfigurationDiagnostics(scope, commandSubject, method);
-        AddUnreadConsequenceDiagnostics(scope, method, commandSubject);
+        AddUnreadConsequenceDiagnostics(scope, method, commandSubject, compoundStages);
     }
 
     static void AddHandlerCommandFacts(WolverineFactScope scope, HandlerCommandPlan plan)
@@ -227,7 +227,7 @@ internal static partial class WolverineFacts
         AddDirectBusConsequences(emission, method, scope.Diagnostics, handler.BusConsequences);
         AddResolvedCompoundStageConsequences(scope, reactionSubject, method, handler.CompoundStages);
         AddHandlerChainConfigurationDiagnostics(scope, reactionSubject, method);
-        AddUnreadConsequenceDiagnostics(scope, method, reactionSubject);
+        AddUnreadConsequenceDiagnostics(scope, method, reactionSubject, handler.CompoundStages);
     }
 
     static void AddReactionFacts(

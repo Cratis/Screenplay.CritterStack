@@ -219,6 +219,10 @@ static class WolverineSagaFacts
         }
 
         AddConsequenceFacts(scope, new(sagaType, role, handlerSubject, roleEvidence));
+        if (scope.NativeContext is null)
+        {
+            WolverineFacts.AddUnreadEntryPointDiagnostics(new(project, scope.Adapter, scope.Diagnostics, handlerSubject), method);
+        }
     }
 
     static string? NativeOmissionReason(IMethodSymbol method, DotNetProjectCompilation project)
