@@ -55,6 +55,7 @@ static class WellKnownTypes
     public const string JasperFxEventStream = "JasperFx.Events.IEventStream`1";
     public const string JasperFxEventStoreOperations = "JasperFx.Events.IEventStoreOperations";
     public const string MartenEventStoreOperations = "Marten.Events.IEventStoreOperations";
+    public const string MartenDocumentOperations = "Marten.IDocumentOperations";
     public const string JasperFxSlicePattern = "JasperFx.Events.EventModeling.SlicePattern";
     public const string WolverineSlicePatternAttribute = "Wolverine.Persistence.EventSourcing.SlicePatternAttribute";
     public const string WolverineSendMyself = "Wolverine.ISendMyself";

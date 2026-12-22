@@ -12,12 +12,21 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
-    // A closed list: warning about every unrecognized session call would warn about ordinary code.
-    static readonly string[] _unreadEventStoreOperations =
-    [
-        "ArchiveStream", "UnArchiveStream", "TombstoneStream", "AppendExclusive", "OverwriteEvent",
-        "CompletelyReplaceEvent", "CompactStreamAsync", "AssignTagWhere"
-    ];
+    // Closed lists: warning about every unrecognized session call would warn about ordinary code.
+    static readonly UnreadOperationFamily _eventStoreWrites = new(
+        [WellKnownTypes.JasperFxEventStoreOperations, WellKnownTypes.MartenEventStoreOperations],
+        [
+            "ArchiveStream", "UnArchiveStream", "TombstoneStream", "AppendExclusive", "OverwriteEvent",
+            "CompletelyReplaceEvent", "CompactStreamAsync", "AssignTagWhere", "WriteToAggregate", "WriteExclusivelyToAggregate"
+        ],
+        WolverineDiagnosticCodes.EventStoreOperationOmitted,
+        "writes to the event store");
+
+    static readonly UnreadOperationFamily _documentHardDeletes = new(
+        [WellKnownTypes.MartenDocumentOperations],
+        ["HardDelete", "HardDeleteWhere"],
+        WolverineDiagnosticCodes.DocumentDeleteOmitted,
+        "deletes documents");
 
     // The combined adapter keeps what it recognizes and says what it did not read. The independent adapter omits instead.
     static void AddUnreadConsequenceDiagnostics(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
@@ -27,7 +36,8 @@ internal static partial class WolverineFacts
             return;
         }
 
-        AddEventStoreOperationDiagnostic(scope, method, subject);
+        AddUnreadOperationDiagnostic(scope, method, subject, _eventStoreWrites);
+        AddUnreadOperationDiagnostic(scope, method, subject, _documentHardDeletes);
         AddUnreadOutgoingMessagesDiagnostic(scope, method, subject);
         AddSideEffectDiagnostic(scope, method, subject);
     }
@@ -38,11 +48,11 @@ internal static partial class WolverineFacts
         DotNetProjectCompilation project) =>
         WolverineMethodSyntax.Declarations(method.PartialImplementationPart ?? method, project);
 
-    static void AddEventStoreOperationDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
+    static void AddUnreadOperationDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject, UnreadOperationFamily family)
     {
         var calls = ScannedDeclarations(method, scope.Project)
             .SelectMany(declaration => ReachableInvocations(declaration.Declaration, declaration.SemanticModel)
-                .Select(invocation => (Invocation: invocation, Name: UnreadEventStoreOperation(invocation, declaration.SemanticModel))))
+                .Select(invocation => (Invocation: invocation, Name: UnreadOperation(invocation, declaration.SemanticModel, family))))
             .Where(call => call.Name is not null)
             .ToArray();
         if (calls.Length == 0)
@@ -52,9 +62,9 @@ internal static partial class WolverineFacts
 
         var names = string.Join(", ", calls.Select(call => $"'{call.Name}'").Distinct(StringComparer.Ordinal));
         AddUnreadConsequence(scope, method, subject, calls[0].Invocation, new(
-            WolverineDiagnosticCodes.EventStoreOperationOmitted,
+            family.Code,
             GenerationDiagnosticOutcome.Unsupported,
-            $"'{method.ContainingType.Name}.{method.Name}' writes to the event store through {names}, which is not represented in the generated model"));
+            $"'{method.ContainingType.Name}.{method.Name}' {family.Action} through {names}, which is not represented in the generated model"));
     }
 
     // A local function that nothing references never runs. Lambdas are kept: silence would hide a real write.
@@ -87,7 +97,7 @@ internal static partial class WolverineFacts
         return declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().Where(IsReachable);
     }
 
-    static string? UnreadEventStoreOperation(InvocationExpressionSyntax invocation, SemanticModel model)
+    static string? UnreadOperation(InvocationExpressionSyntax invocation, SemanticModel model, UnreadOperationFamily family)
     {
         if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol symbol)
         {
@@ -96,8 +106,8 @@ internal static partial class WolverineFacts
 
         var called = symbol.ReducedFrom ?? symbol;
         var contract = DotNetSubjectIds.MetadataName(called.ContainingType.OriginalDefinition);
-        return (contract == WellKnownTypes.JasperFxEventStoreOperations || contract == WellKnownTypes.MartenEventStoreOperations) &&
-            _unreadEventStoreOperations.Contains(called.Name, StringComparer.Ordinal)
+        return family.Contracts.Contains(contract, StringComparer.Ordinal) &&
+            family.Names.Contains(called.Name, StringComparer.Ordinal)
                 ? called.Name
                 : null;
     }
@@ -127,7 +137,7 @@ internal static partial class WolverineFacts
     {
         var branches = WolverineReturnTypes.ReturnedExpressions(declaration)
             .SelectMany(expression => WarningBranches(expression, model))
-            .Where(returned => !IsNullOrDefault(returned))
+            .Where(returned => !IsNullOrDefault(returned, model))
             .SelectMany(returned => slots.SelectMany(slot => SlotBranches(returned, slot, model)
                 .SelectMany(branch => SlotWarningBranches(branch, model))
                 .Select(branch => (Returned: returned, Branch: branch))))
@@ -197,15 +207,17 @@ internal static partial class WolverineFacts
     }
 
     static bool IsEmptyOutgoingValue(ExpressionSyntax expression, SemanticModel model) =>
-        IsNullOrDefault(expression) ||
+        IsNullOrDefault(expression, model) ||
         (expression is BaseObjectCreationExpressionSyntax { Initializer: null } creation &&
             creation.ArgumentList?.Arguments.Count is null or 0 &&
             IsOutgoingMessagesCollection(model.GetTypeInfo(creation).Type));
 
-    static bool IsNullOrDefault(ExpressionSyntax expression) =>
-        expression is DefaultExpressionSyntax ||
-        expression.IsKind(SyntaxKind.NullLiteralExpression) ||
-        expression.IsKind(SyntaxKind.DefaultLiteralExpression);
+    // A default of another type that a user-defined operator converts can still produce messages.
+    static bool IsNullOrDefault(ExpressionSyntax expression, SemanticModel model) =>
+        (expression is DefaultExpressionSyntax ||
+         expression.IsKind(SyntaxKind.NullLiteralExpression) ||
+         expression.IsKind(SyntaxKind.DefaultLiteralExpression)) &&
+        !model.GetConversion(expression).IsUserDefined;
 
     static void AddSideEffectDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
     {
@@ -260,6 +272,8 @@ internal static partial class WolverineFacts
                 MethodEvidence(method, scope.Project, scope.Adapter, EvidenceStrength.Exact, consequence.Message).Source,
             Subject = subject
         });
+
+    sealed record UnreadOperationFamily(string[] Contracts, string[] Names, string Code, string Action);
 
     sealed record UnreadConsequence(string Code, GenerationDiagnosticOutcome Outcome, string Message);
 }
