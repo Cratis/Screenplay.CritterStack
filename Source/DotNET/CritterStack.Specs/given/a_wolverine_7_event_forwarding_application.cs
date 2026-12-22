@@ -8,6 +8,7 @@ public class a_wolverine_7_event_forwarding_application : an_event_forwarding_ap
     // Wolverine V7.1.1: the core forwarding types replace the Wolverine.Marten copies.
     protected override string Framework =>
         """
+        namespace Wolverine { public class WolverineOptions; }
         namespace Marten.Events { public interface IEvent<T> { T Data { get; } } }
         namespace Wolverine.Persistence.EventSourcing.Forwarding
         {
