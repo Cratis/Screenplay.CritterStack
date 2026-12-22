@@ -21,6 +21,30 @@ internal static class CritterStackEnumConcepts
         Preserve(contribution, DotNetEnumConceptFacts.AddTo(context, contribution));
 
     /// <summary>
+    /// Adds yielding enum concept declarations, representations and target omissions for observed member type uses.
+    /// </summary>
+    /// <param name="context">The analysis context.</param>
+    /// <param name="contribution">The contribution holding the observed member type uses and declarations.</param>
+    /// <returns>The contribution enriched with enum concepts, omissions and diagnostics.</returns>
+    public static AdapterContribution AddToAtomic(DotNetAnalysisContext context, AdapterContribution contribution)
+    {
+        // A wrapped collection element (List<E?>, E[][]) is not an enum use here. Generation would omit its target when another
+        // member nominates the same enum, so those uses are withheld from it.
+        var offered = contribution with { Facts = [.. contribution.Facts.Where(fact => !IsWrappedElementUse(fact))] };
+        var result = DotNetEnumConceptFacts.AddToAtomic(context, offered);
+        var observed = new HashSet<GenerationFact>(offered.Facts, ReferenceEqualityComparer.Instance);
+        var kept = new HashSet<GenerationFact>(result.Facts, ReferenceEqualityComparer.Instance);
+        return Preserve(contribution, result with
+        {
+            Facts =
+            [
+                .. contribution.Facts.Where(fact => IsWrappedElementUse(fact) || kept.Contains(fact)),
+                .. result.Facts.Where(fact => !observed.Contains(fact)).Select(Translate)
+            ]
+        });
+    }
+
+    /// <summary>
     /// Removes enum concepts that share a concept name with a different subject.
     /// </summary>
     /// <param name="contributions">The contributions to normalize together.</param>
@@ -35,6 +59,23 @@ internal static class CritterStackEnumConcepts
     /// <returns>The contributions without capturing enum concepts, with a located diagnostic for each dropped enum.</returns>
     public static IReadOnlyList<AdapterContribution> WithoutCapturedNames(IReadOnlyList<AdapterContribution> contributions) =>
         Preserve(contributions, DotNetEnumConceptFacts.WithoutCapturedNames(contributions));
+
+    static bool IsWrappedElementUse(GenerationFact fact) =>
+        fact is ArtifactMemberTypeUseFact use &&
+        use.Definition.Type.Shape.SkipWhile(kind => kind != TypeUseShapeKind.Collection).Skip(1).Any(kind => kind != TypeUseShapeKind.Named);
+
+    static GenerationFact Translate(GenerationFact fact) => fact switch
+    {
+        ArtifactDeclarationFact { Definition.NameConflictYield: { } nameYield } declaration => declaration with
+        {
+            Definition = declaration.Definition with { NameConflictYield = nameYield with { Diagnostic = Translate(nameYield.Diagnostic) } }
+        },
+        TypeUseTargetOmittedFact omitted => omitted with
+        {
+            Definition = omitted.Definition with { Diagnostic = Translate(omitted.Definition.Diagnostic) }
+        },
+        _ => fact
+    };
 
     static AdapterContribution[] Preserve(IReadOnlyList<AdapterContribution> before, IReadOnlyList<AdapterContribution> after)
     {
@@ -80,6 +121,8 @@ internal static class CritterStackEnumConcepts
         }
 
         var nameEnd = message.IndexOf('\'', prefix.Length);
-        return nameEnd > prefix.Length ? EnumConceptFacts.ConflictMessage(message[prefix.Length..nameEnd]) : message;
+        return nameEnd > prefix.Length
+            ? $"Enum '{message[prefix.Length..nameEnd]}' shares its name with another source type or concept; it is not declared as a concept and its uses keep the plain type name without a concept reference"
+            : message;
     }
 }
