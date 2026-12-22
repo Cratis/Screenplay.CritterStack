@@ -26,6 +26,18 @@ public class when_ordinary_compound_stages_are_analyzed : given.an_unread_conseq
 
             public static void Handle(Change command, State state) { }
         }
+        public record Replace(System.Guid Id);
+        public abstract class ReplaceStages
+        {
+            [Wolverine.WolverineIgnore]
+            public virtual void Before(Replace command, Marten.IDocumentSession session) { }
+        }
+        public class ReplaceHandler : ReplaceStages
+        {
+            public override void Before(Replace command, Marten.IDocumentSession session) => session.HardDelete(command);
+
+            public void Handle(Replace command) { }
+        }
         """;
 
     DotNetProjectCompilation _project = null!;

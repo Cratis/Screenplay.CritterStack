@@ -34,6 +34,13 @@ public class an_unread_consequence_application : Specification
             [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method)]
             public class MiddlewareAttribute(params System.Type[] types) : System.Attribute;
         }
+        namespace Wolverine.Configuration
+        {
+            public sealed class HandlerDiscovery
+            {
+                public HandlerDiscovery IncludeType<T>() => this;
+            }
+        }
         namespace Wolverine.Marten
         {
             public interface IMartenOp : Wolverine.ISideEffect;
