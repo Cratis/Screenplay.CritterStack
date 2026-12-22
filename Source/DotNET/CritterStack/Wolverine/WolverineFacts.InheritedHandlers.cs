@@ -11,6 +11,19 @@ internal static partial class WolverineFacts
 {
     static readonly string[] _frameworkNamespaces = ["System", "Microsoft", "Wolverine", "Marten", "JasperFx"];
 
+    internal static bool InheritsIgnore(INamedTypeSymbol type)
+    {
+        for (var current = type.BaseType; current is not null; current = current.BaseType)
+        {
+            if (PassesOnIgnore(current))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Wolverine runs inherited methods, but only declared members are discovered. Say so instead of adding to the model.
     static void AddInheritedHandlerDiagnostics(WolverineFactScope scope, WolverineHandlerDiscoveryPolicy policy)
     {
@@ -68,19 +81,6 @@ internal static partial class WolverineFacts
          RequestParameter(method, project) is { } request &&
          MessageElementType(request.Type) is { } requestType &&
          !WolverineSagaTypes.IsSagaState(requestType, project));
-
-    static bool InheritsIgnore(INamedTypeSymbol type)
-    {
-        for (var current = type.BaseType; current is not null; current = current.BaseType)
-        {
-            if (IsIgnored(current))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     // Wolverine rejects handlers that return what reflection calls a primitive, which excludes string and decimal.
     static bool IsPrimitive(ITypeSymbol type) =>

@@ -152,6 +152,7 @@ internal static partial class WolverineCompoundStages
             .OfType<IMethodSymbol>()
             .Where(_ =>
                 _.DeclaredAccessibility == Accessibility.Public &&
+                !WolverineFacts.IsIgnoredMethod(_) &&
                 _.Locations.Any(location => IsAuthoredSourceLocation(location, project)))
             .OrderBy(_ => _.Locations.First(location => IsAuthoredSourceLocation(location, project)).SourceSpan.Start);
 

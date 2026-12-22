@@ -66,7 +66,7 @@ internal static partial class WolverineFacts
     {
         var validations = WolverineCompoundStages.ValidationMethodsFor(entryPoint, scope.Project)
             .Select(method => new WolverineCompoundStage(method, "before"));
-        foreach (var stage in stages.Concat(validations).Where(stage => !IsIgnoredMethod(stage.Method)))
+        foreach (var stage in stages.Concat(validations))
         {
             AddUnreadOperationDiagnostic(scope, stage.Method, _eventStoreWrites);
             AddUnreadOperationDiagnostic(scope, stage.Method, _documentHardDeletes);

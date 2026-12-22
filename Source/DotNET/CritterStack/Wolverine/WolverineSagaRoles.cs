@@ -118,7 +118,7 @@ static class WolverineSagaRoles
         : name;
 
     static bool IsDiscoverable(IMethodSymbol method, DotNetProjectCompilation project) =>
-        !WolverineSagaFacts.IsIgnored(method, project) &&
+        !WolverineSagaFacts.IsIgnoredMethod(method, project) &&
         WolverineMethodSyntax.Declarations(method, project).Any();
 
     static string? RejectionReason(

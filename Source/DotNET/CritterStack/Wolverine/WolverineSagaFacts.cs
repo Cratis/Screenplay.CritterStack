@@ -89,10 +89,13 @@ static class WolverineSagaFacts
         DotNetMethodIdentity.DisplayName(method);
 
     internal static bool IsIgnored(ISymbol symbol, DotNetProjectCompilation project) => symbol.GetAttributes().Any(attribute =>
-        attribute.AttributeClass is not null &&
-        (DotNetSubjectIds.MetadataName(attribute.AttributeClass.OriginalDefinition) == WellKnownTypes.WolverineIgnoreAttribute ||
-         DotNetSubjectIds.MetadataName(attribute.AttributeClass.OriginalDefinition) == WellKnownTypes.WolverineLegacyIgnoreAttribute) &&
+        attribute.AttributeClass is { } type &&
+        WolverineFacts.IsIgnoreAttribute(type) &&
         IsAuthoredOrMetadataAttribute(attribute, project));
+
+    // Only authored attributes count on the method itself. An overridden method can come from generated source.
+    internal static bool IsIgnoredMethod(IMethodSymbol method, DotNetProjectCompilation project) =>
+        IsIgnored(method, project) || WolverineFacts.OverridesIgnored(method);
 
     internal static bool IsPublicAuthoredMember(ISymbol member, DotNetProjectCompilation project) =>
         !member.IsStatic &&
@@ -129,7 +132,8 @@ static class WolverineSagaFacts
         type.Locations.Any(location => IsAuthoredSourceLocation(location, project)) &&
         !IsIgnored(type, project) &&
         IsSagaType(type, project) &&
-        discovery.Includes(type);
+        discovery.Includes(type) &&
+        (!WolverineFacts.InheritsIgnore(type) || discovery.IncludesExplicitly(type));
 
     static void AddSagaFacts(
         WolverineSagaFactScope scope,

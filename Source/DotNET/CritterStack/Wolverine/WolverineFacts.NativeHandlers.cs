@@ -175,7 +175,7 @@ internal static partial class WolverineFacts
 
     static bool IsNativeDcbCompanion(IMethodSymbol method, IParameterSymbol request, DotNetProjectCompilation project) =>
         method.DeclaredAccessibility == Accessibility.Public && method.MethodKind == MethodKind.Ordinary &&
-        IsDcbCompanionName(method.Name) &&
+        !IsIgnoredMethod(method) && IsDcbCompanionName(method.Name) &&
         IsExactNativeType(WolverineReturnTypes.UnwrapTask(method.ReturnType), WellKnownTypes.JasperFxEventTagQuery, project) &&
         method.Parameters.Count(parameter => SymbolEqualityComparer.Default.Equals(parameter.Type, request.Type)) == 1 &&
         WolverineMethodSyntax.Declarations(method, project).Any();

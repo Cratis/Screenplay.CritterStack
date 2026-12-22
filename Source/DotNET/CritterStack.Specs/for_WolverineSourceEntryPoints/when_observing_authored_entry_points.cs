@@ -20,6 +20,13 @@ public class when_observing_authored_entry_points : Specification
             public class WolverineHandlerAttribute : System.Attribute;
             public class WolverineIgnoreAttribute : System.Attribute;
         }
+        namespace Wolverine.Configuration
+        {
+            public sealed class HandlerDiscovery
+            {
+                public HandlerDiscovery IncludeType<T>() => this;
+            }
+        }
         namespace Wolverine.Http
         {
             public class WolverinePostAttribute(string route) : System.Attribute;
@@ -58,6 +65,35 @@ public class when_observing_authored_entry_points : Specification
         {
             [Wolverine.Attributes.WolverineIgnore]
             public static void Handle(Request request) { }
+        }
+        public abstract class IgnoredActions
+        {
+            [Wolverine.Attributes.WolverineIgnore]
+            public abstract void Handle(Request request);
+            [Wolverine.Attributes.WolverineIgnore]
+            public abstract void Post(Request request);
+        }
+        public class OverridingHandler : IgnoredActions
+        {
+            public override void Handle(Request request) { }
+            [Wolverine.Http.WolverinePost("/overridden")]
+            public override void Post(Request request) { }
+        }
+        [Wolverine.Attributes.WolverineIgnore]
+        public abstract class IgnoredEndpoints;
+        public class DerivedEndpoint : IgnoredEndpoints
+        {
+            [Wolverine.Http.WolverinePost("/derived")]
+            public void Post(Request request) { }
+        }
+        public class IncludedActions : IgnoredEndpoints
+        {
+            [Wolverine.Http.WolverinePost("/included")]
+            public void Handle(Request request) { }
+        }
+        public static class Configuration
+        {
+            public static void Configure(Wolverine.Configuration.HandlerDiscovery discovery) => discovery.IncludeType<IncludedActions>();
         }
         public static class NotAnEntryPoint
         {
@@ -104,5 +140,6 @@ public class when_observing_authored_entry_points : Specification
     [Fact] void should_keep_the_http_verb() => _entries.Single(entry => entry.Endpoint is not null).Endpoint.Verb.ShouldEqual("POST");
     [Fact] void should_keep_the_http_route() => _entries.Single(entry => entry.Endpoint is not null).Endpoint.Route.ShouldEqual("/requests");
     [Fact] void should_keep_the_same_method_symbol_for_the_http_observation() => _entries.Single(entry => entry.Endpoint is not null).Endpoint.Method.ShouldEqual(_entries.Single(entry => entry.Endpoint is not null).Method);
-    [Fact] void should_exclude_ignored_nonhandler_and_unselected_source() => _entries.Count.ShouldEqual(5);
+    [Fact] void should_keep_an_included_method_below_an_ignored_base_as_a_handler_only() => _entries.Single(entry => entry.Method.ContainingType.Name == "IncludedActions").Endpoint.ShouldBeNull();
+    [Fact] void should_exclude_ignored_nonhandler_and_unselected_source() => _entries.Count.ShouldEqual(6);
 }
