@@ -8,22 +8,24 @@ using Cratis.Screenplay.Generation.DotNet;
 namespace Cratis.CritterStack.Screenplay;
 
 /// <summary>
-/// Admits authored Wolverine application source without requiring Marten and emits the entry points that need no persistence.
-/// Every other recognised entry point is reported.
+/// Analyzes authored Wolverine handlers, HTTP endpoints, and sagas into Screenplay facts without owning Marten documents or store facts.
+/// Do not combine this adapter with <see cref="CritterStackScreenplayAdapter"/>.
 /// </summary>
-sealed class WolverineScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDotNetScreenplayAdapter
+public sealed class WolverineScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDotNetScreenplayAdapter
 {
     const string AdapterId = "wolverine";
     const string AdapterVersion = "1.0.0";
 
+    /// <inheritdoc/>
     public AdapterIdentity Identity { get; } = new() { Id = AdapterId, Version = AdapterVersion };
 
+    /// <inheritdoc/>
     public AdapterDescriptor Descriptor { get; } = new()
     {
         Identity = new AdapterIdentity { Id = AdapterId, Version = AdapterVersion },
         SourceLanguage = AdapterSourceLanguage.CSharp,
         Category = AdapterCategory.ApplicationFramework,
-        CompatibleGenerationVersions = new GenerationVersionRange { MinimumInclusive = new Version(0, 42, 0) },
+        CompatibleGenerationVersions = new GenerationVersionRange { MinimumInclusive = new Version(0, 44, 0) },
         RequiredHostCapabilities = CritterStackAdapterDescriptors.HostCapabilities,
         RequiredApiCapabilities = [CritterStackAdapterApiCapabilities.WolverineApplication],
         EmittedFactCapabilities =
@@ -34,13 +36,17 @@ sealed class WolverineScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDo
             GenerationFactCapability.ArtifactMemberTypeUse,
             GenerationFactCapability.ArtifactMemberRole,
             GenerationFactCapability.TypeUseBindingPolicy,
+            GenerationFactCapability.TypeUseTargetOmitted,
             GenerationFactCapability.EntryPoint,
-            GenerationFactCapability.EntryPointInputTransfer
+            GenerationFactCapability.EntryPointInputTransfer,
+            GenerationFactCapability.MixedSlicePlacementFallback
         ]
     };
 
+    /// <inheritdoc/>
     public bool CanAnalyze(DotNetAnalysisContext context) => Probe(context) is AdapterProbeApplicable;
 
+    /// <inheritdoc/>
     public AdapterProbeResult Probe(DotNetAnalysisContext context)
     {
         try
@@ -55,15 +61,16 @@ sealed class WolverineScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDo
                         includeAttributes: true),
                     .. CritterStackAdapterProbe.SagaEvidenceFor(context, CritterStackAdapterApiCapabilities.WolverineApplication)
                 ],
-                CritterStackAdapterProbe.WolverineUnsafeSourceMapping,
+                WolverineDiagnosticCodes.UnsafeSourceMapping,
                 "Wolverine");
         }
         catch (DotNetSourceTreeNotMapped)
         {
-            return CritterStackAdapterProbe.UnsafeSourceMapping(CritterStackAdapterProbe.WolverineUnsafeSourceMapping, "Wolverine");
+            return CritterStackAdapterProbe.UnsafeSourceMapping(WolverineDiagnosticCodes.UnsafeSourceMapping, "Wolverine");
         }
     }
 
+    /// <inheritdoc/>
     public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options) =>
         WolverineFacts.EmitNative(context, options, Identity);
 }

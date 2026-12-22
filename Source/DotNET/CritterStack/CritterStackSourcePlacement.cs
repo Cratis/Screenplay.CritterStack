@@ -22,6 +22,75 @@ static class CritterStackSourcePlacement
         DotNetAnalysisContext context,
         DotNetAdapterOptions options,
         IEnumerable<CritterStackPlacementIntent> intents,
+        List<GenerationDiagnostic> diagnostics) =>
+    [
+        .. CritterStackSliceKindSplit.Split(DeriveUnsplit(context, options, intents, diagnostics), diagnostics).Select(placement => PlacementFact(
+            placement.Intent,
+            placement.Placement,
+            placement.Intent.Evidence with
+            {
+                Strength = EvidenceStrength.Heuristic,
+                Explanation = placement.Explanation
+            }))
+    ];
+
+    /// <summary>
+    /// Derives the placements of one independent adapter, leaving the split of mixed slices to Generation, which sees the whole roster.
+    /// </summary>
+    /// <param name="context">The analysis context.</param>
+    /// <param name="options">The adapter options.</param>
+    /// <param name="intents">The placement intents of the adapter.</param>
+    /// <param name="diagnostics">The diagnostics to add to.</param>
+    /// <returns>The placement facts.</returns>
+    public static IReadOnlyList<GenerationFact> DeriveAtomic(
+        DotNetAnalysisContext context,
+        DotNetAdapterOptions options,
+        IEnumerable<CritterStackPlacementIntent> intents,
+        List<GenerationDiagnostic> diagnostics) =>
+    [
+        .. DeriveUnsplit(context, options, intents, diagnostics).Select(AtomicPlacementFact)
+    ];
+
+    public static IReadOnlyList<GenerationFact> Compatibility(IEnumerable<CritterStackPlacementIntent> intents) =>
+    [
+        .. intents.Select(_ => PlacementFact(_, _.CompatibilityPlacement, _.Evidence))
+    ];
+
+    public static ArtifactPlacement CompatibilityPlacement(
+        DotNetProjectCompilation project,
+        DotNetAdapterOptions options,
+        string feature,
+        string slice,
+        GenerationSliceKind sliceKind) => new()
+        {
+            Module = ScreenplayNames.Declaration(options.Module ?? project.Name),
+            Features = [feature],
+            Slice = slice,
+            SliceKind = sliceKind
+        };
+
+    static ArtifactPlacementFact AtomicPlacementFact(CritterStackDerivedPlacement placement)
+    {
+        // An event strength above Heuristic records that a command produces the event, not that its folder evidence is better.
+        // It lets the producing command's placement win over the self-owned one a projection in another adapter contributes.
+        var intent = placement.Intent;
+        var evidence = intent.Evidence with
+        {
+            Strength = intent.Artifact.Kind == ArtifactKind.Event && intent.Evidence.Strength <= EvidenceStrength.Conventional
+                ? EvidenceStrength.Conventional
+                : EvidenceStrength.Heuristic,
+            Explanation = placement.Explanation
+        };
+        return PlacementFact(intent, placement.Placement, evidence) with
+        {
+            MixedSliceFallback = new() { Slice = intent.CompatibilityPlacement.Slice, Evidence = evidence }
+        };
+    }
+
+    static CritterStackDerivedPlacement[] DeriveUnsplit(
+        DotNetAnalysisContext context,
+        DotNetAdapterOptions options,
+        IEnumerable<CritterStackPlacementIntent> intents,
         List<GenerationDiagnostic> diagnostics)
     {
         var orderedIntents = intents
@@ -67,42 +136,14 @@ static class CritterStackSourcePlacement
         }
 
         var selectedIntents = SelectRepresentatives(strongestIntents);
-        var derived = placementSnapshot.Placements
-            .Select(placement => new CritterStackDerivedPlacement(
+        return
+        [
+            .. placementSnapshot.Placements.Select(placement => new CritterStackDerivedPlacement(
                 selectedIntents.Single(_ => _.Artifact == placement.Artifact),
                 placement.Placement,
                 ProvenanceExplanation(placement)))
-            .ToArray();
-        return
-        [
-            .. CritterStackSliceKindSplit.Split(derived, diagnostics).Select(placement => PlacementFact(
-                placement.Intent,
-                placement.Placement,
-                placement.Intent.Evidence with
-                {
-                    Strength = EvidenceStrength.Heuristic,
-                    Explanation = placement.Explanation
-                }))
         ];
     }
-
-    public static IReadOnlyList<GenerationFact> Compatibility(IEnumerable<CritterStackPlacementIntent> intents) =>
-    [
-        .. intents.Select(_ => PlacementFact(_, _.CompatibilityPlacement, _.Evidence))
-    ];
-
-    public static ArtifactPlacement CompatibilityPlacement(
-        DotNetProjectCompilation project,
-        DotNetAdapterOptions options,
-        string feature,
-        string slice,
-        GenerationSliceKind sliceKind) => new()
-        {
-            Module = ScreenplayNames.Declaration(options.Module ?? project.Name),
-            Features = [feature],
-            Slice = slice,
-            SliceKind = sliceKind
-        };
 
     static GenerationDiagnostic[] MissingStructureDiagnostics(
         IReadOnlyList<CritterStackPlacementIntent> intents,

@@ -41,6 +41,6 @@ public class when_an_http_endpoint_forwards_to_a_handler : given.a_native_http_c
         Native.Diagnostics.Count(_ => _.Code == WolverineDiagnosticCodes.HttpMetadataOmitted && _.Message.Contains("forwards 'Close'")).ShouldEqual(1);
     [Fact]
     void should_report_the_persisting_handler_once() =>
-        Native.Diagnostics.Count(_ => _.Code == WolverineFacts.NativeHttpCommandOmittedCode).ShouldEqual(1);
+        Native.Diagnostics.Count(_ => _.Code == WolverineDiagnosticCodes.NativeEntryPointOmitted).ShouldEqual(1);
     [Fact] void should_be_admitted_by_the_real_runner() => IsAdmitted.ShouldBeTrue();
 }

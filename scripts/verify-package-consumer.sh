@@ -71,6 +71,7 @@ static class CandidateApi
             ]);
         _ = context.Files[tree].Identity;
         _ = new CritterStackScreenplayGenerator([new CritterStackScreenplayAdapter()]);
+        _ = new CritterStackScreenplayGenerator([new MartenScreenplayAdapter(), new WolverineScreenplayAdapter()]);
 
         if (CritterStackDiagnosticCodes.FlagsEnumOmitted != "CRITTERSTACK0001" ||
             CritterStackDiagnosticCodes.EnumValuesUnsupported != "CRITTERSTACK0002" ||
@@ -83,7 +84,9 @@ static class CandidateApi
             WolverineDiagnosticCodes.HandlerChainConfigurationOmitted != "WOLVERINE0021" ||
             WolverineDiagnosticCodes.SlicePatternUnresolved != "WOLVERINE0022" ||
             WolverineDiagnosticCodes.SlicePatternConflict != "WOLVERINE0023" ||
-            WolverineDiagnosticCodes.SlicePatternOmitted != "WOLVERINE0024")
+            WolverineDiagnosticCodes.SlicePatternOmitted != "WOLVERINE0024" ||
+            WolverineDiagnosticCodes.NativeEntryPointOmitted != "WOLVERINE0033" ||
+            WolverineDiagnosticCodes.UnsafeSourceMapping != "WOLVERINE0034")
         {
             throw new InvalidOperationException("The candidate diagnostic-code contract changed");
         }

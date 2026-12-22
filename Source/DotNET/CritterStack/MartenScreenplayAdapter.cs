@@ -53,7 +53,8 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
             GenerationFactCapability.TypeUseBindingPolicy,
             GenerationFactCapability.TypeUseTargetOmitted,
             GenerationFactCapability.MethodFactSupport,
-            GenerationFactCapability.OccurrenceOmissionDiagnostic
+            GenerationFactCapability.OccurrenceOmissionDiagnostic,
+            GenerationFactCapability.MixedSlicePlacementFallback
         ]
     };
 
@@ -170,7 +171,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         }
 
         diagnostics.AddRange(subjects.Diagnostics);
-        facts.AddRange(CritterStackSourcePlacement.Derive(context, options, placements, diagnostics));
+        facts.AddRange(CritterStackSourcePlacement.DeriveAtomic(context, options, placements, diagnostics));
 
         return new AdapterContribution
         {

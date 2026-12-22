@@ -14,12 +14,6 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 internal static partial class WolverineFacts
 {
     /// <summary>
-    /// Internal, deliberately not a public stable code: reports that this still-incomplete producer did not emit an endpoint.
-    /// Reserved so it never collides with a public <see cref="WolverineDiagnosticCodes"/> value.
-    /// </summary>
-    internal const string NativeHttpCommandOmittedCode = "WOLVERINE0033";
-
-    /// <summary>
     /// Emits the native facts of every entry point in the context whose consequences are supported.
     /// </summary>
     /// <param name="context">The analysis context.</param>
@@ -70,8 +64,8 @@ internal static partial class WolverineFacts
         }
 
         diagnostics.AddRange(subjects.Diagnostics);
-        facts.AddRange(CritterStackSourcePlacement.Derive(context, options, placements, diagnostics));
-        return CritterStackEnumConcepts.AddTo(context, new AdapterContribution { Adapter = adapter, Facts = facts, Diagnostics = diagnostics });
+        facts.AddRange(CritterStackSourcePlacement.DeriveAtomic(context, options, placements, diagnostics));
+        return CritterStackEnumConcepts.AddToAtomic(context, new AdapterContribution { Adapter = adapter, Facts = facts, Diagnostics = diagnostics });
     }
 
     // Handlers run first so an endpoint that only forwards its command to a handler can defer to it.

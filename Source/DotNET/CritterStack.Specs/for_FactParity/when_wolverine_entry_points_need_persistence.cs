@@ -45,7 +45,7 @@ public class when_wolverine_entry_points_need_persistence : given.a_native_http_
 
     void Because() => Compare($"{MartenFramework}\n{Application}");
 
-    IEnumerable<GenerationDiagnostic> Omissions => Native.Diagnostics.Where(_ => _.Code == WolverineFacts.NativeHttpCommandOmittedCode);
+    IEnumerable<GenerationDiagnostic> Omissions => Native.Diagnostics.Where(_ => _.Code == WolverineDiagnosticCodes.NativeEntryPointOmitted);
 
     [Fact] void should_report_each_entry_point_once() => Omissions.Count().ShouldEqual(3);
     [Fact] void should_report_distinct_subjects() => Omissions.Select(_ => _.Subject).Distinct().Count().ShouldEqual(3);

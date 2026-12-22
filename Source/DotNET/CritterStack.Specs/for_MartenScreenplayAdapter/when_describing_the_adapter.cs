@@ -31,5 +31,6 @@ public class when_describing_the_adapter : Specification
         GenerationFactCapability.TypeUseBindingPolicy,
         GenerationFactCapability.TypeUseTargetOmitted,
         GenerationFactCapability.MethodFactSupport,
-        GenerationFactCapability.OccurrenceOmissionDiagnostic);
+        GenerationFactCapability.OccurrenceOmissionDiagnostic,
+        GenerationFactCapability.MixedSlicePlacementFallback);
 }

@@ -17,11 +17,6 @@ namespace Cratis.CritterStack.Screenplay;
 static class CritterStackAdapterProbe
 {
     /// <summary>
-    /// Stable diagnostic for applicable authored Wolverine source without authoritative stable source mapping.
-    /// </summary>
-    internal const string WolverineUnsafeSourceMapping = "WOLVERINE9001";
-
-    /// <summary>
     /// Stable diagnostic for applicable authored Wolverine-Marten integration source without authoritative stable source mapping.
     /// </summary>
     internal const string IntegrationUnsafeSourceMapping = "WOLVERINEMARTEN9001";

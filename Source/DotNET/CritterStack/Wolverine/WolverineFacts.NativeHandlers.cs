@@ -17,7 +17,7 @@ internal static partial class WolverineFacts
     // The native contribution is deliberately partial; everything it cannot yet represent completely is reported, never silently dropped.
     internal static GenerationDiagnostic NativeOmitted(string subjectDescription, SourceRange? source, SubjectId subject) => new()
     {
-        Code = NativeHttpCommandOmittedCode,
+        Code = WolverineDiagnosticCodes.NativeEntryPointOmitted,
         Severity = GenerationDiagnosticSeverity.Warning,
         Outcome = GenerationDiagnosticOutcome.Unsupported,
         Message = $"{subjectDescription} and is not yet emitted by the native Wolverine contribution",

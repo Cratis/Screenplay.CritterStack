@@ -116,13 +116,13 @@ public class when_mixed_document_writes_repeat_and_have_non_command_controls : g
     {
         foreach (var actual in Composites)
         {
-            Cratis.CritterStack.Screenplay.given.diagnostic_parity.Meaning(actual.Diagnostics.Where(_ => _.Code != WolverineFacts.NativeHttpCommandOmittedCode)).ShouldEqual(Diagnostics(Expected));
+            Cratis.CritterStack.Screenplay.given.diagnostic_parity.Meaning(actual.Diagnostics.Where(_ => _.Code != WolverineDiagnosticCodes.NativeEntryPointOmitted)).ShouldEqual(Diagnostics(Expected));
         }
     }
 
     [Fact]
     void should_report_only_the_store_only_handler_as_omitted() => Composites
-        .All(actual => actual.Diagnostics.Single(_ => _.Code == WolverineFacts.NativeHttpCommandOmittedCode).Subject.Value == $"{MethodSubject("StoreOnlyHandler").Value}:handler")
+        .All(actual => actual.Diagnostics.Single(_ => _.Code == WolverineDiagnosticCodes.NativeEntryPointOmitted).Subject.Value == $"{MethodSubject("StoreOnlyHandler").Value}:handler")
         .ShouldBeTrue();
     [Fact] void should_match_printed_source_in_all_compositions() => AllSourcesMatch().ShouldBeTrue();
     [Fact] void should_match_status_in_all_compositions() => AllStatusesMatch().ShouldBeTrue();
