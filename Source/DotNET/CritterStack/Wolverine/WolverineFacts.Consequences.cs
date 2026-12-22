@@ -356,23 +356,30 @@ internal static partial class WolverineFacts
                 emission.Evidence));
         }
 
-        var relationship = Relationship(
+        var relationship = WithDistinctId(emission.Facts, Relationship(
             relationshipId,
             emission.SourceSubject,
             relationshipKind,
             messageSubject,
             emission.Evidence,
             discriminator: discriminator,
-            sourceScope: emission.Ownership.Scope);
+            sourceScope: emission.Ownership.Scope));
         if (emission.NativeContext is null)
         {
             emission.Facts.Add(relationship);
         }
         else
         {
-            AddNativeRelationship(emission.Facts, relationship, discriminator);
+            AddNativeFact(emission.Facts, relationship);
         }
     }
+
+    // Generation rejects one id with two definitions, such as one message cascaded both immediately and delayed.
+    // Only the later relationship gets another id, so the ids of every other relationship stay as they are.
+    static RelationshipFact WithDistinctId(List<GenerationFact> facts, RelationshipFact relationship) =>
+        facts.OfType<RelationshipFact>().Any(fact => fact.Id == relationship.Id && fact.Definition != relationship.Definition)
+            ? relationship with { Id = new() { Value = $"{relationship.Id.Value}:{relationship.Definition.Key.Discriminator}" } }
+            : relationship;
 
     static void AddDocumentDeletes(WolverineFactScope scope, MessageEmission emission, IMethodSymbol method)
     {

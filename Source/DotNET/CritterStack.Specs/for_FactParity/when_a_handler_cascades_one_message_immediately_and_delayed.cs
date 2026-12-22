@@ -58,11 +58,8 @@ public class when_a_handler_cascades_one_message_immediately_and_delayed : given
     [Fact] void should_match_the_relationships() => Relationships(Public).ShouldEqual(Relationships(Expected));
     [Fact] void should_not_reuse_a_fact_id() => Public.Diagnostics.ShouldNotContain(_ => _.Code == "GEN0003");
 
-    // The compatibility adapter reuses one id for both relationships; this is a documented difference.
-    [Fact]
-    void should_differ_from_the_combined_adapter_reporting_the_reused_id() =>
-        _combined.Diagnostics.Single(_ => _.Code == "GEN0003").Severity.ShouldEqual(GenerationDiagnosticSeverity.Error);
-
-    [Fact] void should_fail_on_the_combined_adapter() => _combined.IsSuccess.ShouldBeFalse();
+    [Fact] void should_match_the_diagnostics() => Diagnostics(Public).ShouldEqual(Diagnostics(Expected));
+    [Fact] void should_not_reuse_a_fact_id_on_the_combined_adapter() => _combined.Diagnostics.ShouldNotContain(_ => _.Code == "GEN0003");
+    [Fact] void should_generate_on_the_combined_adapter() => _combined.IsSuccess.ShouldBeTrue();
     [Fact] void should_match_the_source() => Public.Source.ShouldEqual(Expected.Source);
 }

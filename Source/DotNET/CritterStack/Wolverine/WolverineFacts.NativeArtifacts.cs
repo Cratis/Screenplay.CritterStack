@@ -39,20 +39,6 @@ internal static partial class WolverineFacts
         }
     }
 
-    // The same id with a different definition is a distinct relationship, so it is told apart by its discriminator rather than dropped.
-    static void AddNativeRelationship(List<GenerationFact> facts, RelationshipFact relationship, string discriminator)
-    {
-        var existing = facts.OfType<RelationshipFact>().FirstOrDefault(fact => fact.Id == relationship.Id);
-        if (existing is null)
-        {
-            facts.Add(relationship);
-        }
-        else if (existing.Definition != relationship.Definition)
-        {
-            AddNativeFact(facts, relationship with { Id = new() { Value = $"{relationship.Id.Value}:{discriminator}" } });
-        }
-    }
-
     static void AddNativeFact(List<GenerationFact> facts, GenerationFact fact)
     {
         if (!facts.Exists(existing => existing.Id == fact.Id))
