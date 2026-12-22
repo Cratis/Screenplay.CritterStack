@@ -31,6 +31,7 @@ internal static partial class WolverineFacts
         }
 
         scope = commandScope;
+        AddUnreadConsequenceDiagnostics(scope, endpoint.Method, command.CommandSubject);
         var productionDiagnostics = new List<GenerationDiagnostic>();
         var productions = WolverineProductionPlan.Decide(
             shape.ToProductionSources(
@@ -318,6 +319,7 @@ internal static partial class WolverineFacts
         var observation = ObserveQuery(project, endpoint);
         if (observation is null)
         {
+            AddUnreadConsequenceDiagnostics(scope, endpoint.Method, querySubject);
             return;
         }
 
@@ -343,6 +345,7 @@ internal static partial class WolverineFacts
             return;
         }
 
+        AddUnreadConsequenceDiagnostics(queryScope, endpoint.Method, querySubject);
         AddQueryModelFacts(queryScope, query, new QueryResultModel(model, isCollection, isOptional));
         AddSessionQueryReads(scope, querySubject, sessionReads);
         AddPersistenceBoundReads(scope, querySubject, endpoint.Method, aggregateParameter: null, unscopedSource: true);
