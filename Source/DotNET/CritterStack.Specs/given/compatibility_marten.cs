@@ -29,6 +29,6 @@ static class compatibility_marten
 
         diagnostics.AddRange(subjects.Diagnostics);
         facts.AddRange(CritterStackSourcePlacement.Derive(context, options, placements, diagnostics));
-        return EnumConceptFacts.AddTo(context, new() { Adapter = adapter, Facts = facts, Diagnostics = diagnostics });
+        return CritterStackEnumConcepts.AddTo(context, new() { Adapter = adapter, Facts = facts, Diagnostics = diagnostics });
     }
 }

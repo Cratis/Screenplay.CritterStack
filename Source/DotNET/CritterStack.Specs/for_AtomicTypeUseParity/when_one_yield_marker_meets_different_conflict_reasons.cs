@@ -28,8 +28,8 @@ public class when_one_yield_marker_meets_different_conflict_reasons : Specificat
         var legacyMembers = CapturingMembers(false);
         var options = new ScreenplayGenerationOptions { Domain = "Ordering" };
         var generator = new ScreenplayDefinitionGenerator();
-        _legacyConflict = generator.Generate(EnumConceptFacts.WithoutConflictingNames([enumeration, competitor]), options);
-        _legacyCapture = generator.Generate(EnumConceptFacts.WithoutCapturedNames([enumeration, legacyMembers]), options);
+        _legacyConflict = generator.Generate(CritterStackEnumConcepts.WithoutConflictingNames([enumeration, competitor]), options);
+        _legacyCapture = generator.Generate(CritterStackEnumConcepts.WithoutCapturedNames([enumeration, legacyMembers]), options);
         var diagnostic = Omission(_legacyConflict);
         var yielding = YieldingEnumeration(adapter, subject, evidence, diagnostic);
         _neutralConflict = generator.Generate([yielding, competitor], options);

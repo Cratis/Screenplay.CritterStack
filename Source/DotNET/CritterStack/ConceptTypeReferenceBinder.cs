@@ -41,7 +41,7 @@ static class ConceptTypeReferenceBinder
     }
 
     public static IReadOnlyList<AdapterContribution> WithoutConflictingConcepts(IReadOnlyList<AdapterContribution> contributions) =>
-        EnumConceptFacts.WithoutCapturedNames(EnumConceptFacts.WithoutConflictingNames(contributions));
+        CritterStackEnumConcepts.WithoutCapturedNames(CritterStackEnumConcepts.WithoutConflictingNames(contributions));
 
     public static AdapterContribution ObserveFieldTypes(
         DotNetAnalysisContext context,
@@ -111,26 +111,6 @@ static class ConceptTypeReferenceBinder
                 ]
             })
         ];
-    }
-
-    public static IReadOnlySet<SubjectId> ReferencedSubjects(
-        DotNetAnalysisContext context,
-        IEnumerable<ArtifactFact> artifacts)
-    {
-        var sourceTypes = SourceTypes(context);
-        var materialized = artifacts.ToArray();
-
-        return materialized
-            .Where(artifact => sourceTypes.ContainsKey(artifact.Subject))
-            .SelectMany(artifact => PropertiesOf(sourceTypes[artifact.Subject])
-                .GroupBy(property => PropertyName(property.Name), StringComparer.Ordinal)
-                .Select(group => group.First())
-                .Where(property => artifact.Definition.Properties.Any(_ => _.Name == PropertyName(property.Name))))
-            .Select(property => DotNetTypeShapes.TypeReferenceFor(property.Type, context).Subject)
-            .OfType<SubjectId>()
-            .Concat(materialized.SelectMany(artifact => artifact.Definition.Properties)
-                .Select(property => property.Type.Subject).OfType<SubjectId>())
-            .ToHashSet();
     }
 
     static Dictionary<SubjectId, INamedTypeSymbol> SourceTypes(DotNetAnalysisContext context) => context.Projects
