@@ -61,7 +61,7 @@ var generator = new CritterStackScreenplayGenerator(
 var result = generator.Generate(projects, options);
 ```
 
-`WolverineScreenplayAdapter` requires Screenplay.Generation 0.44.0 or later. For a Wolverine application whose handlers are discovered only by convention, select the host project with `UseWolverine` along with its handler libraries. Convention-only handlers do not establish Wolverine use by themselves.
+`WolverineScreenplayAdapter` requires Screenplay.Generation 0.45.2 or later. For a Wolverine application whose handlers are discovered only by convention, select the host project with `UseWolverine` along with its handler libraries. Convention-only handlers do not establish Wolverine use by themselves.
 
 For an explicit roster containing described adapters and no combined `CritterStackScreenplayAdapter`, the facade uses `DotNetAdapterRegistration.For` for described adapters and `ForLegacy` only for legacy participants. The shared runner rejects duplicate adapter IDs before probing or analyzing those registrations, even when their versions differ, while unrelated registrations can still run. The generated result retains the admitted snapshot in `AdapterRun`; reversing the roster does not resolve conflicts or choose a winner. Each generation run creates fresh admission state.
 
@@ -95,7 +95,7 @@ The [conventions and diagnostics reference](Documentation/goals.md#conventions-a
 
 [Authored persistence abstraction analysis](Documentation/goals.md#opt-in-authored-persistence-abstractions) is opt-in through `CritterStackScreenplayOptions.FollowAuthoredAbstractions`, which defaults to `false`. It requires selected authored implementations to agree; incomplete or conflicting dispatch produces `WOLVERINE0029` rather than guessed persistence. A standalone `BoundaryAggregate` marker produces `WOLVERINE0014`, not an inferred aggregate workflow.
 
-The main dependency pins are Cratis Screenplay 6.36.0, Generation SDK 0.44.0, Marten 9.62.0, and Wolverine 6.64.2. IncidentService uses Marten.AspNetCore 9.62.0 and Wolverine HTTP integration packages 6.64.2; legacy fixtures keep their own versions.
+The main dependency pins are Cratis Screenplay 7.31.0, Generation SDK 0.45.2, Marten 10.1.0, and Wolverine 7.1.1. IncidentService has separate pins: Marten.AspNetCore 9.62.0 and Wolverine HTTP integration packages 6.64.2.
 
 These pinned samples and focused source-shape specs provide compatibility evidence for the versions and behaviors they exercise. They do not establish a broad support promise or replace the requirement for a wholly Cratis-owned deterministic release fixture.
 

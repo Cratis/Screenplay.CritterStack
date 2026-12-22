@@ -210,6 +210,30 @@ public class when_marten_and_wolverine_share_placements : given.a_wolverine_even
         }
         """;
 
+    const string BesideNamedStoreReadModel = """
+        namespace FactParity.Orders
+        {
+            public interface IOrders : Marten.IDocumentStore;
+            public sealed record OrderImported(System.Guid OrderId);
+            public sealed record Order(System.Guid Id)
+            {
+                public static Order Create(OrderImported imported) => new(imported.OrderId);
+            }
+            public sealed record NotifyCustomer(System.Guid OrderId);
+            public sealed record CustomerNotified(System.Guid OrderId);
+            public static class NotifyCustomerEndpoint
+            {
+                [Wolverine.Http.WolverinePost("/orders/notify")]
+                public static CustomerNotified Post(NotifyCustomer command) => new(command.OrderId);
+            }
+            public static class Registration
+            {
+                public static void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services) =>
+                    Marten.MartenServiceCollectionExtensions.AddMartenStore<IOrders>(services, options => options.Projections.Snapshot<Order>());
+            }
+        }
+        """;
+
     const string Projections = """
         namespace Marten.Events.Projections
         {
@@ -217,7 +241,7 @@ public class when_marten_and_wolverine_share_placements : given.a_wolverine_even
         }
         """;
 
-    static readonly string[] _rows = ["OneNamespace", "NamespacePerFeature", "TwoProducers", "ConsumedOnly", "TwoProjects"];
+    static readonly string[] _rows = ["OneNamespace", "NamespacePerFeature", "TwoProducers", "ConsumedOnly", "TwoProjects", "NamedStoreReadModel"];
 
     readonly Dictionary<string, Results> _results = [];
     GeneratedScreenplayDefinition _martenAlone = null!;
@@ -245,6 +269,7 @@ public class when_marten_and_wolverine_share_placements : given.a_wolverine_even
             "public MartenRegistry Schema { get; } = new();",
             "public MartenRegistry Schema { get; } = new(); public Events.Projections.ProjectionOptions Projections { get; } = new();",
             StringComparison.Ordinal);
+        _results["NamedStoreReadModel"] = Generate(ProjectFor("FactParity", storeFramework, BesideNamedStoreReadModel));
         _namedStoreHandler = Generate(ProjectFor("FactParity", storeFramework, NamedStore));
         _namedStoreMartenAlone = new CritterStackScreenplayGenerator([new MartenScreenplayAdapter()])
             .Generate([ProjectFor("FactParity", storeFramework, NamedStore)], Options);
@@ -328,6 +353,12 @@ public class when_marten_and_wolverine_share_placements : given.a_wolverine_even
 
     [Fact] void should_resolve_identical_graphs_for_a_named_store_handler() =>
         JsonSerializer.Serialize(_namedStoreHandler.MartenFirst.Graph).ShouldEqual(JsonSerializer.Serialize(_namedStoreHandler.WolverineFirst.Graph));
+
+    [Theory]
+    [InlineData(ArtifactKind.Command, "NotifyCustomer")]
+    [InlineData(ArtifactKind.ReadModel, "Order")]
+    void should_keep_both_sides_of_the_named_store_scope_row(ArtifactKind kind, string name) =>
+        _results["NamedStoreReadModel"].MartenFirst.Graph.Placements.ShouldContain(placement => placement.Artifact.Kind == kind && placement.Artifact.Subject.Value.EndsWith(name, StringComparison.Ordinal));
 
     const string MartenAloneSource = """
         domain FactParity

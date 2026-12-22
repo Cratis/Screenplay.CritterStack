@@ -72,19 +72,11 @@ When both independent adapters run, an event belongs to the command that produce
 
 The independent Wolverine adapter does not infer composite field types. A record used only in a Wolverine command or message keeps its plain type name. The independent adapters bind a member targeting a concept to that artifact kind; the combined adapter leaves the target kind empty.
 
-`MartenScreenplayAdapter` requires Screenplay.Generation 0.44.0 or later.
-
-### Known divergence: atomic Marten composites and independent concepts
-
-When the atomic `MartenScreenplayAdapter` and an independent concept producer such as Vogen analyze the same authored type, Marten can nominate a composite field type while the other adapter nominates a concept. An atomic adapter cannot see another adapter's concepts. Generation therefore reports `GEN0098` for the type, and `GEN0047`, `GEN0051` and `GEN0040` for the member that uses it and the facts that depend on that member. In the parity fixture, the atomic graph contains the conflicting `Other.Status` composite and omits the `Order` document that uses it. The concept, the rest of the graph, and the printed source still match the compatibility result.
-
-The gap applies to any atomic roster, including `CritterStackScreenplayGenerator` called with atomic adapters such as `[marten, vogen]`, because the generator runs such a roster through the atomic adapter runner. Only the compatibility path, a roster with the combined `CritterStackScreenplayAdapter`, avoids it: that path passes the roster's concepts into its composite closure and declares only the concept. When the gap applies, generation reports failure (`IsSuccess` is `false`) even though the printed source is identical.
-
-This is an approved divergence until [Cratis/Screenplay.Generation#180](https://github.com/Cratis/Screenplay.Generation/issues/180) lets an inferred composite yield to a concept another adapter contributes.
+`MartenScreenplayAdapter` requires Screenplay.Generation 0.45.2 or later. This version fixes placement when a named-store read model and a Wolverine command share a namespace, and lets an inferred composite yield to a concept from another adapter.
 
 ## Conventions and diagnostics
 
-The conventions below are recovered from authored source and symbol-bound framework APIs. Matching a method or attribute name alone does not establish framework behavior. The repository pins Marten 9.62.0 and Wolverine 6.64.2; the compatibility fixtures also exercise selected older APIs. These pins do not promise support for every version or configuration.
+The conventions below are recovered from authored source and symbol-bound framework APIs. Matching a method or attribute name alone does not establish framework behavior. The repository pins Marten 10.1.0 and Wolverine 7.1.1; the compatibility fixtures also exercise selected older APIs. These pins do not promise support for every version or configuration.
 
 ### Marten projection and store boundaries
 
