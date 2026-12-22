@@ -53,5 +53,5 @@ public class when_a_saga_cannot_be_emitted_completely : given.a_native_saga_comp
     [Fact] void should_report_the_unproven_owner() => Native.Diagnostics.Count(_ => _.Severity == GenerationDiagnosticSeverity.Error && _.Subject?.Value.Contains("OrderSaga", StringComparison.Ordinal) == true).ShouldEqual(1);
     [Fact] void should_only_declare_the_saga_with_a_proven_owner() => Native.Facts.OfType<ArtifactDeclarationFact>().Select(_ => _.Definition.Name).ShouldContainOnly("DocumentSaga");
     [Fact] void should_emit_no_partial_role_facts() => Native.Facts.OfType<RelationshipFact>().ShouldBeEmpty();
-    [Fact] void should_be_admitted_by_the_real_descriptor() => Admission.Diagnostics.ShouldBeEmpty();
+    [Fact] void should_be_admitted_by_the_real_runner() => Admitted(PublicComposed).ShouldBeTrue();
 }

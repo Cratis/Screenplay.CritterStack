@@ -46,12 +46,15 @@ sealed class WolverineScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDo
         try
         {
             return CritterStackAdapterProbe.Applicable(
-                CritterStackAdapterProbe.EvidenceFor(
-                    context,
-                    CritterStackAdapterProbe.IsWolverineApi,
-                    CritterStackAdapterApiCapabilities.WolverineApplication,
-                    "Wolverine",
-                    includeAttributes: true),
+                [
+                    .. CritterStackAdapterProbe.EvidenceFor(
+                        context,
+                        CritterStackAdapterProbe.IsWolverineApi,
+                        CritterStackAdapterApiCapabilities.WolverineApplication,
+                        "Wolverine",
+                        includeAttributes: true),
+                    .. CritterStackAdapterProbe.SagaEvidenceFor(context, CritterStackAdapterApiCapabilities.WolverineApplication)
+                ],
                 CritterStackAdapterProbe.WolverineUnsafeSourceMapping,
                 "Wolverine");
         }

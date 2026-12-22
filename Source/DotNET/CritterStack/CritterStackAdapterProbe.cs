@@ -2,9 +2,11 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.CritterStack.Screenplay.Marten;
+using Cratis.CritterStack.Screenplay.Wolverine;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cratis.CritterStack.Screenplay;
@@ -61,6 +63,26 @@ static class CritterStackAdapterProbe
                 .SelectMany(tree => EvidenceIn(project, tree, isOwned, capability, family, includeAttributes)))
         ];
     }
+
+    /// <summary>
+    /// Collects authored saga types. A saga is Wolverine use even when it calls no Wolverine API and applies no attribute.
+    /// </summary>
+    /// <param name="context">The analysis context.</param>
+    /// <param name="capability">The capability the evidence proves.</param>
+    /// <returns>The evidence in discovery order; empty when no saga is authored.</returns>
+    /// <exception cref="DotNetSourceTreeNotMapped">A saga is declared in a tree without stable source mapping.</exception>
+    public static IReadOnlyList<AdapterProbeEvidence> SagaEvidenceFor(DotNetAnalysisContext context, AdapterApiCapability capability) =>
+    [
+        .. context.Projects.SelectMany(project => project.AuthoredSyntaxTrees
+            .Where(tree => !DotNetGeneratedSource.IsGenerated(tree))
+            .SelectMany(tree =>
+            {
+                var model = project.Compilation.GetSemanticModel(tree);
+                return tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
+                    .Where(declaration => model.GetDeclaredSymbol(declaration) is { } type && WolverineSagaFacts.IsSagaType(type, project))
+                    .Select(declaration => Evidence(project, model, declaration, capability, $"Authored source declares Wolverine saga '{declaration.Identifier.ValueText}'"));
+            }))
+    ];
 
     public static AdapterProbeResult Applicable(IReadOnlyList<AdapterProbeEvidence> evidence, string unsafeCode, string family)
     {
