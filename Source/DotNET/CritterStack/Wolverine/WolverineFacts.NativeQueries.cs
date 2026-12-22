@@ -35,7 +35,7 @@ internal static partial class WolverineFacts
             IsAggregateWorkflow(method) ||
             method.Parameters.Any(parameter => IsReadModelParameter(parameter, project) ||
                 IsUnsupportedStateInput(parameter, project) || HasUnsupportedBoundary(parameter, project)) ||
-            stages.Any(stage => StageNeedsPersistence(scope, stage)))
+            stages.Any(stage => StageHasUnprovedConsequences(scope, stage)))
         {
             scope.Diagnostics.Add(NativeOmitted(
                 $"HTTP {endpoint.Verb} query endpoint '{method.ContainingType.Name}.{method.Name}' has persistence, state-input or Marten reads",

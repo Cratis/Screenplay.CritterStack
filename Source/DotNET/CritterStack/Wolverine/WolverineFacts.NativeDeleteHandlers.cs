@@ -78,7 +78,10 @@ internal static partial class WolverineFacts
 
     static DocumentCallSupport ClassifyDocumentCall(InvocationExpressionSyntax invocation, SemanticModel model, bool hasCommandEdge)
     {
-        if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol called || !IsPersistenceNamespace(called)) return DocumentCallSupport.WithEntryPoint;
+        if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol called || !IsPersistenceNamespace(called))
+        {
+            return IsUnprovedSessionCall(invocation, model) ? DocumentCallSupport.Unsupported : DocumentCallSupport.WithEntryPoint;
+        }
 
         // An entry point would lift the method-level read onto the command, which only has a delete edge on the compatibility path.
         if (IsDocumentSessionRead(called) || IsMartenQueryTerminal(called, invocation, model)) return DocumentCallSupport.WithoutEntryPoint;

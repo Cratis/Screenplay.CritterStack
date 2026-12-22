@@ -63,5 +63,6 @@ internal static partial class WolverineFacts
             declaration.Declaration.DescendantNodes()
                 .OfType<InvocationExpressionSyntax>()
                 .Where(invocation => !deletes.Contains(invocation))
-                .All(invocation => declaration.SemanticModel.GetSymbolInfo(invocation).Symbol is not IMethodSymbol invoked || !IsPersistenceNamespace(invoked)));
+                .All(invocation => !IsUnprovedSessionCall(invocation, declaration.SemanticModel) &&
+                    (declaration.SemanticModel.GetSymbolInfo(invocation).Symbol is not IMethodSymbol invoked || !IsPersistenceNamespace(invoked))));
 }

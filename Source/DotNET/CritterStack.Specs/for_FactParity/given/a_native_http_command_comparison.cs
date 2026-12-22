@@ -57,6 +57,7 @@ public abstract class a_native_http_command_comparison : Specification
             }
             public interface IQuerySession
             {
+                Events.IQueryEventStore Events { get; }
                 T? Load<T>(System.Guid id) where T : class;
                 System.Threading.Tasks.Task<T?> LoadAsync<T>(System.Guid id, System.Threading.CancellationToken token = default) where T : class;
                 System.Collections.Generic.IReadOnlyList<T> LoadMany<T>(params System.Guid[] ids) where T : class;
@@ -65,6 +66,7 @@ public abstract class a_native_http_command_comparison : Specification
             }
             public interface IDocumentOperations : IQuerySession
             {
+                new Events.IEventStoreOperations Events { get; }
                 void Store<T>(System.Collections.Generic.IEnumerable<T> entities) where T : notnull;
                 void Store<T>(params T[] entities) where T : notnull;
                 void Insert<T>(params T[] documents);
@@ -77,10 +79,11 @@ public abstract class a_native_http_command_comparison : Specification
                 void Delete<T>(string id) where T : notnull;
                 void DeleteWhere<T>(System.Linq.Expressions.Expression<System.Func<T, bool>> expression) where T : notnull;
                 void DeleteObjects(System.Collections.Generic.IEnumerable<object> documents);
+                void HardDelete<T>(System.Guid id);
             }
             public interface IDocumentSession : IDocumentOperations
             {
-                Events.IEventStoreOperations Events { get; }
+                new Events.IEventStoreOperations Events { get; }
                 void SaveChanges();
                 System.Threading.Tasks.Task SaveChangesAsync(System.Threading.CancellationToken token = default);
             }
@@ -111,13 +114,22 @@ public abstract class a_native_http_command_comparison : Specification
             {
                 System.Threading.Tasks.Task<IEvent<T>?> LoadAsync<T>(System.Guid id, System.Threading.CancellationToken token = default) where T : class;
             }
+            public interface IEventOperations
+            {
+                StreamAction Append(System.Guid stream, params object[] events);
+                StreamAction StartStream(System.Guid stream, params object[] events);
+            }
+            public interface IEventStoreOperations : IEventOperations, IQueryEventStore
+            {
+                void ArchiveStream(System.Guid streamId);
+                System.Threading.Tasks.Task AppendExclusive(System.Guid streamId, params object[] events);
+                System.Threading.Tasks.ValueTask<T?> FetchLatest<T>(System.Guid id, System.Threading.CancellationToken cancellation = default) where T : class;
+            }
         }
         namespace Marten.Events
         {
-            public interface IEventStoreOperations : JasperFx.Events.IQueryEventStore
-            {
-                JasperFx.Events.StreamAction Append(System.Guid stream, params object[] events);
-            }
+            public interface IQueryEventStore : JasperFx.Events.IQueryEventStore;
+            public interface IEventStoreOperations : JasperFx.Events.IEventStoreOperations, IQueryEventStore;
         }
         namespace Wolverine.Marten
         {

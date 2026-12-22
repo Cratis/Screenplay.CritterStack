@@ -64,6 +64,8 @@ Some recovered types come from adapter composition, while source placement decid
 
 ### Independent adapters and the combined adapter
 
+`FollowAuthoredAbstractions` applies only on the combined-adapter path. `CritterStackScreenplayGenerator` does not apply it when running the independent adapters.
+
 The independent `WolverineScreenplayAdapter` omits handlers, endpoints, and saga roles whose behavior it cannot prove and reports `WOLVERINE0033`. The combined adapter can still emit some of those shapes. Convention-only handlers do not establish Wolverine use for the independent adapter. Select the host project containing `UseWolverine` along with its handler libraries. Handlers bound to a named Marten store are among the shapes the independent Wolverine adapter omits with `WOLVERINE0033`.
 
 When both independent adapters run, an event belongs to the command that produces it; with several producers it is placed from its own source. A folder that mixes slice kinds is split as in the combined adapter, but the warning is `GEN0079` instead of `CRITTERSTACK0004`. The remedy is the same: folders, namespaces, or the `--skip-segments`, `--feature-root` and `--module` options.

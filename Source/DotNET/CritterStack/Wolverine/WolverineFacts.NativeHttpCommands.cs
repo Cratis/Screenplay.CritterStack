@@ -114,12 +114,12 @@ internal static partial class WolverineFacts
         scope = scope.WithOwnership(BackendOwnership.Legacy);
         var stages = EndpointStages(scope, endpoint);
         var command = DescribeEndpointCommand(scope, endpoint);
-        var stagesNeedPersistence = stages.Any(stage => StageNeedsPersistence(scope, stage));
-        var supported = !stagesNeedPersistence && IsSupportedEndpointCommand(scope, command);
+        var stagesHaveUnprovedConsequences = stages.Any(stage => StageHasUnprovedConsequences(scope, stage));
+        var supported = !stagesHaveUnprovedConsequences && IsSupportedEndpointCommand(scope, command);
         var deletesDocuments = !supported && stages.Count == 0 && IsDocumentDeleteEndpointCommand(scope, command);
         if (!supported && !deletesDocuments)
         {
-            scope.Diagnostics.Add(NativeHttpCommandOmitted(scope, endpoint, stagesNeedPersistence
+            scope.Diagnostics.Add(NativeHttpCommandOmitted(scope, endpoint, stagesHaveUnprovedConsequences
                 ? "has compound-stage consequences"
                 : "has persistence, state-input, bus, return or Marten consequences"));
             return;

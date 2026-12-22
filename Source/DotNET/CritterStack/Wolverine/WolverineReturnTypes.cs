@@ -141,6 +141,44 @@ static class WolverineReturnTypes
         return type.AllInterfaces.Any(@interface => DotNetSubjectIds.MetadataName(@interface.OriginalDefinition) == metadataName);
     }
 
+    internal static IEnumerable<ExpressionSyntax> ReturnedExpressions(MethodDeclarationSyntax declaration)
+    {
+        if (declaration.ExpressionBody is { } body)
+        {
+            yield return body.Expression;
+        }
+
+        var returns = declaration.DescendantNodes().OfType<ReturnStatementSyntax>().Where(returned => !IsInNestedFunction(returned, declaration));
+        foreach (var expression in returns.Select(returned => returned.Expression).OfType<ExpressionSyntax>())
+        {
+            yield return expression;
+        }
+    }
+
+    internal static ExpressionSyntax UnwrapExpression(ExpressionSyntax expression, SemanticModel model)
+    {
+        while (true)
+        {
+            switch (expression)
+            {
+                case ParenthesizedExpressionSyntax parenthesized:
+                    expression = parenthesized.Expression;
+                    break;
+                case CastExpressionSyntax cast:
+                    expression = cast.Expression;
+                    break;
+                case AwaitExpressionSyntax awaited:
+                    expression = awaited.Expression;
+                    break;
+                case InvocationExpressionSyntax invocation when IsTaskResult(invocation, model):
+                    expression = invocation.ArgumentList.Arguments[0].Expression;
+                    break;
+                default:
+                    return expression;
+            }
+        }
+    }
+
     static (INamedTypeSymbol? Model, bool IsCollection, bool IsOptional) NamedQueryModel(INamedTypeSymbol named, bool optional)
     {
         var enumerable = named.AllInterfaces
@@ -165,20 +203,6 @@ static class WolverineReturnTypes
     static bool HasResponseName(INamedTypeSymbol type) =>
         type.Name.StartsWith("UpdatedAggregate", StringComparison.Ordinal) ||
         type.Name.StartsWith("CreationResponse", StringComparison.Ordinal);
-
-    static IEnumerable<ExpressionSyntax> ReturnedExpressions(MethodDeclarationSyntax declaration)
-    {
-        if (declaration.ExpressionBody is { } body)
-        {
-            yield return body.Expression;
-        }
-
-        var returns = declaration.DescendantNodes().OfType<ReturnStatementSyntax>().Where(returned => !IsInNestedFunction(returned, declaration));
-        foreach (var expression in returns.Select(returned => returned.Expression).OfType<ExpressionSyntax>())
-        {
-            yield return expression;
-        }
-    }
 
     static ExpressionSyntax? ReturnSlot(ExpressionSyntax expression, SemanticModel model, int slot)
     {
@@ -234,30 +258,6 @@ static class WolverineReturnTypes
             .Any(_ => SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(_.Left).Symbol, local)) != false ||
             declaration.DescendantNodes().OfType<ArgumentSyntax>()
                 .Any(_ => _.RefKindKeyword.RawKind != 0 && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(_.Expression).Symbol, local));
-    }
-
-    static ExpressionSyntax UnwrapExpression(ExpressionSyntax expression, SemanticModel model)
-    {
-        while (true)
-        {
-            switch (expression)
-            {
-                case ParenthesizedExpressionSyntax parenthesized:
-                    expression = parenthesized.Expression;
-                    break;
-                case CastExpressionSyntax cast:
-                    expression = cast.Expression;
-                    break;
-                case AwaitExpressionSyntax awaited:
-                    expression = awaited.Expression;
-                    break;
-                case InvocationExpressionSyntax invocation when IsTaskResult(invocation, model):
-                    expression = invocation.ArgumentList.Arguments[0].Expression;
-                    break;
-                default:
-                    return expression;
-            }
-        }
     }
 
     static bool IsTaskResult(InvocationExpressionSyntax invocation, SemanticModel model) =>
