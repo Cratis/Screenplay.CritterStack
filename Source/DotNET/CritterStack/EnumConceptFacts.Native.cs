@@ -19,7 +19,7 @@ internal static partial class EnumConceptFacts
     public static AdapterContribution AddToNative(DotNetAnalysisContext context, AdapterContribution contribution)
     {
         var typeUses = contribution.Facts.OfType<ArtifactMemberTypeUseFact>()
-            .Where(_ => _.Definition.Type.ObservedTypeSubject is not null && !HasOptionalInsideCollection(_.Definition.Type))
+            .Where(_ => _.Definition.Type.ObservedTypeSubject is not null && !WrapsCollectionElement(_.Definition.Type))
             .ToArray();
         var referenced = typeUses.Select(_ => _.Definition.Type.ObservedTypeSubject!).ToHashSet();
         var registered = contribution.Facts.OfType<ArtifactDeclarationFact>()
@@ -42,10 +42,11 @@ internal static partial class EnumConceptFacts
         return collector.ToContribution();
     }
 
-    // The compatibility path resolves no concept for a collection of optionals (List<Status?>), so no enum concept is declared for it.
-    // An optional collection (List<Status>?) keeps its concept there, so it stays a use here.
-    static bool HasOptionalInsideCollection(TypeUseDefinition type) =>
-        type.Shape.SkipWhile(kind => kind != TypeUseShapeKind.Collection).Contains(TypeUseShapeKind.Optional);
+    // The compatibility path looks through at most one collection layer to the enum, so only an optional Optional, at most one
+    // Collection, then Named (Status, Status?, List<Status>, List<Status>?) is a use. A wrapped collection element, such as
+    // List<Status?>, Status[][] or Status[][]?, declares no enum concept there, so it is not a use here.
+    static bool WrapsCollectionElement(TypeUseDefinition type) =>
+        type.Shape.SkipWhile(kind => kind != TypeUseShapeKind.Collection).Skip(1).Any(kind => kind != TypeUseShapeKind.Named);
 
     static TypeUseTargetOmittedFact OmittedTargetFact(AdapterIdentity adapter, ArtifactMemberTypeUseFact typeUse, Evidence evidence, GenerationDiagnostic omission) => new()
     {
