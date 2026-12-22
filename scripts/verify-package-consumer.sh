@@ -90,7 +90,8 @@ static class CandidateApi
             WolverineDiagnosticCodes.EventStoreOperationOmitted != "WOLVERINE0035" ||
             WolverineDiagnosticCodes.OutgoingMessagesUnresolved != "WOLVERINE0036" ||
             WolverineDiagnosticCodes.SideEffectOmitted != "WOLVERINE0037" ||
-            WolverineDiagnosticCodes.DocumentDeleteOmitted != "WOLVERINE0038")
+            WolverineDiagnosticCodes.DocumentDeleteOmitted != "WOLVERINE0038" ||
+            WolverineDiagnosticCodes.InheritedHandlerOmitted != "WOLVERINE0039")
         {
             throw new InvalidOperationException("The candidate diagnostic-code contract changed");
         }

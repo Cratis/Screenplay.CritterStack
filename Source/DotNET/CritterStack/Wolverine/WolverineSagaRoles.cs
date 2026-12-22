@@ -38,6 +38,8 @@ static class WolverineSagaRoles
         ["NotFound"] = "not-found"
     };
 
+    public static bool IsRoleName(string methodName) => _roles.ContainsKey(WithoutAsyncSuffix(methodName));
+
     public static WolverineSagaRoleSet Admit(INamedTypeSymbol sagaType, DotNetProjectCompilation project, AdapterIdentity adapter)
     {
         WolverineSagaRoleAdmission[] admissions =
@@ -97,10 +99,7 @@ static class WolverineSagaRoles
         DotNetProjectCompilation project,
         AdapterIdentity adapter)
     {
-        var roleName = method.Name.EndsWith("Async", StringComparison.Ordinal)
-            ? method.Name[..^"Async".Length]
-            : method.Name;
-        if (!_roles.TryGetValue(roleName, out var role) || !IsDiscoverable(method, project))
+        if (!_roles.TryGetValue(WithoutAsyncSuffix(method.Name), out var role) || !IsDiscoverable(method, project))
         {
             return new(method, null, null);
         }
@@ -113,6 +112,10 @@ static class WolverineSagaRoles
         var isCreationCapable = string.Equals(role, "start", StringComparison.Ordinal) || string.Equals(role, "start-or-handle", StringComparison.Ordinal);
         return new(method, new(method, messageType!, role, isCreationCapable), null);
     }
+
+    static string WithoutAsyncSuffix(string name) => name.EndsWith("Async", StringComparison.Ordinal)
+        ? name[..^"Async".Length]
+        : name;
 
     static bool IsDiscoverable(IMethodSymbol method, DotNetProjectCompilation project) =>
         !WolverineSagaFacts.IsIgnored(method, project) &&
