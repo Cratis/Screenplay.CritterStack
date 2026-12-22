@@ -117,8 +117,8 @@ internal static partial class WolverineFacts
     {
         var declared = member is IMethodSymbol { ReducedFrom: { } extension } ? extension : member;
         var ns = declared.ContainingNamespace.ToDisplayString();
-        return ns is "Marten" or "JasperFx.Events" || ns.StartsWith("Marten.", StringComparison.Ordinal) ||
-            ns.StartsWith("JasperFx.Events.", StringComparison.Ordinal);
+        return string.Equals(ns, "Marten", StringComparison.Ordinal) || string.Equals(ns, "JasperFx.Events", StringComparison.Ordinal) ||
+            ns.StartsWith("Marten.", StringComparison.Ordinal) || ns.StartsWith("JasperFx.Events.", StringComparison.Ordinal);
     }
 
     static ExpressionSyntax FirstConditionalMember(ExpressionSyntax expression) => expression switch
@@ -172,8 +172,8 @@ internal static partial class WolverineFacts
     };
 
     static bool IsUnderNameof(ExpressionSyntax expression, SemanticModel model) =>
-        expression.Ancestors().OfType<InvocationExpressionSyntax>().Any(invocation => invocation.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" } &&
-            model.GetOperation(invocation) is INameOfOperation);
+        expression.Ancestors().OfType<InvocationExpressionSyntax>().Any(invocation => invocation.Expression is IdentifierNameSyntax name &&
+            string.Equals(name.Identifier.ValueText, "nameof", StringComparison.Ordinal) && model.GetOperation(invocation) is INameOfOperation);
 
     static bool IsProvedSessionConsumer(InvocationExpressionSyntax invocation, IMethodSymbol? called, SemanticModel model) =>
         called is null
