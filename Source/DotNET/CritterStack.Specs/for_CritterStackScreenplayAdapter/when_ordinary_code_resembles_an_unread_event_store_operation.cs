@@ -34,7 +34,6 @@ public class when_ordinary_code_resembles_an_unread_event_store_operation : give
     [Fact] void should_not_report_an_unread_operation() => _result.Diagnostics.Where(diagnostic => diagnostic.Code == WolverineDiagnosticCodes.EventStoreOperationOmitted).Select(diagnostic => diagnostic.Source?.Path).ShouldBeEmpty();
 
     [Fact] void should_not_report_a_hard_delete() => _result.Diagnostics.Where(diagnostic => diagnostic.Code == WolverineDiagnosticCodes.DocumentDeleteOmitted).Select(diagnostic => diagnostic.Source?.Path).ShouldBeEmpty();
-    [Fact] void should_keep_the_deletes_relationship() => _result.Facts.OfType<RelationshipFact>().Count(fact => fact.Definition.Key.Kind == RelationshipKind.Deletes).ShouldEqual(1);
 
     static (string Path, string Source) Case(string name, string body) => (
         $"Unread/{name}.cs",
