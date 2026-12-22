@@ -81,12 +81,12 @@ sealed class ComposedAdapterRun(IReadOnlyList<(IDotNetScreenplayAdapter Adapter,
             _ => null
         })
         .OfType<FactId>()
-        .Concat(contribution.Diagnostics.Concat(contribution.Facts.SelectMany(FactDiagnostics)).SelectMany(DiagnosticIds));
+        .Concat(contribution.Diagnostics.Concat(contribution.Facts.SelectMany(FactDiagnostics)).OfType<GenerationDiagnostic>().SelectMany(DiagnosticIds));
 
     static IEnumerable<GenerationDiagnostic> FactDiagnostics(GenerationFact fact) => fact switch
     {
         ArtifactMemberRoleSelectionFact selection => selection.Definition?.Diagnostics ?? [],
-        MethodFactSupportFact support => (support.Definition?.Alternatives ?? []).SelectMany(alternative => alternative.Diagnostics),
+        MethodFactSupportFact support => (support.Definition?.Alternatives ?? []).SelectMany(alternative => alternative?.Diagnostics ?? []),
         _ => SingleFactDiagnostic(fact) is { } diagnostic ? [diagnostic] : []
     };
 

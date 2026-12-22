@@ -136,8 +136,8 @@ public sealed class CritterStackScreenplayGenerator(
         var retryDiagnostics = retry.Diagnostics.ToLookup(Key);
         return originalDiagnostics.Count == retryDiagnostics.Count && originalDiagnostics.All(group => group.Count() == retryDiagnostics[group.Key].Count());
 
-        static (string Code, GenerationDiagnosticSeverity Severity, string Message, SubjectId? Subject, SourceRange? Source) Key(GenerationDiagnostic diagnostic) =>
-            (diagnostic.Code, diagnostic.Severity, diagnostic.Message, diagnostic.Subject, diagnostic.Source);
+        static (string Code, GenerationDiagnosticSeverity Severity, GenerationDiagnosticOutcome? Outcome, string Message, SubjectId? Subject, SourceRange? Source) Key(GenerationDiagnostic diagnostic) =>
+            (diagnostic.Code, diagnostic.Severity, diagnostic.Outcome, diagnostic.Message, diagnostic.Subject, diagnostic.Source);
     }
 
     GenerationReportResult GenerateComposedReport(AdapterRunSnapshot snapshot, ScreenplayGenerationOptions options)
@@ -203,8 +203,8 @@ public sealed class CritterStackScreenplayGenerator(
         bool useCompatibilityPlacement)
     {
         var implementations = followAuthoredAbstractions ? new AuthoredImplementationManifest(context) : null;
-        var analyses = adapters.Select(adapter => (Adapter: adapter, Contribution: AnalyzeAdapter(adapter))).ToArray();
-        var applicable = analyses.Where(analysis => analysis.Contribution is not null).ToArray();
+        var analyses = adapters.Select(AnalyzeAdapter).ToArray();
+        var applicable = analyses.Where(analysis => analysis.Applies).ToArray();
         var contributions = applicable.Select(analysis => analysis.Contribution!).ToArray();
         var withComposites = applicable.Select(analysis => analysis.Adapter is CritterStackScreenplayAdapter
             ? CritterStackScreenplayAdapter.WithCompositeTypes(context, analysis.Contribution!, contributions)
@@ -217,22 +217,21 @@ public sealed class CritterStackScreenplayGenerator(
         var boundIndex = 0;
         for (var index = 0; index < analyses.Length; index++)
         {
-            var (adapter, contribution) = analyses[index];
-            if (contribution is not null)
+            if (analyses[index].Applies)
             {
-                analyses[index] = (adapter, boundContributions[boundIndex++]);
+                analyses[index].Contribution = boundContributions[boundIndex++];
             }
         }
 
-        return new(analyses);
+        return new([.. analyses.Select(analysis => (analysis.Adapter, analysis.Contribution))]);
 
-        AdapterContribution? AnalyzeAdapter(IDotNetScreenplayAdapter adapter) => adapter.CanAnalyze(context)
-            ? adapter switch
+        (IDotNetScreenplayAdapter Adapter, bool Applies, AdapterContribution? Contribution) AnalyzeAdapter(IDotNetScreenplayAdapter adapter) => adapter.CanAnalyze(context)
+            ? (adapter, true, adapter switch
             {
                 CritterStackScreenplayAdapter critterStack => critterStack.AnalyzeForComposition(context, adapterOptions, useSharedPlacement: !useCompatibilityPlacement, implementations: implementations),
                 _ => adapter.Analyze(context, adapterOptions)
-            }
-            : null;
+            })
+            : (adapter, false, null);
     }
 
     void RejectOverlappingCoverage(bool hasCombinedAdapter)

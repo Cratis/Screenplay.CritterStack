@@ -9,6 +9,8 @@ sealed class MethodFactAdapter(string id, params (string Id, string Method)[] ob
 
     public IReadOnlyList<GenerationDiagnostic> Diagnostics { get; init; } = [];
 
+    public string? SupportedCandidate { get; init; }
+
     public int AnalyzeCount { get; private set; }
 
     public bool CanAnalyze(DotNetAnalysisContext context) => true;
@@ -16,7 +18,24 @@ sealed class MethodFactAdapter(string id, params (string Id, string Method)[] ob
     public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options)
     {
         AnalyzeCount++;
-        return new() { Adapter = Identity, Facts = [.. observations.Select(CreateFact)], Diagnostics = Diagnostics };
+        return new() { Adapter = Identity, Facts = [.. observations.Select(CreateFact), .. CreateSupport()], Diagnostics = Diagnostics };
+    }
+
+    IEnumerable<GenerationFact> CreateSupport()
+    {
+        if (SupportedCandidate is null)
+        {
+            yield break;
+        }
+
+        var method = new SubjectId { Value = "App.Method" };
+        yield return new MethodFactSupportFact
+        {
+            Id = new() { Value = $"{Identity.Id}:support" },
+            Subject = method,
+            Evidence = new() { Adapter = Identity, Strength = EvidenceStrength.Exact },
+            Definition = new() { Candidate = new() { Value = SupportedCandidate }, Alternatives = [new() { Method = method }] }
+        };
     }
 
     MethodExecutionClassificationFact CreateFact((string Id, string Method) observation)
