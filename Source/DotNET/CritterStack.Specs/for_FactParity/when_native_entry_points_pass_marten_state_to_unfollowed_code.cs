@@ -157,6 +157,33 @@ public class when_native_entry_points_pass_marten_state_to_unfollowed_code : giv
     }
 
     [Theory]
+    [InlineData("Archiver Archiver => new(session);", "Archiver.Archive(command.Id);")]
+    [InlineData("Archiver this[System.Guid id] => new(session);", "this[command.Id].Archive(command.Id);")]
+    [InlineData("readonly Marten.IDocumentSession Session = session;", "Helpers.Use(this);")]
+    [InlineData("readonly Marten.IDocumentSession Session = session;", "var owner = this; Helpers.Use(owner);")]
+    [InlineData("readonly Marten.IDocumentSession Session = session;", "Helpers.Use<System.Func<CloseHandler>>(() => this);")]
+    [InlineData("readonly System.Action<System.Guid> Archive = id => session.Events.ArchiveStream(id);", "Archive(command.Id);")]
+    [InlineData("System.Action<System.Guid> Archive { get; } = id => session.Events.ArchiveStream(id);", "Helpers.Invoke(Archive);")]
+    void should_omit_a_handler_with_unfollowed_access_to_its_session_holding_instance(string members, string call)
+    {
+        CompareWithMarten(InstanceHandler(members, call));
+
+        Omissions.Count().ShouldEqual(1);
+        Native.Facts.ShouldBeEmpty();
+    }
+
+    [Fact]
+    void should_emit_a_handler_that_reads_an_auto_property_on_its_session_holding_instance()
+    {
+        CompareWithMarten(InstanceHandler(
+            "readonly Marten.IDocumentSession Session = session; int Status { get; } = 1;",
+            "Helpers.Use(this.Status);"));
+
+        Omissions.ShouldBeEmpty();
+        NativeRelationships(RelationshipKind.Cascades).Count().ShouldEqual(1);
+    }
+
+    [Theory]
     [InlineData("", "")]
     [InlineData("readonly Marten.IDocumentSession session = null!;", "static")]
     void should_emit_handlers_with_helpers_that_have_no_session_access(string field, string modifier)
@@ -221,6 +248,28 @@ public class when_native_entry_points_pass_marten_state_to_unfollowed_code : giv
         NativeRelationships(RelationshipKind.Cascades).ShouldBeEmpty();
         Native.Facts.OfType<ArtifactDeclarationFact>().Select(_ => _.Definition.Name).ShouldContainOnly("OrderSaga");
     }
+
+    static string InstanceHandler(string members, string call) => $$"""
+        namespace FactParity
+        {
+            public sealed record Close(System.Guid Id);
+            public sealed record Closed(System.Guid Id);
+            sealed class Archiver(Marten.IDocumentSession session)
+            {
+                public void Archive(System.Guid id) => session.Events.ArchiveStream(id);
+            }
+            public sealed class CloseHandler(Marten.IDocumentSession session)
+            {
+                {{members}}
+                public Closed Handle(Close command)
+                {
+                    {{call}}
+                    return new(command.Id);
+                }
+            }
+            {{Helpers}}
+        }
+        """;
 
     static string Application(string call, string returned, string type) => $$"""
         namespace FactParity
