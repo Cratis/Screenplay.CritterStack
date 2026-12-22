@@ -35,5 +35,5 @@ public class when_an_ordinary_saga_is_analyzed : given.an_unread_consequence_app
     void Because() => _result = new CritterStackScreenplayAdapter().Analyze(new([_project]), new());
 
     [Fact] void should_compile_the_input() => _project.Compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
-    [Fact] void should_not_report_unread_consequences() => _result.Diagnostics.Where(diagnostic => diagnostic.Code is "WOLVERINE0035" or "WOLVERINE0036" or "WOLVERINE0037" or "WOLVERINE0038").ShouldBeEmpty();
+    [Fact] void should_not_report_unread_consequences() => _result.Diagnostics.Where(diagnostic => UnreadConsequenceCodes.Contains(diagnostic.Code, StringComparer.Ordinal)).ShouldBeEmpty();
 }

@@ -102,7 +102,7 @@ public class when_a_compound_stage_writes_to_the_event_store : given.an_unread_c
     [Fact] void should_keep_the_facts() => Facts(_result).ShouldEqual(Facts(_baseline));
     [Fact] void should_keep_the_screenplay() => _screenplay.ShouldEqual(_baselineScreenplay);
     [Fact] void should_keep_the_other_diagnostics() => OtherDiagnostics(_result).ShouldEqual(OtherDiagnostics(_baseline));
-    [Fact] void should_not_change_the_independent_adapter() => _independent.Diagnostics.Where(diagnostic => diagnostic.Code is "WOLVERINE0035" or "WOLVERINE0036" or "WOLVERINE0037" or "WOLVERINE0038").ShouldBeEmpty();
+    [Fact] void should_not_change_the_independent_adapter() => _independent.Diagnostics.Where(diagnostic => UnreadConsequenceCodes.Contains(diagnostic.Code, StringComparer.Ordinal)).ShouldBeEmpty();
 
     static int LineOfTheWrite(string name)
     {

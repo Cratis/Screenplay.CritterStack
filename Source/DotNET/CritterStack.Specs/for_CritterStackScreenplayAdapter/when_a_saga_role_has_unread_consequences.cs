@@ -82,7 +82,7 @@ public class when_a_saga_role_has_unread_consequences : given.an_unread_conseque
 
     [Fact] void should_keep_the_facts() => Facts(_result).ShouldEqual(Facts(_baseline));
     [Fact] void should_keep_the_screenplay() => _screenplay.ShouldEqual(_baselineScreenplay);
-    [Fact] void should_not_change_the_independent_adapter() => _independent.Diagnostics.Where(diagnostic => diagnostic.Code is "WOLVERINE0035" or "WOLVERINE0036" or "WOLVERINE0037" or "WOLVERINE0038").ShouldBeEmpty();
+    [Fact] void should_not_change_the_independent_adapter() => _independent.Diagnostics.Where(diagnostic => UnreadConsequenceCodes.Contains(diagnostic.Code, StringComparer.Ordinal)).ShouldBeEmpty();
 
     static string Facts(AdapterContribution contribution) =>
         string.Join('\n', contribution.Facts.Select(fact => System.Text.Json.JsonSerializer.Serialize(fact, fact.GetType())));

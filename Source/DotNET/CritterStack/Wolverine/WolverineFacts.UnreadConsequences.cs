@@ -34,6 +34,8 @@ internal static partial class WolverineFacts
         WolverineDiagnosticCodes.DocumentDeleteOmitted,
         "deletes documents");
 
+    static readonly string[] _messageCapturingStages = ["before", "load"];
+
     internal static void AddUnreadEntryPointDiagnostics(WolverineUnreadScope scope, IMethodSymbol method)
     {
         AddUnreadOperationDiagnostic(scope, method, _eventStoreWrites);
@@ -68,7 +70,7 @@ internal static partial class WolverineFacts
         {
             AddUnreadOperationDiagnostic(scope, stage.Method, _eventStoreWrites);
             AddUnreadOperationDiagnostic(scope, stage.Method, _documentHardDeletes);
-            if (stage.IsFailurePath || stage.StageKind is "before" or "load")
+            if (stage.IsFailurePath || _messageCapturingStages.Contains(stage.StageKind, StringComparer.Ordinal))
             {
                 AddUnreadOutgoingMessagesDiagnostic(scope, stage.Method);
             }

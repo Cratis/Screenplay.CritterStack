@@ -5,6 +5,8 @@ namespace Cratis.CritterStack.Screenplay.given;
 
 public class an_unread_consequence_application : Specification
 {
+    protected static readonly string[] UnreadConsequenceCodes = ["WOLVERINE0035", "WOLVERINE0036", "WOLVERINE0037", "WOLVERINE0038"];
+
     const string FrameworkSource =
         """
         namespace Wolverine
