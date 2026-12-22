@@ -9,6 +9,7 @@ public class when_probing_without_authored_wolverine_use : given.an_atomic_adapt
     AdapterProbeResult _martenOnly = null!;
     AdapterProbeResult _integrationOnly = null!;
     AdapterProbeResult _generatedOnly = null!;
+    AdapterProbeResult _generatedSagaOnly = null!;
     DotNetAnalysisContext _martenContext = null!;
     readonly WolverineScreenplayAdapter _adapter = new();
 
@@ -19,6 +20,7 @@ public class when_probing_without_authored_wolverine_use : given.an_atomic_adapt
         _martenOnly = _adapter.Probe(_martenContext);
         _integrationOnly = _adapter.Probe(CreateContext(IntegrationUse));
         _generatedOnly = _adapter.Probe(CreateContext(WolverineUse, generatedApplication: true));
+        _generatedSagaOnly = _adapter.Probe(CreateContext(WolverineSagaUse, generatedApplication: true));
     }
 
     [Fact] void should_not_admit_framework_types_that_are_merely_available() => _noUse.ShouldBeOfExactType<AdapterProbeNotApplicable>();
@@ -26,4 +28,5 @@ public class when_probing_without_authored_wolverine_use : given.an_atomic_adapt
     [Fact] void should_not_make_the_legacy_bridge_applicable_for_marten_only_source() => _adapter.CanAnalyze(_martenContext).ShouldBeFalse();
     [Fact] void should_not_treat_integration_apis_as_wolverine_apis() => _integrationOnly.ShouldBeOfExactType<AdapterProbeNotApplicable>();
     [Fact] void should_not_admit_generated_only_use() => _generatedOnly.ShouldBeOfExactType<AdapterProbeNotApplicable>();
+    [Fact] void should_not_admit_a_generated_only_saga() => _generatedSagaOnly.ShouldBeOfExactType<AdapterProbeNotApplicable>();
 }

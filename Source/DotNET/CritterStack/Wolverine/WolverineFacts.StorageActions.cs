@@ -28,7 +28,7 @@ internal static partial class WolverineFacts
 
             var entitySubject = scope.Subjects.SubjectForType(scope.Project, entityType);
             AddStoredEntityArtifact(scope, artifactIds, entitySubject, entityType);
-            scope.Facts.Add(Relationship(scope, new WolverineRelationshipFact(
+            AddPersistenceRelationship(scope, Relationship(scope, new WolverineRelationshipFact(
                 $"wolverine:stores:{sourceSubject.Value}:{entitySubject.Value}:{consequence.Slot}",
                 sourceSubject,
                 relationshipKind,
@@ -75,13 +75,17 @@ internal static partial class WolverineFacts
             return;
         }
 
-        scope.Facts.Add(Artifact(new WolverineArtifactFact(
-            artifactId,
-            scope.Key(entitySubject, ArtifactKind.ReadModel),
-            entityType.Name,
-            SourceFileOf(entityType, scope.Project),
-            DotNetTypeShapes.PropertiesOf(entityType),
-            CritterStackSource.EvidenceFor(entityType, scope.Adapter, scope.Project, EvidenceStrength.Exact, "Wolverine persists this model through a returned storage action"))));
+        var key = scope.Key(entitySubject, ArtifactKind.ReadModel);
+        var file = SourceFileOf(entityType, scope.Project);
+        var evidence = CritterStackSource.EvidenceFor(entityType, scope.Adapter, scope.Project, EvidenceStrength.Exact, "Wolverine persists this model through a returned storage action");
+        if (scope.NativeContext is { } context)
+        {
+            DeclareNativeArtifact(scope.Facts, context, new(key, entityType.Name, file, entityType, evidence));
+        }
+        else
+        {
+            scope.Facts.Add(Artifact(new WolverineArtifactFact(artifactId, key, entityType.Name, file, DotNetTypeShapes.PropertiesOf(entityType), evidence)));
+        }
     }
 
     static RelationshipKind? StorageActionRelationshipKind(

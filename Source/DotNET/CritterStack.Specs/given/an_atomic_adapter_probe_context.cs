@@ -27,6 +27,12 @@ public class an_atomic_adapter_probe_context : Specification
         }
         """;
 
+    protected const string WolverineSagaUse =
+        """
+        namespace App;
+        public sealed class OrderSaga : Wolverine.Saga;
+        """;
+
     protected const string MartenUse =
         """
         namespace App;
@@ -70,6 +76,7 @@ public class an_atomic_adapter_probe_context : Specification
         namespace Wolverine
         {
             public interface IMessageBus { System.Threading.Tasks.Task SendAsync(object message); }
+            public abstract class Saga;
         }
         namespace Wolverine.Http
         {

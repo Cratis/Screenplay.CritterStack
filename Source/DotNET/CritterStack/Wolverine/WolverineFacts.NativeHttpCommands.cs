@@ -9,10 +9,7 @@ using Microsoft.CodeAnalysis;
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 /// <summary>
-/// Source-native emission of Wolverine entry points without persistence, and of HTTP commands: declaration, direct members,
-/// identifier role, entry mapping, source placement, message effects and the exact HTTP metadata diagnostic.
-/// Entry points with persistence or Marten consequences are reported and not emitted here; they stay with the
-/// units that own those consequences.
+/// Source-native emission of recognized Wolverine entry points and their supported consequences.
 /// </summary>
 internal static partial class WolverineFacts
 {
@@ -23,7 +20,7 @@ internal static partial class WolverineFacts
     internal const string NativeHttpCommandOmittedCode = "WOLVERINE0033";
 
     /// <summary>
-    /// Emits the native facts of every entry point in the context that needs no persistence.
+    /// Emits the native facts of every entry point in the context whose consequences are supported.
     /// </summary>
     /// <param name="context">The analysis context.</param>
     /// <param name="options">The adapter options.</param>
@@ -68,7 +65,7 @@ internal static partial class WolverineFacts
                 Placements = placements,
                 Diagnostics = diagnostics
             };
-            ReportNativeSagas(scope, discovery.Policy);
+            EmitNativeSagas(scope, context, discovery.Policy);
             EmitNativeEntryPoints(scope, context, discovery.Policy, validation);
         }
 
@@ -124,25 +121,9 @@ internal static partial class WolverineFacts
         var stages = EndpointStages(scope, endpoint);
         var command = DescribeEndpointCommand(scope, endpoint);
         var stagesNeedPersistence = stages.Any(stage => StageNeedsPersistence(scope, stage));
-        var supported = !stagesNeedPersistence && IsSupportedEndpointCommand(scope, command.Shape);
-        if (supported && IsForwardedCommand(scope, command, [], handledCommands))
-        {
-            AddForwarderDiagnostics(scope, command, validation);
-            AddResolvedCompoundStageConsequences(scope, command.CommandSubject, endpoint.Method, stages);
-            return;
-        }
-
+        var supported = !stagesNeedPersistence && IsSupportedEndpointCommand(scope, command);
         var deletesDocuments = !supported && stages.Count == 0 && IsDocumentDeleteEndpointCommand(scope, command);
-        if (deletesDocuments)
-        {
-            // Only document-delete commands take the source-proved backend ownership; the other commands stay Legacy.
-            scope = owned;
-            if (!scope.RequireOwnership(endpoint.Method))
-            {
-                return;
-            }
-        }
-        else if (!supported)
+        if (!supported && !deletesDocuments)
         {
             scope.Diagnostics.Add(NativeHttpCommandOmitted(scope, endpoint, stagesNeedPersistence
                 ? "has compound-stage consequences"
@@ -150,6 +131,28 @@ internal static partial class WolverineFacts
             return;
         }
 
+        if (deletesDocuments || !HasNoPersistenceEffects(command.Shape, scope.Project))
+        {
+            scope = owned;
+        }
+
+        if (!scope.RequireOwnership(endpoint.Method))
+        {
+            return;
+        }
+
+        var productionDiagnostics = new List<GenerationDiagnostic>();
+        var productions = WolverineProductionPlan.Decide(
+            command.Shape.ToProductionSources(command.CommandName, command.CommandSubject, command.Evidence.Source, ShortCircuitsEndpoint(validation, endpoint, stages)),
+            productionDiagnostics);
+        if (supported && IsForwardedCommand(scope, command, productions, handledCommands))
+        {
+            AddForwarderDiagnostics(scope, command, validation);
+            AddResolvedCompoundStageConsequences(scope, command.CommandSubject, endpoint.Method, stages);
+            return;
+        }
+
+        scope.Diagnostics.AddRange(productionDiagnostics);
         var placement = EndpointPlacementFor(scope, command);
         var key = scope.Key(command.CommandSubject, ArtifactKind.Command);
         var evidence = command.Evidence;
@@ -160,7 +163,10 @@ internal static partial class WolverineFacts
         if (!scope.Facts.OfType<ArtifactDeclarationFact>().Any(_ => _.Id == declaration.Id))
         {
             scope.Facts.Add(declaration);
-            scope.Facts.AddRange(NativeCommandMembers(context, key, command));
+            foreach (var member in NativeCommandMembers(context, key, command, productions))
+            {
+                AddNativeFact(scope.Facts, member);
+            }
         }
 
         scope.Placements.Add(new(
@@ -171,6 +177,12 @@ internal static partial class WolverineFacts
             evidence));
         scope.Facts.Add(NativeCommandEntryPoint(scope, key, endpoint.Method, evidence));
         scope.Diagnostics.Add(NativeHttpMetadata(command));
+        if (!deletesDocuments)
+        {
+            AddEndpointAggregateFacts(scope, command);
+            AddStateReadFacts(scope, command.CommandSubject, command.CommandName, command.Shape, isHttpEndpoint: true);
+        }
+
         AddEndpointValidationDiagnostics(scope, command, validation);
         if (deletesDocuments)
         {
@@ -180,17 +192,20 @@ internal static partial class WolverineFacts
         }
         else
         {
-            AddStandaloneBoundaryDiagnostics(scope, endpoint.Method);
+            var eventOwner = placement.SourceOwner ?? command.CommandSubject;
+            AddProductionFacts(scope, command.CommandSubject, eventOwner, productions, command.Shape, placement.Compatibility, evidence);
             AddEffectFacts(scope, command.CommandSubject, command.Shape, evidence);
             AddResolvedCompoundStageConsequences(scope, command.CommandSubject, endpoint.Method, stages);
         }
     }
 
-    static bool IsSupportedEndpointCommand(WolverineFactScope scope, StateChangeShape shape) =>
-        !NeedsPersistence(scope, shape) &&
-        shape.ReturnConsequences.All(_ => _.Kind is WolverineReturnConsequenceKind.HttpResponse
+    static bool IsSupportedEndpointCommand(WolverineFactScope scope, EndpointCommand command) =>
+        !HasUnsupportedPersistence(scope, command.Shape, RequestParameter(command.Endpoint.Method, scope.Project), command.Endpoint) &&
+        command.Shape.ReturnConsequences.All(_ => _.Kind is WolverineReturnConsequenceKind.HttpResponse
             or WolverineReturnConsequenceKind.Cascade
-            or WolverineReturnConsequenceKind.OutgoingMessages);
+            or WolverineReturnConsequenceKind.OutgoingMessages
+            or WolverineReturnConsequenceKind.StorageAction
+            or WolverineReturnConsequenceKind.PersistedEvent);
 
     static GenerationDiagnostic NativeHttpCommandOmitted(WolverineFactScope scope, HttpEndpoint endpoint, string reason) => NativeOmitted(
         $"HTTP {endpoint.Verb} endpoint '{endpoint.Method.ContainingType.Name}.{endpoint.Method.Name}' {reason}",
@@ -205,14 +220,20 @@ internal static partial class WolverineFacts
         Definition = new() { Artifact = key, Name = name, File = evidence.Source?.Path }
     };
 
-    static IReadOnlyList<GenerationFact> NativeCommandMembers(DotNetAnalysisContext context, ArtifactKey key, EndpointCommand command)
+    static IReadOnlyList<GenerationFact> NativeCommandMembers(
+        DotNetAnalysisContext context,
+        ArtifactKey key,
+        EndpointCommand command,
+        IReadOnlyList<WolverineProductionDecision> productions)
     {
         if (command.CommandType is not { } commandType)
         {
             return QueryMemberFacts(command.Endpoint.Method, key, context, command.Evidence);
         }
 
-        return NativeTypedCommandMembers(context, key, commandType, command.Evidence);
+        var members = WolverineCommandMembers.DeclareNative(commandType, key, context, command.Evidence);
+        var identity = WolverineCommandMembers.IdentifyNative(CommandIdentityInput(commandType, command.Shape, productions), key, command.Evidence);
+        return identity is null ? members : [.. members, identity];
     }
 
     static IReadOnlyList<GenerationFact> NativeTypedCommandMembers(

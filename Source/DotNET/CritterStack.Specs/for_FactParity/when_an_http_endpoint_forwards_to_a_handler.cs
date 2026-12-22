@@ -8,19 +8,16 @@ public class when_an_http_endpoint_forwards_to_a_handler : given.a_native_http_c
 {
     const string Application =
         """
-        namespace Wolverine.Persistence
-        {
-            public interface IStorageAction<T>;
-        }
         namespace FactParity
         {
             public sealed record Account(int Id);
             public sealed record Close(int Id);
             public sealed record Ping(int Id);
             public sealed record Ponged(int Id);
-            public static class CloseHandler
+            public sealed record Closed(int Id);
+            public static class CloseAggregateHandler
             {
-                public static Wolverine.Persistence.IStorageAction<Account> Handle(Close command) => null!;
+                public static Closed Handle(Close command, Account account) => new(account.Id);
             }
             public static class PingHandler
             {
