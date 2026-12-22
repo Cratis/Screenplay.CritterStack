@@ -111,6 +111,7 @@ internal static partial class WolverineFacts
 
         var endpoints = AnalyzeHandlers(scope, discovery.Policy, validationAuthorization);
         AnalyzeEndpoints(scope, endpoints, validationAuthorization);
+        AddInheritedHandlerDiagnostics(scope, discovery.Policy);
         return new(facts, diagnostics, placements, scope.FailureStageMethods);
     }
 

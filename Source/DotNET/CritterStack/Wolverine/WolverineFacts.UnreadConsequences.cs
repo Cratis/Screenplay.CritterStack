@@ -10,26 +10,71 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
+sealed record WolverineUnreadScope(
+    DotNetProjectCompilation Project,
+    AdapterIdentity Adapter,
+    List<GenerationDiagnostic> Diagnostics,
+    SubjectId Subject);
+
 internal static partial class WolverineFacts
 {
-    // A closed list: warning about every unrecognized session call would warn about ordinary code.
-    static readonly string[] _unreadEventStoreOperations =
-    [
-        "ArchiveStream", "UnArchiveStream", "TombstoneStream", "AppendExclusive", "OverwriteEvent",
-        "CompletelyReplaceEvent", "CompactStreamAsync", "AssignTagWhere"
-    ];
+    // Closed lists: warning about every unrecognized session call would warn about ordinary code.
+    static readonly UnreadOperationFamily _eventStoreWrites = new(
+        [WellKnownTypes.JasperFxEventStoreOperations, WellKnownTypes.MartenEventStoreOperations],
+        [
+            "ArchiveStream", "UnArchiveStream", "TombstoneStream", "AppendExclusive", "OverwriteEvent",
+            "CompletelyReplaceEvent", "CompactStreamAsync", "AssignTagWhere", "WriteToAggregate", "WriteExclusivelyToAggregate"
+        ],
+        WolverineDiagnosticCodes.EventStoreOperationOmitted,
+        "writes to the event store");
+
+    static readonly UnreadOperationFamily _documentHardDeletes = new(
+        [WellKnownTypes.MartenDocumentOperations],
+        ["HardDelete", "HardDeleteWhere"],
+        WolverineDiagnosticCodes.DocumentDeleteOmitted,
+        "deletes documents");
+
+    static readonly string[] _messageCapturingStages = ["before", "load"];
+
+    internal static void AddUnreadEntryPointDiagnostics(WolverineUnreadScope scope, IMethodSymbol method)
+    {
+        AddUnreadOperationDiagnostic(scope, method, _eventStoreWrites);
+        AddUnreadOperationDiagnostic(scope, method, _documentHardDeletes);
+        AddUnreadOutgoingMessagesDiagnostic(scope, method);
+        AddSideEffectDiagnostic(scope, method);
+    }
 
     // The combined adapter keeps what it recognizes and says what it did not read. The independent adapter omits instead.
-    static void AddUnreadConsequenceDiagnostics(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
+    static void AddUnreadConsequenceDiagnostics(
+        WolverineFactScope scope,
+        IMethodSymbol method,
+        SubjectId subject,
+        IReadOnlyList<WolverineCompoundStage> stages)
     {
         if (scope.NativeContext is not null)
         {
             return;
         }
 
-        AddEventStoreOperationDiagnostic(scope, method, subject);
-        AddUnreadOutgoingMessagesDiagnostic(scope, method, subject);
-        AddSideEffectDiagnostic(scope, method, subject);
+        var unread = new WolverineUnreadScope(scope.Project, scope.Adapter, scope.Diagnostics, subject);
+        AddUnreadEntryPointDiagnostics(unread, method);
+        AddUnreadStageDiagnostics(unread, method, stages);
+    }
+
+    // Wolverine does not run a stage's side effects, and only captures the messages of stages that run before the handler.
+    static void AddUnreadStageDiagnostics(WolverineUnreadScope scope, IMethodSymbol entryPoint, IReadOnlyList<WolverineCompoundStage> stages)
+    {
+        var validations = WolverineCompoundStages.ValidationMethodsFor(entryPoint, scope.Project)
+            .Select(method => new WolverineCompoundStage(method, "before"));
+        foreach (var stage in stages.Concat(validations).Where(stage => !IsIgnored(stage.Method)))
+        {
+            AddUnreadOperationDiagnostic(scope, stage.Method, _eventStoreWrites);
+            AddUnreadOperationDiagnostic(scope, stage.Method, _documentHardDeletes);
+            if (stage.IsFailurePath || _messageCapturingStages.Contains(stage.StageKind, StringComparer.Ordinal))
+            {
+                AddUnreadOutgoingMessagesDiagnostic(scope, stage.Method);
+            }
+        }
     }
 
     // Discovery passes the defining part of a partial method, which has no body to read.
@@ -38,11 +83,11 @@ internal static partial class WolverineFacts
         DotNetProjectCompilation project) =>
         WolverineMethodSyntax.Declarations(method.PartialImplementationPart ?? method, project);
 
-    static void AddEventStoreOperationDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
+    static void AddUnreadOperationDiagnostic(WolverineUnreadScope scope, IMethodSymbol method, UnreadOperationFamily family)
     {
         var calls = ScannedDeclarations(method, scope.Project)
             .SelectMany(declaration => ReachableInvocations(declaration.Declaration, declaration.SemanticModel)
-                .Select(invocation => (Invocation: invocation, Name: UnreadEventStoreOperation(invocation, declaration.SemanticModel))))
+                .Select(invocation => (Invocation: invocation, Name: UnreadOperation(invocation, declaration.SemanticModel, family))))
             .Where(call => call.Name is not null)
             .ToArray();
         if (calls.Length == 0)
@@ -51,10 +96,10 @@ internal static partial class WolverineFacts
         }
 
         var names = string.Join(", ", calls.Select(call => $"'{call.Name}'").Distinct(StringComparer.Ordinal));
-        AddUnreadConsequence(scope, method, subject, calls[0].Invocation, new(
-            WolverineDiagnosticCodes.EventStoreOperationOmitted,
+        AddUnreadConsequence(scope, method, calls[0].Invocation, new(
+            family.Code,
             GenerationDiagnosticOutcome.Unsupported,
-            $"'{method.ContainingType.Name}.{method.Name}' writes to the event store through {names}, which is not represented in the generated model"));
+            $"'{method.ContainingType.Name}.{method.Name}' {family.Action} through {names}, which is not represented in the generated model"));
     }
 
     // A local function that nothing references never runs. Lambdas are kept: silence would hide a real write.
@@ -87,7 +132,7 @@ internal static partial class WolverineFacts
         return declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().Where(IsReachable);
     }
 
-    static string? UnreadEventStoreOperation(InvocationExpressionSyntax invocation, SemanticModel model)
+    static string? UnreadOperation(InvocationExpressionSyntax invocation, SemanticModel model, UnreadOperationFamily family)
     {
         if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol symbol)
         {
@@ -96,13 +141,13 @@ internal static partial class WolverineFacts
 
         var called = symbol.ReducedFrom ?? symbol;
         var contract = DotNetSubjectIds.MetadataName(called.ContainingType.OriginalDefinition);
-        return (contract == WellKnownTypes.JasperFxEventStoreOperations || contract == WellKnownTypes.MartenEventStoreOperations) &&
-            _unreadEventStoreOperations.Contains(called.Name, StringComparer.Ordinal)
+        return family.Contracts.Contains(contract, StringComparer.Ordinal) &&
+            family.Names.Contains(called.Name, StringComparer.Ordinal)
                 ? called.Name
                 : null;
     }
 
-    static void AddUnreadOutgoingMessagesDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
+    static void AddUnreadOutgoingMessagesDiagnostic(WolverineUnreadScope scope, IMethodSymbol method)
     {
         var slots = OutgoingMessageSlots(method);
         var unread = ScannedDeclarations(method, scope.Project)
@@ -113,7 +158,7 @@ internal static partial class WolverineFacts
             return;
         }
 
-        AddUnreadConsequence(scope, method, subject, unread, new(
+        AddUnreadConsequence(scope, method, unread, new(
             WolverineDiagnosticCodes.OutgoingMessagesUnresolved,
             GenerationDiagnosticOutcome.Unknown,
             $"'{method.ContainingType.Name}.{method.Name}' returns Wolverine OutgoingMessages that cannot be read from source, so messages it sends may be missing from the generated model"));
@@ -127,7 +172,7 @@ internal static partial class WolverineFacts
     {
         var branches = WolverineReturnTypes.ReturnedExpressions(declaration)
             .SelectMany(expression => WarningBranches(expression, model))
-            .Where(returned => !IsNullOrDefault(returned))
+            .Where(returned => !IsNullOrDefault(returned, model))
             .SelectMany(returned => slots.SelectMany(slot => SlotBranches(returned, slot, model)
                 .SelectMany(branch => SlotWarningBranches(branch, model))
                 .Select(branch => (Returned: returned, Branch: branch))))
@@ -197,17 +242,19 @@ internal static partial class WolverineFacts
     }
 
     static bool IsEmptyOutgoingValue(ExpressionSyntax expression, SemanticModel model) =>
-        IsNullOrDefault(expression) ||
+        IsNullOrDefault(expression, model) ||
         (expression is BaseObjectCreationExpressionSyntax { Initializer: null } creation &&
             creation.ArgumentList?.Arguments.Count is null or 0 &&
             IsOutgoingMessagesCollection(model.GetTypeInfo(creation).Type));
 
-    static bool IsNullOrDefault(ExpressionSyntax expression) =>
-        expression is DefaultExpressionSyntax ||
-        expression.IsKind(SyntaxKind.NullLiteralExpression) ||
-        expression.IsKind(SyntaxKind.DefaultLiteralExpression);
+    // A default of another type that a user-defined operator converts can still produce messages.
+    static bool IsNullOrDefault(ExpressionSyntax expression, SemanticModel model) =>
+        (expression is DefaultExpressionSyntax ||
+         expression.IsKind(SyntaxKind.NullLiteralExpression) ||
+         expression.IsKind(SyntaxKind.DefaultLiteralExpression)) &&
+        !model.GetConversion(expression).IsUserDefined;
 
-    static void AddSideEffectDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
+    static void AddSideEffectDiagnostic(WolverineUnreadScope scope, IMethodSymbol method)
     {
         var effects = WolverineReturnConsequences.Classify(method, scope.Project, isHttpEndpoint: false, aggregateWorkflow: false, hasEventStream: false)
             .Where(consequence => consequence.Kind == WolverineReturnConsequenceKind.SideEffect && consequence.MartenOperation is null)
@@ -228,7 +275,7 @@ internal static partial class WolverineFacts
             return;
         }
 
-        AddUnreadConsequence(scope, method, subject, declaration.ReturnType, new(
+        AddUnreadConsequence(scope, method, declaration.ReturnType, new(
             WolverineDiagnosticCodes.SideEffectOmitted,
             GenerationDiagnosticOutcome.Unsupported,
             $"'{method.ContainingType.Name}.{method.Name}' returns the side effect {string.Join(", ", effects)}, which is not represented in the generated model"));
@@ -245,9 +292,8 @@ internal static partial class WolverineFacts
     }
 
     static void AddUnreadConsequence(
-        WolverineFactScope scope,
+        WolverineUnreadScope scope,
         IMethodSymbol method,
-        SubjectId subject,
         SyntaxNode node,
         UnreadConsequence consequence) =>
         scope.Diagnostics.Add(new()
@@ -258,8 +304,10 @@ internal static partial class WolverineFacts
             Message = consequence.Message,
             Source = CritterStackSource.RangeForProject(node.GetLocation(), scope.Project) ??
                 MethodEvidence(method, scope.Project, scope.Adapter, EvidenceStrength.Exact, consequence.Message).Source,
-            Subject = subject
+            Subject = scope.Subject
         });
+
+    sealed record UnreadOperationFamily(string[] Contracts, string[] Names, string Code, string Action);
 
     sealed record UnreadConsequence(string Code, GenerationDiagnosticOutcome Outcome, string Message);
 }

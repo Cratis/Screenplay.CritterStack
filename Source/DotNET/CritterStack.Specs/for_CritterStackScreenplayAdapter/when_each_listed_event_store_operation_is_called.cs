@@ -16,7 +16,11 @@ public class when_each_listed_event_store_operation_is_called : given.an_unread_
         Case("OverwriteEvent", "session.Events.OverwriteEvent(command);"),
         Case("CompletelyReplaceEvent", "session.Events.CompletelyReplaceEvent(1, command);"),
         Case("CompactStreamAsync", "session.Events.CompactStreamAsync<object>(command.Id);"),
-        Case("AssignTagWhere", "session.Events.AssignTagWhere(command, command);"));
+        Case("AssignTagWhere", "session.Events.AssignTagWhere(command, command);"),
+        Case("WriteToAggregateAction", "session.Events.WriteToAggregate<object>(command.Id, stream => stream.AppendOne(command));"),
+        Case("WriteToAggregateFunc", "session.Events.WriteToAggregate<object>(command.Id, stream => { stream.AppendOne(command); return System.Threading.Tasks.Task.CompletedTask; });"),
+        Case("WriteExclusivelyToAggregateAction", "session.Events.WriteExclusivelyToAggregate<object>(command.Id, stream => stream.AppendOne(command));"),
+        Case("WriteExclusivelyToAggregateFunc", "session.Events.WriteExclusivelyToAggregate<object>(command.Id, stream => { stream.AppendOne(command); return System.Threading.Tasks.Task.CompletedTask; });"));
 
     void Because() => _result = new CritterStackScreenplayAdapter().Analyze(new([_project]), new());
 
@@ -31,6 +35,10 @@ public class when_each_listed_event_store_operation_is_called : given.an_unread_
     [InlineData("CompletelyReplaceEvent")]
     [InlineData("CompactStreamAsync")]
     [InlineData("AssignTagWhere")]
+    [InlineData("WriteToAggregateAction")]
+    [InlineData("WriteToAggregateFunc")]
+    [InlineData("WriteExclusivelyToAggregateAction")]
+    [InlineData("WriteExclusivelyToAggregateFunc")]
     void should_report_the_operation_once(string name) =>
         _result.Diagnostics.Count(diagnostic => diagnostic.Code == WolverineDiagnosticCodes.EventStoreOperationOmitted && diagnostic.Source?.Path == $"Unread/{name}.cs").ShouldEqual(1);
 

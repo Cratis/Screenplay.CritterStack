@@ -5,12 +5,19 @@ namespace Cratis.CritterStack.Screenplay.given;
 
 public class an_unread_consequence_application : Specification
 {
+    protected static readonly string[] UnreadConsequenceCodes = ["WOLVERINE0035", "WOLVERINE0036", "WOLVERINE0037", "WOLVERINE0038"];
+
     const string FrameworkSource =
         """
         namespace Wolverine
         {
             public class WolverineOptions;
             public interface ISideEffect;
+            public class WolverineIgnoreAttribute : System.Attribute;
+            public abstract class Saga
+            {
+                protected void MarkCompleted() { }
+            }
             public class OutgoingMessages : System.Collections.Generic.List<object>;
             public class DeliveryMessage<T>;
             public static class DeliveryMessageExtensions
@@ -21,6 +28,11 @@ public class an_unread_consequence_application : Specification
             {
                 System.Threading.Tasks.ValueTask PublishAsync<T>(T message);
             }
+        }
+        namespace Wolverine.Attributes
+        {
+            [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method)]
+            public class MiddlewareAttribute(params System.Type[] types) : System.Attribute;
         }
         namespace Wolverine.Marten
         {
@@ -74,6 +86,10 @@ public class an_unread_consequence_application : Specification
                 void CompletelyReplaceEvent(long sequence, object @event);
                 System.Threading.Tasks.Task CompactStreamAsync<T>(System.Guid streamId);
                 void AssignTagWhere(object expression, object tag);
+                System.Threading.Tasks.Task WriteToAggregate<T>(System.Guid id, System.Action<IEventStream<T>> writing);
+                System.Threading.Tasks.Task WriteToAggregate<T>(System.Guid id, System.Func<IEventStream<T>, System.Threading.Tasks.Task> writing);
+                System.Threading.Tasks.Task WriteExclusivelyToAggregate<T>(System.Guid id, System.Action<IEventStream<T>> writing);
+                System.Threading.Tasks.Task WriteExclusivelyToAggregate<T>(System.Guid id, System.Func<IEventStream<T>, System.Threading.Tasks.Task> writing);
             }
         }
         namespace Marten.Events
@@ -82,7 +98,12 @@ public class an_unread_consequence_application : Specification
         }
         namespace Marten
         {
-            public interface IDocumentSession
+            public interface IDocumentOperations
+            {
+                void HardDelete<T>(T document);
+                void HardDeleteWhere<T>(System.Func<T, bool> predicate);
+            }
+            public interface IDocumentSession : IDocumentOperations
             {
                 Events.IEventStoreOperations Events { get; }
                 System.Threading.Tasks.Task SaveChangesAsync();

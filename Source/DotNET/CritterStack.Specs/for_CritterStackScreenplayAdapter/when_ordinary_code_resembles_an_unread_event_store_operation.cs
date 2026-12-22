@@ -24,22 +24,28 @@ public class when_ordinary_code_resembles_an_unread_event_store_operation : give
         Case("Store", "session.Store(command)"),
         Case("Delete", "session.Delete(command)"),
         Case("AuthoredMethod", "ArchiveStream(command.Id)"),
-        Case("NameOf", "System.Console.WriteLine(nameof(session.Events.ArchiveStream))"));
+        Case("NameOf", "System.Console.WriteLine(nameof(session.Events.ArchiveStream))"),
+        Case("AuthoredHardDelete", "HardDelete(command.Id)"),
+        Case("DocumentDelete", "session.Delete(new Record(command.Id))"));
 
     void Because() => _result = new CritterStackScreenplayAdapter().Analyze(new([_project]), new());
 
     [Fact] void should_compile_the_input() => _project.Compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
     [Fact] void should_not_report_an_unread_operation() => _result.Diagnostics.Where(diagnostic => diagnostic.Code == WolverineDiagnosticCodes.EventStoreOperationOmitted).Select(diagnostic => diagnostic.Source?.Path).ShouldBeEmpty();
 
+    [Fact] void should_not_report_a_hard_delete() => _result.Diagnostics.Where(diagnostic => diagnostic.Code == WolverineDiagnosticCodes.DocumentDeleteOmitted).Select(diagnostic => diagnostic.Source?.Path).ShouldBeEmpty();
+
     static (string Path, string Source) Case(string name, string body) => (
         $"Unread/{name}.cs",
         $$"""
         namespace Unread.{{name}}Case;
         public record Change(System.Guid Id);
+        public record Record(System.Guid Id);
         public static class ChangeHandler
         {
             public static void Handle(Change command, Marten.IDocumentSession session) => {{body}};
             static void ArchiveStream(System.Guid id) { }
+            static void HardDelete(System.Guid id) { }
         }
         """);
 }

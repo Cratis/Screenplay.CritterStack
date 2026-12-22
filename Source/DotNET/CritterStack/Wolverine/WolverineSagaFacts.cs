@@ -118,6 +118,19 @@ static class WolverineSagaFacts
         ? value
         : $"{char.ToLowerInvariant(value[0])}{value[1..]}";
 
+    internal static bool IsAdmissibleType(
+        INamedTypeSymbol type,
+        DotNetProjectCompilation project,
+        WolverineHandlerDiscoveryPolicy discovery) =>
+        IsEffectivelyPublic(type) &&
+        !type.IsAbstract &&
+        !type.IsStatic &&
+        !type.IsGenericType &&
+        type.Locations.Any(location => IsAuthoredSourceLocation(location, project)) &&
+        !IsIgnored(type, project) &&
+        IsSagaType(type, project) &&
+        discovery.Includes(type);
+
     static void AddSagaFacts(
         WolverineSagaFactScope scope,
         INamedTypeSymbol sagaType,
@@ -219,6 +232,10 @@ static class WolverineSagaFacts
         }
 
         AddConsequenceFacts(scope, new(sagaType, role, handlerSubject, roleEvidence));
+        if (scope.NativeContext is null)
+        {
+            WolverineFacts.AddUnreadEntryPointDiagnostics(new(project, scope.Adapter, scope.Diagnostics, handlerSubject), method);
+        }
     }
 
     static string? NativeOmissionReason(IMethodSymbol method, DotNetProjectCompilation project)
@@ -406,19 +423,6 @@ static class WolverineSagaFacts
         semanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol invoked &&
         invoked.Name == "MarkCompleted" &&
         SymbolEqualityComparer.Default.Equals(invoked.ContainingType.OriginalDefinition, sagaType.OriginalDefinition);
-
-    static bool IsAdmissibleType(
-        INamedTypeSymbol type,
-        DotNetProjectCompilation project,
-        WolverineHandlerDiscoveryPolicy discovery) =>
-        IsEffectivelyPublic(type) &&
-        !type.IsAbstract &&
-        !type.IsStatic &&
-        !type.IsGenericType &&
-        type.Locations.Any(location => IsAuthoredSourceLocation(location, project)) &&
-        !IsIgnored(type, project) &&
-        IsSagaType(type, project) &&
-        discovery.Includes(type);
 
     static bool IsEffectivelyPublic(INamedTypeSymbol type)
     {
