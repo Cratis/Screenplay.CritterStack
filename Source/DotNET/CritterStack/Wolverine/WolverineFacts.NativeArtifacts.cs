@@ -12,9 +12,9 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 /// </summary>
 internal static partial class WolverineFacts
 {
-    static void DeclareNativeArtifact(List<GenerationFact> facts, DotNetAnalysisContext context, NativeArtifact artifact)
+    internal static void DeclareNativeArtifact(List<GenerationFact> facts, DotNetAnalysisContext context, NativeArtifact artifact)
     {
-        var (key, name, file, memberType, evidence) = artifact;
+        var (key, name, file, memberType, evidence, authored) = artifact;
 
         // One declaration per observing site: Generation then orders all the evidence itself, as it does for the compatibility facts,
         // so diagnostic locations match whatever order the sites are discovered in.
@@ -35,11 +35,11 @@ internal static partial class WolverineFacts
         });
         if (memberType is not null && !declared)
         {
-            facts.AddRange(WolverineCommandMembers.DeclareNative(memberType, key, context, evidence));
+            facts.AddRange(WolverineCommandMembers.DeclareNative(memberType, key, context, evidence, authored));
         }
     }
 
-    static void AddNativeFact(List<GenerationFact> facts, GenerationFact fact)
+    internal static void AddNativeFact(List<GenerationFact> facts, GenerationFact fact)
     {
         if (!facts.Exists(existing => existing.Id == fact.Id))
         {
@@ -47,5 +47,12 @@ internal static partial class WolverineFacts
         }
     }
 
-    sealed record NativeArtifact(ArtifactKey Key, string Name, string? File, INamedTypeSymbol? MemberType, Evidence Evidence);
+    // AuthoredProperties limits the members to the named ones; null keeps every member.
+    internal sealed record NativeArtifact(
+        ArtifactKey Key,
+        string Name,
+        string? File,
+        INamedTypeSymbol? MemberType,
+        Evidence Evidence,
+        IReadOnlyList<PropertyDefinition>? AuthoredProperties = null);
 }

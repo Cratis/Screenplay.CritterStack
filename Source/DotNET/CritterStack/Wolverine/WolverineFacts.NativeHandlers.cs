@@ -8,10 +8,21 @@ using Microsoft.CodeAnalysis;
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 /// <summary>
-/// Source-native emission of message handlers without persistence. Handlers and sagas that need persistence are reported, never dropped.
+/// Source-native emission of sagas and of message handlers without persistence. What cannot be emitted yet is reported, never dropped.
 /// </summary>
 internal static partial class WolverineFacts
 {
+    // The native contribution is deliberately partial; everything it cannot yet represent completely is reported, never silently dropped.
+    internal static GenerationDiagnostic NativeOmitted(string subjectDescription, SourceRange? source, SubjectId subject) => new()
+    {
+        Code = NativeHttpCommandOmittedCode,
+        Severity = GenerationDiagnosticSeverity.Warning,
+        Outcome = GenerationDiagnosticOutcome.Unsupported,
+        Message = $"{subjectDescription} and is not yet emitted by the native Wolverine contribution",
+        Source = source,
+        Subject = subject
+    };
+
     static void EmitNativeHandler(
         WolverineFactScope scope,
         DotNetAnalysisContext context,
@@ -83,27 +94,9 @@ internal static partial class WolverineFacts
         }
     }
 
-    static void ReportNativeSagas(WolverineFactScope scope, WolverineHandlerDiscoveryPolicy policy)
+    static void EmitNativeSagas(WolverineFactScope scope, DotNetAnalysisContext context, WolverineHandlerDiscoveryPolicy policy)
     {
-        // The saga facts are discarded, so no backend resolver is needed and every recognised saga is observed.
-        var sagas = WolverineSagaFacts.Discover(scope.Project, scope.Adapter, scope.Subjects, policy);
+        var sagas = WolverineSagaFacts.Discover(scope.Project, scope.Adapter, scope.Subjects, policy, scope.Resolver, new(context, scope.Facts));
         scope.Diagnostics.AddRange(sagas.Diagnostics);
-        foreach (var saga in sagas.Facts.OfType<ArtifactFact>()
-                     .Where(fact => fact.Definition.Key.Kind == ArtifactKind.Saga)
-                     .DistinctBy(fact => fact.Definition.Key.Subject))
-        {
-            scope.Diagnostics.Add(NativeOmitted($"Saga '{saga.Definition.Name}' needs persistence", saga.Evidence.Source, saga.Definition.Key.Subject));
-        }
     }
-
-    // The native contribution is deliberately partial; everything it cannot yet represent completely is reported, never silently dropped.
-    static GenerationDiagnostic NativeOmitted(string subjectDescription, SourceRange? source, SubjectId subject) => new()
-    {
-        Code = NativeHttpCommandOmittedCode,
-        Severity = GenerationDiagnosticSeverity.Warning,
-        Outcome = GenerationDiagnosticOutcome.Unsupported,
-        Message = $"{subjectDescription} and is not yet emitted by the native Wolverine contribution",
-        Source = source,
-        Subject = subject
-    };
 }

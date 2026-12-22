@@ -13,9 +13,21 @@ internal static partial class WolverineCommandMembers
         INamedTypeSymbol commandType,
         ArtifactKey artifact,
         DotNetAnalysisContext context,
-        Evidence evidence)
+        Evidence evidence,
+        IReadOnlyList<PropertyDefinition>? only = null)
     {
-        var members = DotNetTypeUseFacts.Emit(commandType, artifact, context, evidence);
+        var members = DotNetTypeUseFacts.Emit(commandType, artifact, context, evidence).ToArray<GenerationFact>();
+        if (only is not null)
+        {
+            var names = only.Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+            members = [.. members.Where(fact => fact switch
+            {
+                ArtifactMemberDeclarationFact declaration => names.Contains(declaration.Definition.Member.Name),
+                ArtifactMemberTypeUseFact typeUse => names.Contains(typeUse.Definition.Member.Name),
+                _ => true
+            })];
+        }
+
         return
         [
             .. members,

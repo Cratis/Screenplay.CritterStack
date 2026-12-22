@@ -40,7 +40,11 @@ sealed record WolverineSagaFactScope(
     List<GenerationFact> Facts,
     List<GenerationDiagnostic> Diagnostics,
     MartenBackendOwnershipResolver? Resolver,
-    BackendOwnership Ownership);
+    BackendOwnership Ownership,
+    DotNetAnalysisContext? NativeContext);
+
+// The native contribution shares its fact list so one declaration site is never repeated.
+sealed record WolverineNativeSagaTarget(DotNetAnalysisContext Context, List<GenerationFact> Facts);
 
 sealed record WolverineSagaRoleScope(
     INamedTypeSymbol SagaType,
@@ -55,9 +59,10 @@ static class WolverineSagaFacts
         AdapterIdentity adapter,
         CritterStackSubjectResolver subjects,
         WolverineHandlerDiscoveryPolicy discovery,
-        MartenBackendOwnershipResolver? resolver = null)
+        MartenBackendOwnershipResolver? resolver = null,
+        WolverineNativeSagaTarget? native = null)
     {
-        var scope = new WolverineSagaFactScope(project, adapter, subjects, [], [], resolver, BackendOwnership.Legacy);
+        var scope = new WolverineSagaFactScope(project, adapter, subjects, native?.Facts ?? [], [], resolver, BackendOwnership.Legacy, native?.Context);
         var catalog = new DotNetArtifactCatalog(project.Compilation);
         foreach (var sagaType in catalog.Types
                      .Where(type => IsAdmissibleType(type, project, discovery))
@@ -128,13 +133,21 @@ static class WolverineSagaFacts
         var scopedRoles = roles.Select(role => (Role: role, Ownership: scope.Resolver?.ForSaga(scope.Project, role.Method) ?? BackendOwnership.Legacy)).ToArray();
         foreach (var ownership in scopedRoles.Select(item => item.Ownership).Where(ownership => ownership.CanEmit).Distinct())
         {
+            var properties = SagaProperties(sagaType, scope.Project);
+            if (scope.NativeContext is { } context)
+            {
+                var key = BackendOccurrenceKeys.Artifact(sagaSubject, ArtifactKind.Saga, ownership);
+                WolverineFacts.DeclareNativeArtifact(scope.Facts, context, new(key, sagaType.Name, sagaEvidence.Source?.Path, sagaType, sagaEvidence, properties));
+                continue;
+            }
+
             scope.Facts.Add(Artifact(
                 $"wolverine:saga:{sagaSubject.Value}",
                 sagaSubject,
                 ArtifactKind.Saga,
                 sagaType.Name,
                 sagaEvidence.Source?.Path,
-                SagaProperties(sagaType, scope.Project),
+                properties,
                 sagaEvidence,
                 ownership));
         }
@@ -179,6 +192,17 @@ static class WolverineSagaFacts
             project,
             EvidenceStrength.Conventional,
             $"Authored Wolverine saga {role.Role} role method");
+
+        // Marten operations are not yet emitted natively, so the whole role is reported rather than emitted in part.
+        if (scope.NativeContext is not null && ReturnConsequences(method, project).Any(consequence => consequence.MartenOperation is not null))
+        {
+            scope.Diagnostics.Add(WolverineFacts.NativeOmitted(
+                $"Saga handler '{sagaType.Name}.{method.Name}' has Marten consequences",
+                roleEvidence.Source,
+                handlerSubject));
+            return;
+        }
+
         var correlation = WolverineSagaCorrelations.For(project, scope.Adapter, sagaType, role.MessageType, allRoles);
         AddHandlerFacts(scope, role, handlerSubject, roleEvidence, correlation);
 
@@ -212,6 +236,27 @@ static class WolverineSagaFacts
         var relationshipEvidence = correlation.Evidence ?? roleEvidence;
         var discriminator = $"wolverine:saga:{role.Role}";
 
+        var handlesRelationship = Relationship(
+            $"wolverine:saga-handles:{handlerSubject.Value}:{messageSubject.Value}:{discriminator}",
+            handlerSubject,
+            RelationshipKind.Handles,
+            messageSubject,
+            relationshipEvidence,
+            targetMember: correlation.TargetMember,
+            discriminator: discriminator,
+            sourceScope: scope.Ownership.Scope);
+        var messageFile = SourceFileOf(role.MessageType, project);
+        var messageProperties = WolverineFacts.AuthoredMessageProperties(role.MessageType, project);
+        if (scope.NativeContext is { } context)
+        {
+            var handlerKey = BackendOccurrenceKeys.Artifact(handlerSubject, ArtifactKind.Handler, scope.Ownership);
+            var messageKey = new ArtifactKey { Subject = messageSubject, Kind = ArtifactKind.Message };
+            WolverineFacts.DeclareNativeArtifact(facts, context, new(handlerKey, HandlerName(method), roleEvidence.Source?.Path, null, roleEvidence));
+            WolverineFacts.DeclareNativeArtifact(facts, context, new(messageKey, role.MessageType.Name, messageFile, role.MessageType, relationshipEvidence, messageProperties));
+            WolverineFacts.AddNativeFact(facts, handlesRelationship);
+            return;
+        }
+
         facts.Add(Artifact(
             $"wolverine:saga-handler:{handlerSubject.Value}",
             handlerSubject,
@@ -226,18 +271,10 @@ static class WolverineSagaFacts
             messageSubject,
             ArtifactKind.Message,
             role.MessageType.Name,
-            SourceFileOf(role.MessageType, project),
-            WolverineFacts.AuthoredMessageProperties(role.MessageType, project),
+            messageFile,
+            messageProperties,
             relationshipEvidence));
-        facts.Add(Relationship(
-            $"wolverine:saga-handles:{handlerSubject.Value}:{messageSubject.Value}:{discriminator}",
-            handlerSubject,
-            RelationshipKind.Handles,
-            messageSubject,
-            relationshipEvidence,
-            targetMember: correlation.TargetMember,
-            discriminator: discriminator,
-            sourceScope: scope.Ownership.Scope));
+        facts.Add(handlesRelationship);
     }
 
     static void AddConsequenceFacts(WolverineSagaFactScope scope, WolverineSagaRoleScope roleScope)
@@ -252,14 +289,10 @@ static class WolverineSagaFacts
             SourceSubject = roleScope.HandlerSubject,
             Evidence = roleScope.RoleEvidence,
             Facts = scope.Facts,
-            Ownership = scope.Ownership
+            Ownership = scope.Ownership,
+            NativeContext = scope.NativeContext
         };
-        var returnConsequences = WolverineReturnConsequences.Classify(
-            method,
-            project,
-            isHttpEndpoint: false,
-            aggregateWorkflow: false,
-            hasEventStream: false);
+        var returnConsequences = ReturnConsequences(method, project);
         WolverineFacts.AddSagaReturnConsequences(emission, returnConsequences);
         WolverineFacts.AddSagaOutgoingMessages(
             emission,
@@ -269,6 +302,14 @@ static class WolverineSagaFacts
         WolverineFacts.AddSagaDirectBusConsequences(emission, method, diagnostics);
         AddTimeoutDiagnostics(diagnostics, roleScope, returnConsequences);
     }
+
+    static IReadOnlyList<WolverineReturnConsequence> ReturnConsequences(IMethodSymbol method, DotNetProjectCompilation project) =>
+        WolverineReturnConsequences.Classify(
+            method,
+            project,
+            isHttpEndpoint: false,
+            aggregateWorkflow: false,
+            hasEventStream: false);
 
     static void AddTimeoutDiagnostics(
         List<GenerationDiagnostic> diagnostics,

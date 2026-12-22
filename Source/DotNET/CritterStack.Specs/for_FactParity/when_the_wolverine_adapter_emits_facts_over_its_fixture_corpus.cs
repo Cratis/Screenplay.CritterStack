@@ -10,6 +10,7 @@ public class when_the_wolverine_adapter_emits_facts_over_its_fixture_corpus : gi
         """
         namespace Wolverine
         {
+            public abstract class Saga;
             public sealed record DeliveryMessage<T>(T Message);
             public class OutgoingMessages : System.Collections.Generic.List<object>;
             public static class DeliveryExtensions
@@ -30,6 +31,12 @@ public class when_the_wolverine_adapter_emits_facts_over_its_fixture_corpus : gi
             public sealed record Registered(System.Guid Id, Line First);
             public sealed record Remove(System.Guid Id);
             public sealed record Item(int Id, Tier Tier);
+            public sealed record StartOrder(System.Guid OrderSagaId);
+            public sealed class OrderSaga : Wolverine.Saga
+            {
+                public System.Guid Id { get; set; }
+                public static OrderSaga Start(StartOrder command) => new();
+            }
             public static class RegisteredHandler
             {
                 public static Wolverine.OutgoingMessages Handle(Registered message) => [new Remove(message.Id)];

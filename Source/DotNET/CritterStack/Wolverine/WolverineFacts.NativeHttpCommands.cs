@@ -68,7 +68,7 @@ internal static partial class WolverineFacts
                 Placements = placements,
                 Diagnostics = diagnostics
             };
-            ReportNativeSagas(scope, discovery.Policy);
+            EmitNativeSagas(scope, context, discovery.Policy);
             EmitNativeEntryPoints(scope, context, discovery.Policy, validation);
         }
 
