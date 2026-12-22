@@ -34,6 +34,13 @@ sealed class MartenDocumentCandidates(DotNetProjectCompilation project, DotNetAn
         return new(_facts, _diagnostics);
     }
 
+    // Compatibility keeps a document's warning at its first observation unless identity is configured, so an explicit registration
+    // competes as an ordinary use site; Generation then keeps the earliest source location.
+    static OmissionDiagnosticEvidencePreference OmissionPreference(MartenDocumentObservation observation) =>
+        observation.Preference == OmissionDiagnosticEvidencePreference.IdentityConfiguration
+            ? OmissionDiagnosticEvidencePreference.IdentityConfiguration
+            : OmissionDiagnosticEvidencePreference.UseSite;
+
     static OccurrenceOmissionDiagnosticFact Omission(ArtifactKey artifact, MartenDocumentObservation observation, string prefix) => new()
     {
         Id = new() { Value = $"{prefix}:omission:{observation.Site}" },
@@ -44,7 +51,7 @@ sealed class MartenDocumentCandidates(DotNetProjectCompilation project, DotNetAn
             Family = new() { Value = MartenDiagnosticCodes.DocumentModelOmitted },
             Occurrence = artifact,
             Policy = OccurrenceOmissionDiagnosticPolicy.OnePerOccurrence,
-            Preference = observation.Preference,
+            Preference = OmissionPreference(observation),
             Diagnostic = new()
             {
                 Code = MartenDiagnosticCodes.DocumentModelOmitted,
@@ -80,7 +87,7 @@ sealed class MartenDocumentCandidates(DotNetProjectCompilation project, DotNetAn
         {
             AddSupported(identity.For(observation, orderLimit), observation);
             var unresolved = identity.UnresolvedDiagnostic(observation);
-            if (projected is null || observation.Preference != OmissionDiagnosticEvidencePreference.UseSite)
+            if (projected is null || OmissionPreference(observation) != OmissionDiagnosticEvidencePreference.UseSite)
             {
                 AddSupported(Omission(artifact, observation, prefix), observation, unresolved is null ? [] : [unresolved]);
             }

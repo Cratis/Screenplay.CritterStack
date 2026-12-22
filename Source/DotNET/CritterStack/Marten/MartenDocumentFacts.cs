@@ -13,8 +13,6 @@ namespace Cratis.CritterStack.Screenplay.Marten;
 
 static class MartenDocumentFacts
 {
-    static readonly HashSet<string> _configurationMethods = ["For", "RegisterDocumentType"];
-
     public static MartenDiscoveryResult Discover(
         DotNetProjectCompilation project,
         AdapterIdentity adapter,
@@ -168,16 +166,6 @@ static class MartenDocumentFacts
 
         var documentKey = BackendOccurrenceKeys.Artifact(documentSubject, ArtifactKind.Document, ownership);
         state.Documents.TryAdd(documentKey, new(documentType, evidence) { Ownership = ownership });
-        if (_configurationMethods.Contains(method.Name) &&
-            state.Documents[documentKey].RegistrationPreference == OmissionDiagnosticEvidencePreference.UseSite)
-        {
-            state.Documents[documentKey] = state.Documents[documentKey] with
-            {
-                RegistrationEvidence = evidence,
-                RegistrationPreference = OmissionDiagnosticEvidencePreference.ExplicitRegistration
-            };
-        }
-
         AddHandlerFactsWhenInMethod(state, new(invocation, documentSubject, evidence, ownership), kind, semanticModel);
     }
 
@@ -298,7 +286,6 @@ static class MartenDocumentFacts
         state.Documents[key] = state.Documents[key] with
         {
             RegistrationEvidence = evidence,
-            RegistrationPreference = OmissionDiagnosticEvidencePreference.IdentityConfiguration,
             IdentityMember = identityMember,
             IdentityEvidence = evidence,
             IdentityConfigurationUnresolved = identityMember is null
@@ -381,7 +368,5 @@ static class MartenDocumentFacts
         bool IdentityConfigurationUnresolved = false)
     {
         public BackendOwnership Ownership { get; init; } = BackendOwnership.Legacy;
-
-        public OmissionDiagnosticEvidencePreference RegistrationPreference { get; init; } = OmissionDiagnosticEvidencePreference.UseSite;
     }
 }
