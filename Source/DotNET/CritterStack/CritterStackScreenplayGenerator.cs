@@ -99,12 +99,37 @@ public sealed class CritterStackScreenplayGenerator(
             options,
             useCompatibilityPlacement: projects.All(_ => _.SourceContext is null));
 
+    /// <summary>
+    /// Generates a Screenplay definition and its realization report from one analysis of the selected projects.
+    /// </summary>
+    /// <param name="projects">The project compilations to analyze together.</param>
+    /// <param name="options">Generation options.</param>
+    /// <returns>The generated definition and canonical report, or the definition and report refusal diagnostics.</returns>
+    public GenerationReportResult GenerateReport(
+        IReadOnlyList<DotNetProjectCompilation> projects,
+        CritterStackScreenplayOptions options)
+    {
+        var (generationOptions, snapshot, composition) = Analyze(projects, options, projects.All(_ => _.SourceContext is null));
+        return generator.GenerateReport(snapshot ?? composition!.ToSnapshot(), generationOptions, new());
+    }
+
     internal GeneratedScreenplayDefinition GenerateCompatibility(
         IReadOnlyList<DotNetProjectCompilation> projects,
         CritterStackScreenplayOptions options) =>
         Generate(projects, options, useCompatibilityPlacement: true);
 
     GeneratedScreenplayDefinition Generate(
+        IReadOnlyList<DotNetProjectCompilation> projects,
+        CritterStackScreenplayOptions options,
+        bool useCompatibilityPlacement)
+    {
+        var (generationOptions, snapshot, composition) = Analyze(projects, options, useCompatibilityPlacement);
+        return snapshot is not null
+            ? generator.Generate(snapshot, generationOptions)
+            : generator.Generate(composition!.Contributions, generationOptions);
+    }
+
+    (ScreenplayGenerationOptions Options, AdapterRunSnapshot? Snapshot, ComposedAdapterRun? Composition) Analyze(
         IReadOnlyList<DotNetProjectCompilation> projects,
         CritterStackScreenplayOptions options,
         bool useCompatibilityPlacement)
@@ -128,27 +153,49 @@ public sealed class CritterStackScreenplayGenerator(
             var roster = adapters.Select(adapter => adapter is IDescribedDotNetScreenplayAdapter described
                 ? DotNetAdapterRegistration.For(described)
                 : DotNetAdapterRegistration.ForLegacy(adapter));
-            return generator.Generate(DotNetAdapterRunner.Run(roster, context, adapterOptions), generationOptions);
+            return (generationOptions, DotNetAdapterRunner.Run(roster, context, adapterOptions), null);
         }
 
-        var implementations = options.FollowAuthoredAbstractions ? new AuthoredImplementationManifest(context) : null;
-        var analyses = adapters
-            .Where(_ => _.CanAnalyze(context))
-            .Select(adapter => (Adapter: adapter, Contribution: adapter switch
+        return (generationOptions, null, AnalyzeComposition(context, adapterOptions, options.FollowAuthoredAbstractions, useCompatibilityPlacement));
+    }
+
+    ComposedAdapterRun AnalyzeComposition(
+        DotNetAnalysisContext context,
+        DotNetAdapterOptions adapterOptions,
+        bool followAuthoredAbstractions,
+        bool useCompatibilityPlacement)
+    {
+        var implementations = followAuthoredAbstractions ? new AuthoredImplementationManifest(context) : null;
+        var analyses = adapters.Select(adapter => (Adapter: adapter, Contribution: AnalyzeAdapter(adapter))).ToArray();
+        var applicable = analyses.Where(analysis => analysis.Contribution is not null).ToArray();
+        var contributions = applicable.Select(analysis => analysis.Contribution!).ToArray();
+        var withComposites = applicable.Select(analysis => analysis.Adapter is CritterStackScreenplayAdapter
+            ? CritterStackScreenplayAdapter.WithCompositeTypes(context, analysis.Contribution!, contributions)
+            : analysis.Contribution!);
+        var boundContributions = ConceptTypeReferenceBinder.WithoutMissingTypes(
+            context,
+            ConceptTypeReferenceBinder.WithoutConflictingConcepts(ConceptTypeReferenceBinder.Bind(context, [.. withComposites])));
+
+        // Binding preserves the order of applicable contributions.
+        var boundIndex = 0;
+        for (var index = 0; index < analyses.Length; index++)
+        {
+            var (adapter, contribution) = analyses[index];
+            if (contribution is not null)
+            {
+                analyses[index] = (adapter, boundContributions[boundIndex++]);
+            }
+        }
+
+        return new(analyses);
+
+        AdapterContribution? AnalyzeAdapter(IDotNetScreenplayAdapter adapter) => adapter.CanAnalyze(context)
+            ? adapter switch
             {
                 CritterStackScreenplayAdapter critterStack => critterStack.AnalyzeForComposition(context, adapterOptions, useSharedPlacement: !useCompatibilityPlacement, implementations: implementations),
                 _ => adapter.Analyze(context, adapterOptions)
-            }))
-            .ToArray();
-        var contributions = analyses.Select(_ => _.Contribution).ToArray();
-        var withComposites = analyses.Select(analysis => analysis.Adapter is CritterStackScreenplayAdapter
-            ? CritterStackScreenplayAdapter.WithCompositeTypes(context, analysis.Contribution, contributions)
-            : analysis.Contribution);
-        var boundContributions = ConceptTypeReferenceBinder.WithoutConflictingConcepts(
-            ConceptTypeReferenceBinder.Bind(context, [.. withComposites]));
-        return generator.Generate(
-            ConceptTypeReferenceBinder.WithoutMissingTypes(context, boundContributions),
-            generationOptions);
+            }
+            : null;
     }
 
     void RejectOverlappingCoverage(bool hasCombinedAdapter)

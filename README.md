@@ -79,6 +79,23 @@ The canonical runner uses source-path policy v1 with workspace-relative display 
 
 A compatibility-only heuristic can supply a legacy display range for a source-backed referenced-project symbol **after** Critter Stack's existing semantic discovery has admitted that symbol. It considers only declarations accepted by the shared authored-source heuristic, orders safe workspace-relative ranges deterministically, excludes generated names and headers, and never participates in artifact or fact admission. The range carries no `SourceFileIdentity`. This fallback requires a fully qualified `SourceRoot` and a declaration beneath it; otherwise `Source` is omitted rather than exposing an absolute path or basename. The strict location path never admits generated or out-of-context trees. The `Generate(Compilation, ...)` convenience overload has neither host-owned source context nor a safe source root, so its evidence omits source provenance. Hosts that need stable identity must call the project-aware overload with an explicit source context.
 
+## Generation reports
+
+Call `GenerateReport` on `CritterStackScreenplayGenerator` to get the generated definition and its [realization and provenance report](https://github.com/Cratis/Screenplay.Generation/blob/main/Documentation/guides/read-the-generation-report.md) from one analysis. Supply the selected projects with host-owned source context so report evidence can use stable, portable paths.
+
+```csharp
+var result = new CritterStackScreenplayGenerator().GenerateReport(
+    projects,
+    new CritterStackScreenplayOptions { Domain = "Ordering" });
+
+if (result.Report is not null)
+{
+    File.WriteAllBytes("generation-report.json", result.CanonicalBytes.ToArray());
+}
+```
+
+Use `result.Definition` for the generated `.play` source and generation diagnostics. A report can be available even when generation reports errors. If report emission is refused, `result.Report` is `null` and `result.Refusals` explains why; the definition is still available. Write `CanonicalBytes` directly rather than serializing `Report` again.
+
 ## Compatibility fixtures
 
 The compatibility plan uses:
