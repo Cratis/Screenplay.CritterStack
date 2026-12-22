@@ -19,7 +19,7 @@ internal static partial class EnumConceptFacts
     public static AdapterContribution AddToNative(DotNetAnalysisContext context, AdapterContribution contribution)
     {
         var typeUses = contribution.Facts.OfType<ArtifactMemberTypeUseFact>()
-            .Where(_ => _.Definition.Type.ObservedTypeSubject is not null && !MixesOptionalAndCollection(_.Definition.Type))
+            .Where(_ => _.Definition.Type.ObservedTypeSubject is not null && !HasOptionalInsideCollection(_.Definition.Type))
             .ToArray();
         var referenced = typeUses.Select(_ => _.Definition.Type.ObservedTypeSubject!).ToHashSet();
         var registered = contribution.Facts.OfType<ArtifactDeclarationFact>()
@@ -42,9 +42,10 @@ internal static partial class EnumConceptFacts
         return collector.ToContribution();
     }
 
-    // The compatibility path resolves no concept for a collection of optionals (or the reverse), so no enum concept is declared for it.
-    static bool MixesOptionalAndCollection(TypeUseDefinition type) =>
-        type.Shape.Contains(TypeUseShapeKind.Optional) && type.Shape.Contains(TypeUseShapeKind.Collection);
+    // The compatibility path resolves no concept for a collection of optionals (List<Status?>), so no enum concept is declared for it.
+    // An optional collection (List<Status>?) keeps its concept there, so it stays a use here.
+    static bool HasOptionalInsideCollection(TypeUseDefinition type) =>
+        type.Shape.SkipWhile(kind => kind != TypeUseShapeKind.Collection).Contains(TypeUseShapeKind.Optional);
 
     static TypeUseTargetOmittedFact OmittedTargetFact(AdapterIdentity adapter, ArtifactMemberTypeUseFact typeUse, Evidence evidence, GenerationDiagnostic omission) => new()
     {
