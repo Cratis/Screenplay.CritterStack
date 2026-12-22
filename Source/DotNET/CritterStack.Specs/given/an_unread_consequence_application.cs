@@ -1,0 +1,57 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+namespace Cratis.CritterStack.Screenplay.given;
+
+public class an_unread_consequence_application : Specification
+{
+    const string FrameworkSource =
+        """
+        namespace Wolverine
+        {
+            public class WolverineOptions;
+            public interface ISideEffect;
+            public class OutgoingMessages : System.Collections.Generic.List<object>;
+        }
+        namespace Wolverine.Http
+        {
+            public sealed class WolverinePostAttribute(string route) : System.Attribute;
+        }
+        namespace JasperFx.Events
+        {
+            public interface IEventStoreOperations
+            {
+                void ArchiveStream(System.Guid streamId);
+                System.Threading.Tasks.Task AppendExclusive(System.Guid streamId, params object[] events);
+            }
+        }
+        namespace Marten.Events
+        {
+            public interface IEventStoreOperations : JasperFx.Events.IEventStoreOperations;
+        }
+        namespace Marten
+        {
+            public interface IDocumentSession
+            {
+                Events.IEventStoreOperations Events { get; }
+            }
+        }
+        """;
+
+    protected static DotNetProjectCompilation CreateApplication(params (string Path, string Source)[] files)
+    {
+        SyntaxTree[] trees =
+        [
+            CSharpSyntaxTree.ParseText(FrameworkSource, path: "/workspace/Framework.cs"),
+            .. files.Select(file => CSharpSyntaxTree.ParseText(file.Source, path: $"/workspace/{file.Path}"))
+        ];
+        return new()
+        {
+            Name = "Unread",
+            ProjectPath = "/workspace/Unread/Unread.csproj",
+            SourceRoot = "/workspace",
+            Compilation = CSharpCompilation.Create("Unread", trees, SharedPlatformReferences.All, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)),
+            AuthoredSyntaxTrees = trees.ToHashSet()
+        };
+    }
+}
