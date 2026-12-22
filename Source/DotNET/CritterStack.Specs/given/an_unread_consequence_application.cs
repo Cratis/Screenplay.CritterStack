@@ -22,6 +22,24 @@ public class an_unread_consequence_application : Specification
                 System.Threading.Tasks.ValueTask PublishAsync<T>(T message);
             }
         }
+        namespace Wolverine.Marten
+        {
+            public interface IMartenOp : Wolverine.ISideEffect;
+            public interface IStartStream : IMartenOp;
+            public class Events : System.Collections.Generic.List<object>;
+            public class UpdatedAggregate;
+            public static class MartenOps
+            {
+                public static IStartStream StartStream<T>(System.Guid id, params object[] events) => null!;
+                public static IMartenOp Store<T>(T document) => null!;
+            }
+        }
+        namespace Wolverine.Persistence
+        {
+            public interface IStorageAction<T> : Wolverine.ISideEffect;
+            public class Insert<T> : IStorageAction<T>;
+            public class UnitOfWork<T> : System.Collections.Generic.List<IStorageAction<T>>;
+        }
         namespace Wolverine.Http
         {
             public sealed class WolverinePostAttribute(string route) : System.Attribute;

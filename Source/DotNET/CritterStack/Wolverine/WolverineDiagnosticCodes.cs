@@ -191,4 +191,9 @@ public static class WolverineDiagnosticCodes
     /// A message handler or HTTP endpoint returns outgoing messages whose content cannot be read from source.
     /// </summary>
     public const string OutgoingMessagesUnresolved = "WOLVERINE0036";
+
+    /// <summary>
+    /// A message handler or HTTP endpoint returns a custom side effect that is not represented.
+    /// </summary>
+    public const string SideEffectOmitted = "WOLVERINE0037";
 }

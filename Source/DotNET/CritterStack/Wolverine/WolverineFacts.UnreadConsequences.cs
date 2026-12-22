@@ -29,6 +29,7 @@ internal static partial class WolverineFacts
 
         AddEventStoreOperationDiagnostic(scope, method, subject);
         AddUnreadOutgoingMessagesDiagnostic(scope, method, subject);
+        AddSideEffectDiagnostic(scope, method, subject);
     }
 
     static void AddEventStoreOperationDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
@@ -131,6 +132,43 @@ internal static partial class WolverineFacts
         expression is DefaultExpressionSyntax ||
         expression.IsKind(SyntaxKind.NullLiteralExpression) ||
         expression.IsKind(SyntaxKind.DefaultLiteralExpression);
+
+    static void AddSideEffectDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
+    {
+        var effects = WolverineReturnConsequences.Classify(method, scope.Project, isHttpEndpoint: false, aggregateWorkflow: false, hasEventStream: false)
+            .Where(consequence => consequence.Kind == WolverineReturnConsequenceKind.SideEffect && consequence.MartenOperation is null)
+            .Select(consequence => consequence.Type)
+            .OfType<INamedTypeSymbol>()
+            .Where(type => !IsFrameworkSideEffect(type))
+            .Select(type => $"'{type.Name}'")
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (effects.Length == 0)
+        {
+            return;
+        }
+
+        var declaration = WolverineMethodSyntax.Declarations(method, scope.Project).Select(_ => _.Declaration).FirstOrDefault();
+        if (declaration is null)
+        {
+            return;
+        }
+
+        AddUnreadConsequence(scope, method, subject, declaration.ReturnType, new(
+            WolverineDiagnosticCodes.SideEffectOmitted,
+            GenerationDiagnosticOutcome.Unsupported,
+            $"'{method.ContainingType.Name}.{method.Name}' returns the side effect {string.Join(", ", effects)}, which is not represented in the generated model"));
+    }
+
+    // Every IMartenOp is left alone, including hand-written ones, as are the types Wolverine and Marten ship.
+    static bool IsFrameworkSideEffect(INamedTypeSymbol type)
+    {
+        var @namespace = type.ContainingNamespace?.ToDisplayString() ?? string.Empty;
+        return IsMartenType(type) ||
+            @namespace == "Wolverine" ||
+            @namespace.StartsWith("Wolverine.", StringComparison.Ordinal) ||
+            WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineMartenOp);
+    }
 
     static void AddUnreadConsequence(
         WolverineFactScope scope,
