@@ -51,7 +51,7 @@ public class when_an_entry_point_builds_outgoing_messages_imperatively : given.a
     [InlineData("Unread/Handler.cs")]
     [InlineData("Unread/Endpoint.cs")]
     void should_report_the_unread_messages_once(string path) =>
-        _result.Diagnostics.Count(diagnostic => diagnostic.Code == "WOLVERINE0036" && diagnostic.Source?.Path == path).ShouldEqual(1);
+        _result.Diagnostics.Count(diagnostic => diagnostic.Code == WolverineDiagnosticCodes.OutgoingMessagesUnresolved && diagnostic.Source?.Path == path).ShouldEqual(1);
 
     [Fact] void should_create_a_command_only_for_the_endpoint() => Names(ArtifactKind.Command).ShouldContainOnly("DispatchInvoice");
     [Fact] void should_not_create_a_reaction_for_the_handler() => Names(ArtifactKind.Reaction).ShouldBeEmpty();

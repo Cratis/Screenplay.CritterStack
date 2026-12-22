@@ -25,3 +25,6 @@ diagnostic-message: WOLVERINE0020|LoadAsync
 diagnostic-message: WOLVERINE0020|ValidateCustomer
 diagnostic: WOLVERINE0027
 diagnostic-message: WOLVERINE0027|TransformedTo: Helpdesk.Api.IncidentCategorised
+diagnostic: WOLVERINE0036
+diagnostic-message: WOLVERINE0036|CategoriseIncidentEndpoint.Post
+diagnostic-message: WOLVERINE0036|TryAssignPriorityHandler.Handle

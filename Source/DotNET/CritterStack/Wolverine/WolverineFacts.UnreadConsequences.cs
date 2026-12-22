@@ -4,7 +4,9 @@
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
@@ -26,6 +28,7 @@ internal static partial class WolverineFacts
         }
 
         AddEventStoreOperationDiagnostic(scope, method, subject);
+        AddUnreadOutgoingMessagesDiagnostic(scope, method, subject);
     }
 
     static void AddEventStoreOperationDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
@@ -61,6 +64,73 @@ internal static partial class WolverineFacts
                 ? called.Name
                 : null;
     }
+
+    static void AddUnreadOutgoingMessagesDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
+    {
+        var slots = OutgoingMessageSlots(method);
+        var unread = WolverineMethodSyntax.Declarations(method, scope.Project)
+            .SelectMany(declaration => UnreadOutgoingReturns(declaration.Declaration, declaration.SemanticModel, slots, scope.Project))
+            .FirstOrDefault();
+        if (unread is null)
+        {
+            return;
+        }
+
+        AddUnreadConsequence(scope, method, subject, unread, new(
+            WolverineDiagnosticCodes.OutgoingMessagesUnresolved,
+            GenerationDiagnosticOutcome.Unknown,
+            $"'{method.ContainingType.Name}.{method.Name}' returns Wolverine OutgoingMessages that cannot be read from source, so messages it sends may be missing from the generated model"));
+    }
+
+    static IEnumerable<ExpressionSyntax> UnreadOutgoingReturns(
+        MethodDeclarationSyntax declaration,
+        SemanticModel model,
+        int[] slots,
+        DotNetProjectCompilation project)
+    {
+        var branches = WolverineReturnTypes.ReturnedExpressions(declaration)
+            .SelectMany(expression => ReturnBranches(expression, model))
+            .Where(returned => !IsNullOrDefault(returned))
+            .SelectMany(returned => slots.SelectMany(slot => SlotBranches(returned, slot, model)
+                .Select(branch => (Returned: returned, Branch: branch))))
+            .ToArray();
+        var returnedUses = branches.Select(_ => _.Branch).OfType<IdentifierNameSyntax>().Select(identifier => identifier.Span).ToHashSet();
+        return branches
+            .Where(_ => _.Branch is null ||
+                (!IsProvablyEmptyOutgoing(_.Branch, declaration, model, returnedUses) &&
+                !(ReturnedCollection(_.Branch, declaration, model, returnedUses) is { } collection &&
+                    IsResolvedOutgoingCollection(collection, model, project))))
+            .Select(_ => _.Branch ?? _.Returned);
+    }
+
+    static bool IsProvablyEmptyOutgoing(
+        ExpressionSyntax expression,
+        MethodDeclarationSyntax declaration,
+        SemanticModel model,
+        HashSet<TextSpan> returnedUses)
+    {
+        if (expression is not IdentifierNameSyntax identifier)
+        {
+            return IsEmptyOutgoingValue(expression, model);
+        }
+
+        return model.GetSymbolInfo(identifier).Symbol is ILocalSymbol { RefKind: RefKind.None } local &&
+            local.DeclaringSyntaxReferences.SingleOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: var initializer } &&
+            IsEmptyOutgoingValue(WolverineReturnTypes.UnwrapExpression(initializer, model), model) &&
+            declaration.DescendantNodes().OfType<IdentifierNameSyntax>().All(use =>
+                returnedUses.Contains(use.Span) || !SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(use).Symbol, local));
+    }
+
+    static bool IsEmptyOutgoingValue(ExpressionSyntax expression, SemanticModel model) =>
+        IsNullOrDefault(expression) ||
+        (expression is BaseObjectCreationExpressionSyntax { Initializer: null } creation &&
+            creation.ArgumentList?.Arguments.Count is null or 0 &&
+            IsOutgoingMessagesCollection(model.GetTypeInfo(creation).Type));
+
+    static bool IsNullOrDefault(ExpressionSyntax expression) =>
+        expression is DefaultExpressionSyntax ||
+        expression.IsKind(SyntaxKind.NullLiteralExpression) ||
+        expression.IsKind(SyntaxKind.DefaultLiteralExpression);
 
     static void AddUnreadConsequence(
         WolverineFactScope scope,

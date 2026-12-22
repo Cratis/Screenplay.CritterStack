@@ -186,4 +186,9 @@ public static class WolverineDiagnosticCodes
     /// A message handler or HTTP endpoint writes to the event store through an operation that is not represented.
     /// </summary>
     public const string EventStoreOperationOmitted = "WOLVERINE0035";
+
+    /// <summary>
+    /// A message handler or HTTP endpoint returns outgoing messages whose content cannot be read from source.
+    /// </summary>
+    public const string OutgoingMessagesUnresolved = "WOLVERINE0036";
 }

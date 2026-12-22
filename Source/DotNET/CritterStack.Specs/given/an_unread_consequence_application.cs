@@ -12,6 +12,15 @@ public class an_unread_consequence_application : Specification
             public class WolverineOptions;
             public interface ISideEffect;
             public class OutgoingMessages : System.Collections.Generic.List<object>;
+            public class DeliveryMessage<T>;
+            public static class DeliveryMessageExtensions
+            {
+                public static DeliveryMessage<T> DelayedFor<T>(this T message, System.TimeSpan delay) => new();
+            }
+            public interface IMessageBus
+            {
+                System.Threading.Tasks.ValueTask PublishAsync<T>(T message);
+            }
         }
         namespace Wolverine.Http
         {

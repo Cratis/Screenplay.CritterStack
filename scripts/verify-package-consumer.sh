@@ -87,7 +87,8 @@ static class CandidateApi
             WolverineDiagnosticCodes.SlicePatternOmitted != "WOLVERINE0024" ||
             WolverineDiagnosticCodes.NativeEntryPointOmitted != "WOLVERINE0033" ||
             WolverineDiagnosticCodes.UnsafeSourceMapping != "WOLVERINE0034" ||
-            WolverineDiagnosticCodes.EventStoreOperationOmitted != "WOLVERINE0035")
+            WolverineDiagnosticCodes.EventStoreOperationOmitted != "WOLVERINE0035" ||
+            WolverineDiagnosticCodes.OutgoingMessagesUnresolved != "WOLVERINE0036")
         {
             throw new InvalidOperationException("The candidate diagnostic-code contract changed");
         }
