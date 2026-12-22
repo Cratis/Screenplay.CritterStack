@@ -102,6 +102,11 @@ public sealed class CritterStackScreenplayGenerator(
     /// <summary>
     /// Generates a Screenplay definition and its realization report from one analysis of the selected projects.
     /// </summary>
+    /// <remarks>
+    /// The definition also reports omitted artifacts and relationships that <c>Generate</c> does not report.
+    /// In a composed run, later facts with a repeated ID receive a suffix in the report only if no adapter input
+    /// refers to that ID and the generated source and diagnostic details are unchanged.
+    /// </remarks>
     /// <param name="projects">The project compilations to analyze together.</param>
     /// <param name="options">Generation options.</param>
     /// <returns>The generated definition and canonical report, or the definition and report refusal diagnostics.</returns>
@@ -110,13 +115,43 @@ public sealed class CritterStackScreenplayGenerator(
         CritterStackScreenplayOptions options)
     {
         var (generationOptions, snapshot, composition) = Analyze(projects, options, projects.All(_ => _.SourceContext is null));
-        return generator.GenerateReport(snapshot ?? composition!.ToSnapshot(), generationOptions, new());
+        return snapshot is not null
+            ? generator.GenerateReport(snapshot, generationOptions, new())
+            : GenerateComposedReport(composition!.ToSnapshot(), generationOptions);
     }
 
     internal GeneratedScreenplayDefinition GenerateCompatibility(
         IReadOnlyList<DotNetProjectCompilation> projects,
         CritterStackScreenplayOptions options) =>
         Generate(projects, options, useCompatibilityPlacement: true);
+
+    GenerationReportResult GenerateComposedReport(AdapterRunSnapshot snapshot, ScreenplayGenerationOptions options)
+    {
+        var original = generator.GenerateReport(snapshot, options, new());
+        if (!original.Refusals.Any(refusal => string.Equals(refusal.Code, GenerationDiagnosticCodes.DuplicateReportIdentity, StringComparison.Ordinal)) ||
+            ComposedAdapterRun.WithUniqueFactIds(snapshot) is not { } unique)
+        {
+            return original;
+        }
+
+        var retry = generator.GenerateReport(unique, options, new());
+
+        // Keep the refusal if changing IDs affected generation rather than just report identity.
+        return retry.Report is not null && HasSameOutcome(original.Definition, retry.Definition) ? retry : original;
+    }
+
+    static bool HasSameOutcome(GeneratedScreenplayDefinition original, GeneratedScreenplayDefinition retry)
+    {
+        if (!string.Equals(original.Source, retry.Source, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var key = (GenerationDiagnostic diagnostic) => (diagnostic.Code, diagnostic.Severity, diagnostic.Message, diagnostic.Subject, diagnostic.Source);
+        var originalDiagnostics = original.Diagnostics.ToLookup(key);
+        var retryDiagnostics = retry.Diagnostics.ToLookup(key);
+        return originalDiagnostics.Count == retryDiagnostics.Count && originalDiagnostics.All(group => group.Count() == retryDiagnostics[group.Key].Count());
+    }
 
     GeneratedScreenplayDefinition Generate(
         IReadOnlyList<DotNetProjectCompilation> projects,

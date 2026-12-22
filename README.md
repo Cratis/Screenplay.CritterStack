@@ -94,7 +94,9 @@ if (result.Report is not null)
 }
 ```
 
-Use `result.Definition` for the generated `.play` source and generation diagnostics. A report can be available even when generation reports errors. If report emission is refused, `result.Report` is `null` and `result.Refusals` explains why; the definition is still available. Write `CanonicalBytes` directly rather than serializing `Report` again.
+Use `result.Definition` for the generated `.play` source and generation diagnostics. `GenerateReport` can add warnings about omitted artifacts and relationships that `Generate` does not report. In a composed run, the first fact keeps its ID and later facts with the same ID get an ordinal suffix in the report, but only if no adapter input refers to that ID and the generated source and diagnostic details are unchanged.
+
+A report can be available even when generation reports errors. If report emission is refused, `result.Report` is `null` and `result.Refusals` explains why; the definition is still available. Write `CanonicalBytes` directly rather than serializing `Report` again.
 
 ## Compatibility fixtures
 
