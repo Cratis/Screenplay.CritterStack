@@ -85,7 +85,9 @@ internal static partial class WolverineFacts
         };
         if (!HasReadModelHandlerConsequences(scope, method, HasAutomationConsequences(automation)))
         {
-            AddHandlerChainConfigurationDiagnostics(scope, MethodSubject(scope.Project, method, "handler"), method);
+            var handlerSubject = MethodSubject(scope.Project, method, "handler");
+            AddHandlerChainConfigurationDiagnostics(scope, handlerSubject, method);
+            AddUnreadConsequenceDiagnostics(scope, method, handlerSubject);
             return;
         }
 
@@ -161,6 +163,7 @@ internal static partial class WolverineFacts
         AddEffectFacts(scope, commandSubject, shape, evidence);
         AddResolvedCompoundStageConsequences(scope, commandSubject, method, compoundStages);
         AddHandlerChainConfigurationDiagnostics(scope, commandSubject, method);
+        AddUnreadConsequenceDiagnostics(scope, method, commandSubject);
     }
 
     static void AddHandlerCommandFacts(WolverineFactScope scope, HandlerCommandPlan plan)
@@ -224,6 +227,7 @@ internal static partial class WolverineFacts
         AddDirectBusConsequences(emission, method, scope.Diagnostics, handler.BusConsequences);
         AddResolvedCompoundStageConsequences(scope, reactionSubject, method, handler.CompoundStages);
         AddHandlerChainConfigurationDiagnostics(scope, reactionSubject, method);
+        AddUnreadConsequenceDiagnostics(scope, method, reactionSubject);
     }
 
     static void AddReactionFacts(

@@ -19,8 +19,26 @@ public class an_unread_consequence_application : Specification
         }
         namespace JasperFx.Events
         {
-            public interface IEventStoreOperations
+            public interface IEventOperations
             {
+                void Append(System.Guid stream, params object[] events);
+                void StartStream(System.Guid stream, params object[] events);
+                void AppendOptimistic(System.Guid stream, params object[] events);
+            }
+            public interface IEventStream<T>
+            {
+                void AppendOne(object @event);
+                void AppendMany(params object[] events);
+            }
+            public interface IEventStoreOperations : IEventOperations
+            {
+                System.Threading.Tasks.Task<IEventStream<T>> FetchForWriting<T>(System.Guid id);
+                System.Threading.Tasks.Task<IEventStream<T>> FetchForExclusiveWriting<T>(System.Guid id);
+                System.Threading.Tasks.Task<IEventStream<T>> FetchManyForWriting<T>(System.Guid id);
+                System.Threading.Tasks.Task<T> FetchLatest<T>(System.Guid id);
+                System.Threading.Tasks.Task<T> AggregateStreamAsync<T>(System.Guid id);
+                System.Threading.Tasks.Task<object> LoadAsync(System.Guid id);
+                System.Threading.Tasks.Task<object> FetchStreamAsync(System.Guid id);
                 void ArchiveStream(System.Guid streamId);
                 System.Threading.Tasks.Task AppendExclusive(System.Guid streamId, params object[] events);
             }
@@ -34,6 +52,9 @@ public class an_unread_consequence_application : Specification
             public interface IDocumentSession
             {
                 Events.IEventStoreOperations Events { get; }
+                System.Threading.Tasks.Task SaveChangesAsync();
+                void Store<T>(T document);
+                void Delete<T>(T document);
             }
         }
         """;

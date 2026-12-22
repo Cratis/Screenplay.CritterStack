@@ -73,7 +73,7 @@ public class when_an_entry_point_writes_with_an_unread_event_store_operation : g
     [InlineData("Unread/AppendEndpoint.cs", 8)]
     void should_report_the_unread_operation_once_at_the_call(string path, int line)
     {
-        var diagnostics = _result.Diagnostics.Where(diagnostic => diagnostic.Code == "WOLVERINE0035" && diagnostic.Source?.Path == path).ToArray();
+        var diagnostics = _result.Diagnostics.Where(diagnostic => diagnostic.Code == WolverineDiagnosticCodes.EventStoreOperationOmitted && diagnostic.Source?.Path == path).ToArray();
         diagnostics.Length.ShouldEqual(1);
         diagnostics[0].Source!.StartLine.ShouldEqual(line);
     }

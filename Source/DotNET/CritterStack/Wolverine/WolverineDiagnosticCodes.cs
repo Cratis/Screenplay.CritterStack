@@ -181,4 +181,9 @@ public static class WolverineDiagnosticCodes
     /// Applicable authored Wolverine source could not be mapped to a stable source identity.
     /// </summary>
     public const string UnsafeSourceMapping = "WOLVERINE0034";
+
+    /// <summary>
+    /// A message handler or HTTP endpoint writes to the event store through an operation that is not represented.
+    /// </summary>
+    public const string EventStoreOperationOmitted = "WOLVERINE0035";
 }
