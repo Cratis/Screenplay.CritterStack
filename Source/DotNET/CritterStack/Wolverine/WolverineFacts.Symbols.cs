@@ -15,7 +15,7 @@ internal static partial class WolverineFacts
         DotNetSymbols.HasAttribute(symbol, WellKnownTypes.WolverineLegacyIgnoreAttribute);
 
     // Reflection finds the attribute on an overridden method too.
-    static bool IsIgnoredMethod(IMethodSymbol method)
+    internal static bool IsIgnoredMethod(IMethodSymbol method)
     {
         for (var current = method; current is not null; current = current.OverriddenMethod)
         {

@@ -94,6 +94,19 @@ static class WolverineSagaFacts
          DotNetSubjectIds.MetadataName(attribute.AttributeClass.OriginalDefinition) == WellKnownTypes.WolverineLegacyIgnoreAttribute) &&
         IsAuthoredOrMetadataAttribute(attribute, project));
 
+    internal static bool IsIgnoredMethod(IMethodSymbol method, DotNetProjectCompilation project)
+    {
+        for (var current = method; current is not null; current = current.OverriddenMethod)
+        {
+            if (IsIgnored(current, project))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     internal static bool IsPublicAuthoredMember(ISymbol member, DotNetProjectCompilation project) =>
         !member.IsStatic &&
         member.DeclaredAccessibility == Accessibility.Public &&
@@ -129,7 +142,8 @@ static class WolverineSagaFacts
         type.Locations.Any(location => IsAuthoredSourceLocation(location, project)) &&
         !IsIgnored(type, project) &&
         IsSagaType(type, project) &&
-        discovery.Includes(type);
+        discovery.Includes(type) &&
+        (!WolverineFacts.InheritsIgnore(type) || discovery.IncludesExplicitly(type));
 
     static void AddSagaFacts(
         WolverineSagaFactScope scope,

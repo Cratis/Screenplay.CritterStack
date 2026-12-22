@@ -69,7 +69,7 @@ internal static partial class WolverineFacts
          MessageElementType(request.Type) is { } requestType &&
          !WolverineSagaTypes.IsSagaState(requestType, project));
 
-    static bool InheritsIgnore(INamedTypeSymbol type)
+    internal static bool InheritsIgnore(INamedTypeSymbol type)
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {

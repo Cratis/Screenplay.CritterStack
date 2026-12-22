@@ -254,6 +254,7 @@ internal static partial class WolverineDcb
         DotNetProjectCompilation project) =>
         method.DeclaredAccessibility == Accessibility.Public &&
         method.MethodKind == MethodKind.Ordinary &&
+        !WolverineFacts.IsIgnoredMethod(method) &&
         _companionNames.Contains(method.Name, StringComparer.Ordinal) &&
         IsExactQueryReturn(method.ReturnType) &&
         ParametersCorrelate(method, handler, request) &&
