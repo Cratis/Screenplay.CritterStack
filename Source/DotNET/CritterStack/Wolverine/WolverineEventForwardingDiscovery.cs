@@ -87,7 +87,8 @@ static class WolverineEventForwardingDiscovery
     }
 
     static bool IsTransformation(IMethodSymbol method, string owner) =>
-        method.Name == "TransformedTo" && owner == WellKnownTypes.WolverineEventForwardingTransform;
+        method.Name == "TransformedTo" &&
+        (owner == WellKnownTypes.WolverineEventForwardingTransform || owner == WellKnownTypes.WolverineMartenEventForwardingTransform);
 
     static bool HasTransformParent(InvocationExpressionSyntax invocation, SemanticModel model) =>
         invocation.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax parent } &&
@@ -145,7 +146,9 @@ static class WolverineEventForwardingDiscovery
         owner == WellKnownTypes.WolverineOptionsMartenExtensions || owner == WellKnownTypes.WolverineAncillaryMartenExtensions;
 
     static bool IsForwardingOwner(string owner) =>
-        owner == WellKnownTypes.WolverineMartenIntegration || owner == WellKnownTypes.WolverineEventForwarding;
+        owner == WellKnownTypes.WolverineMartenIntegration ||
+        owner == WellKnownTypes.WolverineEventForwarding ||
+        owner == WellKnownTypes.WolverineMartenEventForwarding;
 
     static string Name(ITypeSymbol type) => type.ToDisplayString();
 

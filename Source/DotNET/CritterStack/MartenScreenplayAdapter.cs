@@ -107,7 +107,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         var declared = artifacts.Where(key => key.Kind == ArtifactKind.Concept).Select(key => key.Subject).ToHashSet();
         var closure = DotNetCompositeTypeFacts.EmitForArtifacts(roots, declared, context, contribution);
         var yielded = ConceptOnlyPoliciesOnComposites(contribution.Facts, closure.Facts);
-        return EnumConceptFacts.AddToNative(context, contribution with
+        return CritterStackEnumConcepts.AddToAtomic(context, contribution with
         {
             Facts = [.. contribution.Facts.Where(fact => !yielded.Contains(fact.Id) && !SupportsYielded(fact, yielded)), .. closure.Facts],
             Diagnostics = [.. contribution.Diagnostics, .. closure.Diagnostics]
