@@ -25,7 +25,7 @@ internal static partial class WolverineFacts
         WithEntryPoint
     }
 
-    static void EmitNativeDeleteHandler(
+    static bool EmitNativeDeleteHandler(
         WolverineFactScope scope,
         DotNetAnalysisContext context,
         IMethodSymbol method,
@@ -34,18 +34,19 @@ internal static partial class WolverineFacts
         var request = RequestParameter(method, scope.Project);
         if (request?.Type is not INamedTypeSymbol requestType || !IsStandaloneHandler(scope, method, requestType))
         {
-            return;
+            return false;
         }
 
         var support = DeleteHandlerSupport(scope, method);
         if (support == DocumentCallSupport.Unsupported ||
             !HasOnlyDocumentEffects(scope.Project, DiscoverStateChangeShape(method, request, requestType, scope, isHttpEndpoint: false)))
         {
-            return;
+            return false;
         }
 
         var handler = new NativeDeleteHandler(method, requestType, support == DocumentCallSupport.WithEntryPoint);
         AnalyzeWithSlicePattern(scope, method, null, owned => AddNativeDeleteHandlerFacts(owned, context, handler, validation));
+        return true;
     }
 
     static bool IsStandaloneHandler(WolverineFactScope scope, IMethodSymbol method, INamedTypeSymbol requestType) =>
