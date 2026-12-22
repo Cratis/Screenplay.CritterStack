@@ -67,10 +67,7 @@ internal static partial class WolverineFacts
             var methods = current.GetMembers().OfType<IMethodSymbol>().ToArray();
             if (!IsFrameworkType(current))
             {
-                foreach (var method in methods.Where(method =>
-                             method is { DeclaredAccessibility: Accessibility.Public, MethodKind: MethodKind.Ordinary, IsStatic: false, IsGenericMethod: false } &&
-                             !IsIgnored(method) &&
-                             !declared.Exists(other => HasSameSignature(other, method))))
+                foreach (var method in methods.Where(method => IsInheritable(method) && !declared.Exists(other => HasSameSignature(other, method))))
                 {
                     yield return method;
                 }
@@ -79,6 +76,10 @@ internal static partial class WolverineFacts
             declared.AddRange(methods);
         }
     }
+
+    static bool IsInheritable(IMethodSymbol method) =>
+        method is { DeclaredAccessibility: Accessibility.Public, MethodKind: MethodKind.Ordinary, IsStatic: false, IsGenericMethod: false } &&
+        !IsIgnored(method);
 
     static bool HasSameSignature(IMethodSymbol first, IMethodSymbol second) =>
         string.Equals(first.Name, second.Name, StringComparison.Ordinal) &&
