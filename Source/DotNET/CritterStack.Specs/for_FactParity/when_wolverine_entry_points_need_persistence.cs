@@ -8,16 +8,6 @@ public class when_wolverine_entry_points_need_persistence : given.a_native_http_
 {
     const string Application =
         """
-        namespace Wolverine
-        {
-            public abstract class Saga;
-        }
-        namespace Wolverine.Persistence
-        {
-            public interface IStorageAction<T>;
-            [System.AttributeUsage(System.AttributeTargets.Parameter)]
-            public sealed class EntityAttribute : System.Attribute;
-        }
         namespace Wolverine.Http
         {
             public sealed class WolverineGetAttribute(string route) : System.Attribute;
@@ -34,25 +24,9 @@ public class when_wolverine_entry_points_need_persistence : given.a_native_http_
             [Wolverine.WolverineIgnore]
             public sealed class Ignored;
             public sealed record Account(System.Guid Id);
-            public sealed record StartOrder(System.Guid Id);
-            public sealed record Touch(System.Guid AccountId);
-            public sealed record Remove(System.Guid Id);
             public sealed record Open(System.Guid Id);
             public sealed record Append(System.Guid Id);
             public sealed record Recorded(System.Guid Id);
-            public sealed class OrderSaga : Wolverine.Saga
-            {
-                public System.Guid Id { get; set; }
-                public void Start(StartOrder command) => Id = command.Id;
-            }
-            public static class TouchHandler
-            {
-                public static void Handle(Touch command, [Wolverine.Persistence.Entity] Account account) { }
-            }
-            public static class RemoveHandler
-            {
-                public static Wolverine.Persistence.IStorageAction<Account> Handle(Remove command) => null!;
-            }
             public static class AccountAggregateHandler
             {
                 public static Recorded Handle(Open command, Account account) => new(command.Id);
@@ -73,8 +47,8 @@ public class when_wolverine_entry_points_need_persistence : given.a_native_http_
 
     IEnumerable<GenerationDiagnostic> Omissions => Native.Diagnostics.Where(_ => _.Code == WolverineFacts.NativeHttpCommandOmittedCode);
 
-    [Fact] void should_report_each_entry_point_once() => Omissions.Count().ShouldEqual(6);
-    [Fact] void should_report_distinct_subjects() => Omissions.Select(_ => _.Subject).Distinct().Count().ShouldEqual(6);
+    [Fact] void should_report_each_entry_point_once() => Omissions.Count().ShouldEqual(3);
+    [Fact] void should_report_distinct_subjects() => Omissions.Select(_ => _.Subject).Distinct().Count().ShouldEqual(3);
     [Fact] void should_locate_every_omission() => Omissions.All(_ => _.Source is not null).ShouldBeTrue();
     [Fact] void should_emit_no_partial_facts() => Native.Facts.ShouldBeEmpty();
     [Fact] void should_be_admitted_by_the_real_runner() => IsAdmitted.ShouldBeTrue();

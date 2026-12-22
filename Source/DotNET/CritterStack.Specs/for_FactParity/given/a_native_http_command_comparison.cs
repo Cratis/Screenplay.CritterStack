@@ -30,7 +30,7 @@ public abstract class a_native_http_command_comparison : Specification
         namespace Wolverine.Persistence.EventSourcing
         {
             [System.AttributeUsage(System.AttributeTargets.Parameter)]
-            public sealed class ReadModelAttribute : System.Attribute;
+            public class ReadModelAttribute : System.Attribute;
         }
         namespace Wolverine.Http
         {

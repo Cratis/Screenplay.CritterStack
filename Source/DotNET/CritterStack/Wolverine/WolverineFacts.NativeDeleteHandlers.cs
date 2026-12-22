@@ -167,7 +167,10 @@ internal static partial class WolverineFacts
         if (!scope.Facts.OfType<ArtifactDeclarationFact>().Any(fact => fact.Id == declaration.Id))
         {
             scope.Facts.Add(declaration);
-            scope.Facts.AddRange(NativeTypedCommandMembers(context, key, requestType, evidence));
+            foreach (var member in NativeTypedCommandMembers(context, key, requestType, evidence))
+            {
+                AddNativeFact(scope.Facts, member);
+            }
         }
 
         var placement = CritterStackSourcePlacement.CompatibilityPlacement(project, scope.Options, requestType.Name, requestType.Name, GenerationSliceKind.StateChange);

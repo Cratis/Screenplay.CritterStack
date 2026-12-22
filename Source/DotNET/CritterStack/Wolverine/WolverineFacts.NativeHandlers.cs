@@ -4,14 +4,27 @@
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 /// <summary>
-/// Source-native emission of message handlers without persistence. Handlers and sagas that need persistence are reported, never dropped.
+/// Source-native emission of sagas and of message handlers with supported consequences. What cannot be emitted yet is reported, never dropped.
 /// </summary>
 internal static partial class WolverineFacts
 {
+    // The native contribution is deliberately partial; everything it cannot yet represent completely is reported, never silently dropped.
+    internal static GenerationDiagnostic NativeOmitted(string subjectDescription, SourceRange? source, SubjectId subject) => new()
+    {
+        Code = NativeHttpCommandOmittedCode,
+        Severity = GenerationDiagnosticSeverity.Warning,
+        Outcome = GenerationDiagnosticOutcome.Unsupported,
+        Message = $"{subjectDescription} and is not yet emitted by the native Wolverine contribution",
+        Source = source,
+        Subject = subject
+    };
+
     static void EmitNativeHandler(
         WolverineFactScope scope,
         DotNetAnalysisContext context,
@@ -30,7 +43,7 @@ internal static partial class WolverineFacts
 
             var shape = DiscoverStateChangeShape(method, request, requestType, scope, isHttpEndpoint: false);
             var stages = WolverineCompoundStages.StagesFor(method, requestType, scope);
-            if (NeedsPersistence(scope, shape) || stages.Any(stage => StageNeedsPersistence(scope, stage)))
+            if (HasUnsupportedPersistence(scope, shape, request) || stages.Any(stage => StageNeedsPersistence(scope, stage)))
             {
                 RememberOmittedCommand(scope, shape, requestType, omittedCommands);
                 scope.Diagnostics.Add(NativeOmitted(
@@ -44,22 +57,274 @@ internal static partial class WolverineFacts
         AnalyzeWithSlicePattern(scope, method, null, owned => AnalyzeHandler(owned, method, validation));
     }
 
-    static bool NeedsPersistence(WolverineFactScope scope, StateChangeShape shape) =>
-        !HasNoPersistenceEffects(shape, scope.Project) ||
-        HasDocumentPersistence(shape.Method, scope.Project) ||
-        HasMartenOperations(scope, shape.Method) ||
-        HasEventSourcingShape(shape) ||
-        shape.Method.Parameters.Any(parameter => IsStateInputParameter(parameter, scope.Project)) ||
-        shape.Aggregate is not null ||
-        shape.StreamBindings.Count > 0 ||
-        shape.ReturnConsequences.Any(consequence => consequence.MartenOperation is not null ||
-            consequence.Kind is WolverineReturnConsequenceKind.PersistenceOperation or WolverineReturnConsequenceKind.SagaState);
+    static bool HasUnsupportedPersistence(
+        WolverineFactScope scope,
+        StateChangeShape shape,
+        IParameterSymbol? request,
+        HttpEndpoint? endpoint = null)
+    {
+        var project = scope.Project;
+        if (HasUnsupportedPersistenceApi(scope, shape.Method) ||
+            shape.Method.Parameters.Any(parameter => HasUnsupportedBoundary(parameter, project)) ||
+            shape.ReturnConsequences.Any(IsUnsupportedPersistenceReturn))
+        {
+            return true;
+        }
+
+        return NeedsEventSourcingProof(shape, project) && !HasNativeEventSourcingProof(scope, shape, request, endpoint);
+    }
+
+    static bool NeedsEventSourcingProof(StateChangeShape shape, DotNetProjectCompilation project) =>
+        HasEventSourcingShape(shape) || IsAggregateWorkflow(shape.Method) || !HasNoProducedEvents(shape) ||
+        shape.AppendDiscovery.HasDirectWrite || shape.Aggregate is not null ||
+        shape.Method.Parameters.Any(parameter => IsAggregateParameter(parameter) || IsUnsupportedStateInput(parameter, project));
+
+    static bool HasNativeEventSourcingProof(
+        WolverineFactScope scope,
+        StateChangeShape shape,
+        IParameterSymbol? request,
+        HttpEndpoint? endpoint)
+    {
+        var project = scope.Project;
+        if ((endpoint is not null && !HasExactCommandVerb(endpoint, project)) ||
+            HasUnsupportedEventSources(shape) || !HasOnlyProvedEventOperations(shape, project))
+        {
+            return false;
+        }
+
+        if (shape.Method.Parameters.Any(parameter => WolverineDcb.HasAttributedParameter(parameter, project)))
+        {
+            return endpoint is null && HasNativeDcbProof(scope, shape, request);
+        }
+
+        if (shape.Method.Parameters.Any(parameter => WolverineEventStreams.IsEventStream(parameter.Type)))
+        {
+            return HasNativeStreamProof(shape, project);
+        }
+
+        return HasNativeDeciderProof(shape, request, project, isHttpEndpoint: endpoint is not null);
+    }
+
+    static bool HasUnsupportedEventSources(StateChangeShape shape) =>
+        shape.FetchedBindings.Count > 0 || shape.SessionAppends.Count > 0 || shape.BodyEvents.Length > 0 ||
+        shape.Yields.Count > 0 || shape.AppendDiscovery.Unresolved.Count > 0 ||
+        shape.Method.Parameters.Any(parameter => IsMartenType(parameter.Type));
+
+    static bool HasNativeStreamProof(StateChangeShape shape, DotNetProjectCompilation project) =>
+        shape.Aggregate is null && shape.ReturnEvents.Count == 0 && shape.AppendDiscovery.Appends.Count > 0 &&
+        shape.Method.Parameters.Where(parameter => IsAggregateParameter(parameter) || WolverineEventStreams.IsEventStream(parameter.Type))
+            .All(parameter => IsExactNativeType(parameter.Type, WellKnownTypes.JasperFxEventStream, project) &&
+                HasExactNativeAttribute(parameter, WellKnownTypes.WolverineWriteModelAttribute, project) &&
+                shape.ParameterBindings.Count(binding => binding.LoadsModel &&
+                    SymbolEqualityComparer.Default.Equals(binding.Parameter, parameter)) == 1);
+
+    static bool HasNativeDeciderProof(
+        StateChangeShape shape,
+        IParameterSymbol? request,
+        DotNetProjectCompilation project,
+        bool isHttpEndpoint)
+    {
+        if (shape.Aggregate is not { } aggregate || !IsAuthoredStateType(aggregate.Type, project) || shape.ReturnEvents.Count == 0 ||
+            shape.AppendDiscovery.HasDirectWrite)
+        {
+            return false;
+        }
+
+        var explicitState = shape.Method.Parameters.Where(IsAggregateParameter).ToArray();
+        if (explicitState.Length > 0)
+        {
+            return HasExactDeciderState(aggregate, explicitState, project) &&
+                (isHttpEndpoint || HasNativeDeciderAttribute(shape.Method, project));
+        }
+
+        return !isHttpEndpoint && HasNativeDeciderAttribute(shape.Method, project) &&
+            IsEligibleDeciderState(aggregate, request, project) &&
+            shape.Method.Parameters.Count(parameter => IsEligibleDeciderState(parameter, request, project)) == 1;
+    }
+
+    static bool HasExactDeciderState(
+        IParameterSymbol aggregate,
+        IParameterSymbol[] explicitState,
+        DotNetProjectCompilation project) =>
+        explicitState.Length == 1 && SymbolEqualityComparer.Default.Equals(explicitState[0], aggregate) &&
+        HasExactNativeAttribute(aggregate, WellKnownTypes.WolverineWriteModelAttribute, project);
+
+    static bool HasNativeDeciderAttribute(IMethodSymbol method, DotNetProjectCompilation project) =>
+        HasExactNativeAttribute(method, WellKnownTypes.WolverineAggregateHandlerAttribute, project) ||
+        HasExactNativeAttribute(method.ContainingType, WellKnownTypes.WolverineAggregateHandlerAttribute, project);
+
+    static bool IsEligibleDeciderState(IParameterSymbol parameter, IParameterSymbol? request, DotNetProjectCompilation project) =>
+        !SymbolEqualityComparer.Default.Equals(parameter, request) &&
+        !IsInfrastructureParameter(parameter.Type) && !IsStateInputParameter(parameter, project) &&
+        IsAuthoredStateType(parameter.Type, project);
+
+    static bool IsAuthoredStateType(ITypeSymbol type, DotNetProjectCompilation project) =>
+        IsSourceType(type) && WolverineSymbolAuthority.IsAuthoredOrMetadataSymbol(type, project);
+
+    static bool HasNativeDcbProof(WolverineFactScope scope, StateChangeShape shape, IParameterSymbol? request)
+    {
+        var project = scope.Project;
+        return request is not null && shape.Dcb is { IsBoundaryParameter: false, QueryResolved: true } dcb &&
+            HasExactNativeAttribute(dcb.Parameter, WellKnownTypes.WolverineDcbModelAttribute, project) &&
+            IsNativeDcbCompanion(dcb.Companion, request, project) &&
+            !shape.Method.Parameters.Any(parameter => IsAggregateParameter(parameter) || WolverineEventStreams.IsEventStream(parameter.Type)) &&
+            !shape.AppendDiscovery.HasDirectWrite && !HasUnsupportedPersistenceApi(scope, dcb.Companion) &&
+            shape.Method.ContainingType.GetMembers().OfType<IMethodSymbol>()
+                .Count(method => IsNativeDcbCompanion(method, request, project)) == 1;
+    }
+
+    static bool IsNativeDcbCompanion(IMethodSymbol method, IParameterSymbol request, DotNetProjectCompilation project) =>
+        method.DeclaredAccessibility == Accessibility.Public && method.MethodKind == MethodKind.Ordinary &&
+        IsDcbCompanionName(method.Name) &&
+        IsExactNativeType(WolverineReturnTypes.UnwrapTask(method.ReturnType), WellKnownTypes.JasperFxEventTagQuery, project) &&
+        method.Parameters.Count(parameter => SymbolEqualityComparer.Default.Equals(parameter.Type, request.Type)) == 1 &&
+        WolverineMethodSyntax.Declarations(method, project).Any();
+
+    static bool IsDcbCompanionName(string name) =>
+        string.Equals(name, "Before", StringComparison.Ordinal) || string.Equals(name, "BeforeAsync", StringComparison.Ordinal) ||
+        string.Equals(name, "Load", StringComparison.Ordinal) || string.Equals(name, "LoadAsync", StringComparison.Ordinal);
+
+    static bool HasOnlyProvedEventOperations(StateChangeShape shape, DotNetProjectCompilation project) =>
+        WolverineMethodSyntax.Declarations(shape.Method, project).All(declaration =>
+            !declaration.Declaration.DescendantNodes().OfType<YieldStatementSyntax>().Any() &&
+            declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().All(invocation =>
+                IsProvedEventOperation(declaration.SemanticModel, invocation, shape, project)) &&
+            (shape.Dcb is null || !declaration.Declaration.DescendantNodes().OfType<ExpressionSyntax>().Any(expression =>
+                IsDcbPersistenceWrapper(declaration.SemanticModel.GetTypeInfo(expression).Type, project))));
+
+    static bool IsProvedEventOperation(
+        SemanticModel model,
+        InvocationExpressionSyntax syntax,
+        StateChangeShape shape,
+        DotNetProjectCompilation project)
+    {
+        if (model.GetOperation(syntax) is not IInvocationOperation invocation)
+        {
+            return !IsStreamAppendName(syntax.Expression switch
+            {
+                MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+                MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
+                SimpleNameSyntax name => name.Identifier.ValueText,
+                _ => null
+            });
+        }
+
+        var called = invocation.TargetMethod;
+        if (IsStreamAppendName(called.Name))
+        {
+            return IsExactNativeType(called.ContainingType, WellKnownTypes.JasperFxEventStream, project) &&
+                WolverineEventStreams.IsExactAppend(invocation, project) &&
+                shape.AppendDiscovery.Appends.Any(append => append.Binding.Parameter is not null &&
+                    append.Source == CritterStackSource.RangeForProject(syntax.GetLocation(), project));
+        }
+
+        return !IsMartenType((called.ReducedFrom ?? called).ContainingType) &&
+            !IsPersistenceAppend(syntax, model) &&
+            !string.Equals(called.Name, "FetchForWriting", StringComparison.Ordinal) &&
+            !string.Equals(called.Name, "FetchManyForWriting", StringComparison.Ordinal);
+    }
+
+    static bool IsStreamAppendName(string? name) =>
+        string.Equals(name, "AppendOne", StringComparison.Ordinal) || string.Equals(name, "AppendMany", StringComparison.Ordinal);
+
+    static bool IsDcbPersistenceWrapper(ITypeSymbol? type, DotNetProjectCompilation project) =>
+        IsExactNativeType(type, WellKnownTypes.WolverineEventsToAppend, project) ||
+        IsExactNativeType(type, WellKnownTypes.WolverineEvents, project);
+
+    static bool HasExactCommandVerb(HttpEndpoint endpoint, DotNetProjectCompilation project)
+    {
+        var name = endpoint.Verb switch
+        {
+            "POST" => "Wolverine.Http.WolverinePostAttribute",
+            "PUT" => "Wolverine.Http.WolverinePutAttribute",
+            "PATCH" => "Wolverine.Http.WolverinePatchAttribute",
+            "DELETE" => "Wolverine.Http.WolverineDeleteAttribute",
+            "HEAD" => "Wolverine.Http.WolverineHeadAttribute",
+            "OPTIONS" => "Wolverine.Http.WolverineOptionsAttribute",
+            _ => null
+        };
+        if (name is null)
+        {
+            return false;
+        }
+
+        // A second verb-like attribute could be the one that supplied the shared endpoint's route.
+        var verbAttributes = endpoint.Method.GetAttributes().Where(attribute => IsEndpointAttribute(attribute.AttributeClass)).ToArray();
+        return verbAttributes.Length == 1 && IsExactAuthoredAttribute(verbAttributes[0], name, project);
+    }
+
+    static bool IsEndpointAttribute(INamedTypeSymbol? type) => type is not null &&
+        (DotNetSymbols.IsOrInheritsFrom(type, WellKnownTypes.WolverineHttpMethodAttribute) ||
+         (string.Equals(type.ContainingNamespace.ToDisplayString(), "Wolverine.Http", StringComparison.Ordinal) &&
+          type.Name.StartsWith("Wolverine", StringComparison.Ordinal) && type.Name.EndsWith("Attribute", StringComparison.Ordinal)));
+
+    static bool HasExactNativeAttribute(ISymbol symbol, string metadataName, DotNetProjectCompilation project) =>
+        symbol.GetAttributes().Any(attribute => IsExactAuthoredAttribute(attribute, metadataName, project));
+
+    static bool IsExactAuthoredAttribute(AttributeData attribute, string metadataName, DotNetProjectCompilation project) =>
+        attribute.ApplicationSyntaxReference?.SyntaxTree is { } tree && project.AuthoredSyntaxTrees.Contains(tree) &&
+        !DotNetGeneratedSource.IsGenerated(tree) && IsExactNativeType(attribute.AttributeClass, metadataName, project);
+
+    static bool IsExactNativeType(ITypeSymbol? type, string metadataName, DotNetProjectCompilation project) =>
+        type is INamedTypeSymbol named && project.Compilation.GetTypeByMetadataName(metadataName) is { } expected &&
+        SymbolEqualityComparer.Default.Equals(named.OriginalDefinition, expected) &&
+        WolverineSymbolAuthority.IsAuthoredOrMetadataSymbol(expected, project);
+
+    static bool IsMartenType(ITypeSymbol type)
+    {
+        var @namespace = type.ContainingNamespace?.ToDisplayString() ?? string.Empty;
+        return CritterStackAdapterProbe.IsMartenApi(@namespace) || CritterStackAdapterProbe.IsIntegrationApi(@namespace);
+    }
+
+    static bool HasUnsupportedBoundary(IParameterSymbol parameter, DotNetProjectCompilation project) =>
+        IsExactNativeType(parameter.Type, WellKnownTypes.JasperFxEventBoundary, project) ||
+        (parameter.Type is INamedTypeSymbol named && named.AllInterfaces.Any(type =>
+            IsExactNativeType(type, WellKnownTypes.JasperFxEventBoundary, project))) ||
+        (!IsStateInputParameter(parameter, project) &&
+            WolverineReadModelParameters.AttributeFor(parameter.Type, project, WellKnownTypes.JasperFxBoundaryAggregateAttribute) is not null);
+
+    static bool IsUnsupportedStateInput(IParameterSymbol parameter, DotNetProjectCompilation project) =>
+        WolverineDcb.HasAttributedParameter(parameter, project) || WolverineEventStreams.IsEventStream(parameter.Type);
+
+    static bool IsUnsupportedPersistenceReturn(WolverineReturnConsequence consequence) =>
+        consequence.MartenOperation is not null ||
+        consequence.Kind is WolverineReturnConsequenceKind.PersistenceOperation or WolverineReturnConsequenceKind.SagaState ||
+        (consequence.Type is INamedTypeSymbol type && WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineMartenOp));
+
+    static bool HasUnsupportedPersistenceApi(WolverineFactScope scope, IMethodSymbol method) =>
+        HasDocumentPersistence(method, scope.Project) ||
+        HasMartenOperations(scope, method) ||
+        HasMartenAttribute(method) ||
+        HasMartenAttribute(method.ContainingType) ||
+        method.Parameters.Any(HasMartenAttribute) ||
+        WolverineMethodSyntax.Declarations(method, scope.Project).Any(declaration =>
+            declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(invocation =>
+                declaration.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol called &&
+                CritterStackAdapterProbe.IsIntegrationApi((called.ReducedFrom ?? called).ContainingNamespace.ToDisplayString())));
+
+    static bool HasMartenAttribute(ISymbol symbol) =>
+        symbol.GetAttributes().Any(attribute => IsMartenAttribute(attribute.AttributeClass));
+
+    static bool IsMartenAttribute(INamedTypeSymbol? attributeType)
+    {
+        for (var type = attributeType; type is not null; type = type.BaseType)
+        {
+            if (CritterStackAdapterProbe.IsIntegrationApi(type.ContainingNamespace.ToDisplayString()))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     static bool StageNeedsPersistence(WolverineFactScope scope, WolverineCompoundStage stage) =>
         HasDocumentPersistence(stage.Method, scope.Project) ||
         DocumentDeletes(stage.Method, scope.Project).Any() ||
         HasMartenOperations(scope, stage.Method) ||
-        stage.Method.Parameters.Any(parameter => IsStateInputParameter(parameter, scope.Project));
+        HasExactNativeAttribute(stage.Method, WellKnownTypes.WolverineAggregateHandlerAttribute, scope.Project) ||
+        stage.Method.Parameters.Any(parameter => IsStateInputParameter(parameter, scope.Project) ||
+            IsUnsupportedStateInput(parameter, scope.Project) || HasUnsupportedBoundary(parameter, scope.Project));
 
     // An endpoint forwarding to a handler that would own this command must still defer to it, although the command is not emitted yet.
     static void RememberOmittedCommand(
@@ -83,27 +348,9 @@ internal static partial class WolverineFacts
         }
     }
 
-    static void ReportNativeSagas(WolverineFactScope scope, WolverineHandlerDiscoveryPolicy policy)
+    static void EmitNativeSagas(WolverineFactScope scope, DotNetAnalysisContext context, WolverineHandlerDiscoveryPolicy policy)
     {
-        // The saga facts are discarded, so no backend resolver is needed and every recognised saga is observed.
-        var sagas = WolverineSagaFacts.Discover(scope.Project, scope.Adapter, scope.Subjects, policy);
+        var sagas = WolverineSagaFacts.Discover(scope.Project, scope.Adapter, scope.Subjects, policy, scope.Resolver, new(context, scope.Facts));
         scope.Diagnostics.AddRange(sagas.Diagnostics);
-        foreach (var saga in sagas.Facts.OfType<ArtifactFact>()
-                     .Where(fact => fact.Definition.Key.Kind == ArtifactKind.Saga)
-                     .DistinctBy(fact => fact.Definition.Key.Subject))
-        {
-            scope.Diagnostics.Add(NativeOmitted($"Saga '{saga.Definition.Name}' needs persistence", saga.Evidence.Source, saga.Definition.Key.Subject));
-        }
     }
-
-    // The native contribution is deliberately partial; everything it cannot yet represent completely is reported, never silently dropped.
-    static GenerationDiagnostic NativeOmitted(string subjectDescription, SourceRange? source, SubjectId subject) => new()
-    {
-        Code = NativeHttpCommandOmittedCode,
-        Severity = GenerationDiagnosticSeverity.Warning,
-        Outcome = GenerationDiagnosticOutcome.Unsupported,
-        Message = $"{subjectDescription} and is not yet emitted by the native Wolverine contribution",
-        Source = source,
-        Subject = subject
-    };
 }

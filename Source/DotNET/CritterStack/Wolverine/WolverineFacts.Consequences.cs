@@ -343,7 +343,8 @@ internal static partial class WolverineFacts
         var file = SourceFileOf(messageType, emission.Project);
         if (emission.NativeContext is { } context)
         {
-            DeclareNativeArtifact(emission.Facts, context, new(messageKey, messageType.Name, file, messageType, emission.Evidence));
+            var authored = emission.SagaAnalysis ? AuthoredMessageProperties(messageType, emission.Project) : null;
+            DeclareNativeArtifact(emission.Facts, context, new(messageKey, messageType.Name, file, messageType, emission.Evidence, authored));
         }
         else
         {
@@ -423,7 +424,8 @@ internal static partial class WolverineFacts
         Evidence = context.Evidence,
         Facts = context.Facts,
         Ownership = context.Ownership,
-        SagaAnalysis = true
+        SagaAnalysis = true,
+        NativeContext = context.NativeContext
     };
 
     sealed class MessageEmission

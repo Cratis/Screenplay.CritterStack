@@ -240,6 +240,8 @@ internal static partial class WolverineFacts
 
 sealed class WolverineSagaEmissionContext
 {
+    public DotNetAnalysisContext? NativeContext { get; init; }
+
     public BackendOwnership Ownership { get; init; } = BackendOwnership.Legacy;
 
     public required DotNetProjectCompilation Project { get; init; }
