@@ -72,7 +72,7 @@ internal static partial class WolverineFacts
 
         diagnostics.AddRange(subjects.Diagnostics);
         facts.AddRange(CritterStackSourcePlacement.Derive(context, options, placements, diagnostics));
-        return EnumConceptFacts.AddTo(context, new AdapterContribution { Adapter = adapter, Facts = facts, Diagnostics = diagnostics });
+        return CritterStackEnumConcepts.AddTo(context, new AdapterContribution { Adapter = adapter, Facts = facts, Diagnostics = diagnostics });
     }
 
     static void EmitNativeCommands(

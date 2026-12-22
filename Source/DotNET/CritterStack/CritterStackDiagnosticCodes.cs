@@ -6,6 +6,10 @@ namespace Cratis.CritterStack.Screenplay;
 /// <summary>
 /// Defines stable diagnostics produced while analyzing source shared by the Marten and Wolverine conventions.
 /// </summary>
+/// <remarks>
+/// The enum codes 0001, 0002, 0003 and 0005 are the published equivalents of Generation's
+/// <c>DOTNETENUM0001</c>, <c>DOTNETENUM0002</c>, <c>DOTNETENUM0003</c> and <c>DOTNETENUM0005</c>.
+/// </remarks>
 public static class CritterStackDiagnosticCodes
 {
     /// <summary>

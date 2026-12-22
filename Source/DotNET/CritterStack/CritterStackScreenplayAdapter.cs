@@ -64,7 +64,7 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
             .ToHashSet();
         var observed = ConceptTypeReferenceBinder.ObserveFieldTypes(context, contribution, roots);
         var closure = DotNetCompositeTypeFacts.EmitForArtifacts(roots, declared, context, observed);
-        return EnumConceptFacts.AddTo(context, observed with
+        return CritterStackEnumConcepts.AddTo(context, observed with
         {
             Facts = [.. observed.Facts, .. closure.Facts],
             Diagnostics = [.. observed.Diagnostics, .. closure.Diagnostics]
