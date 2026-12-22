@@ -66,6 +66,20 @@ public class when_a_handler_inherits_its_method : given.an_unread_consequence_ap
         public class ImportEndpoint : ImportBase;
         """;
 
+    const string Hidden =
+        """
+        namespace Unread.Status;
+        public class StatusBase
+        {
+            [Wolverine.Http.WolverinePost("/status")]
+            public string Post() => "base";
+        }
+        public class StatusEndpoint : StatusBase
+        {
+            public new string Post() => "derived";
+        }
+        """;
+
     const string Saga =
         """
         namespace Unread.Renting;
@@ -93,6 +107,7 @@ public class when_a_handler_inherits_its_method : given.an_unread_consequence_ap
         ("Unread/Generic.cs", Generic),
         ("Unread/Levels.cs", Levels),
         ("Unread/Endpoint.cs", Endpoint),
+        ("Unread/Hidden.cs", Hidden),
         ("Unread/Saga.cs", Saga));
 
     void Because()
@@ -109,6 +124,7 @@ public class when_a_handler_inherits_its_method : given.an_unread_consequence_ap
     [InlineData("Unread/Generic.cs", "ProcessOrderHandler", "'Handle' from 'Processing'", 7)]
     [InlineData("Unread/Levels.cs", "LevelHandler", "'Consume', 'Handle' from 'MiddleBase', 'RootBase'", 12)]
     [InlineData("Unread/Endpoint.cs", "ImportEndpoint", "'Post' from 'ImportBase'", 8)]
+    [InlineData("Unread/Hidden.cs", "StatusEndpoint", "'Post' from 'StatusBase'", 7)]
     [InlineData("Unread/Saga.cs", "RentalSaga", "'Handle' from 'TimedSaga'", 10)]
     void should_report_the_derived_type_once(string path, string type, string inherited, int line)
     {

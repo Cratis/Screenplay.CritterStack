@@ -18,6 +18,12 @@ public class when_ordinary_compound_stages_are_analyzed : given.an_unread_conseq
 
             public static Wolverine.OutgoingMessages Before(Change command) => [new Changed(command.Id)];
 
+            [Wolverine.WolverineIgnore]
+            public static void Before(Change command, Marten.IDocumentSession session) => session.HardDelete(command);
+
+            [Wolverine.WolverineIgnore]
+            public static void Validate(Change command, Marten.IDocumentSession session) => session.HardDelete(command);
+
             public static void Handle(Change command, State state) { }
         }
         """;
