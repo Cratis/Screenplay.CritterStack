@@ -10,6 +10,11 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
+    // Reflection also finds attributes that derive from the ignore attribute.
+    internal static bool IsIgnoreAttribute(INamedTypeSymbol type) =>
+        DotNetSymbols.IsOrInheritsFrom(type, WellKnownTypes.WolverineIgnoreAttribute) ||
+        DotNetSymbols.IsOrInheritsFrom(type, WellKnownTypes.WolverineLegacyIgnoreAttribute);
+
     // Reflection finds the attribute on an overridden method too.
     internal static bool IsIgnoredMethod(IMethodSymbol method)
     {
@@ -25,8 +30,7 @@ internal static partial class WolverineFacts
     }
 
     static bool IsIgnored(ISymbol symbol) =>
-        DotNetSymbols.HasAttribute(symbol, WellKnownTypes.WolverineIgnoreAttribute) ||
-        DotNetSymbols.HasAttribute(symbol, WellKnownTypes.WolverineLegacyIgnoreAttribute);
+        symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type));
 
     static bool IsPublicSourceType(INamedTypeSymbol type, DotNetProjectCompilation project) =>
         type.DeclaredAccessibility == Accessibility.Public && type.Locations.Any(_ => IsAuthoredSourceLocation(_, project));

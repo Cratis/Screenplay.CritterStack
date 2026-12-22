@@ -15,13 +15,12 @@ internal static partial class WolverineFacts
         WolverineHandlerDiscoveryPolicy policy) =>
     [
         .. CandidateMethods(project, policy)
-            .Select(method => new WolverineSourceEntryPoint(method, EndpointFor(method)))
-            .Where(entry => entry.Endpoint is not null
-                ? !InheritsIgnore(entry.Method.ContainingType)
-                : IsHandler(entry.Method.ContainingType, entry.Method, policy))
+            .Select(method => new WolverineSourceEntryPoint(method, InheritsIgnore(method.ContainingType) ? null : EndpointFor(method)))
+            .Where(entry => entry.Endpoint is not null || IsHandler(entry.Method.ContainingType, entry.Method, policy))
     ];
 
-    // Explicit registration makes Wolverine look for handlers below an ignored base type, but not for endpoints.
+    // Explicit registration makes Wolverine look for handlers below an ignored base type, but not for endpoints. A handler
+    // method there stays a handler even when it declares a route.
     static IEnumerable<IMethodSymbol> CandidateMethods(DotNetProjectCompilation project, WolverineHandlerDiscoveryPolicy policy) =>
         new DotNetArtifactCatalog(project.Compilation).Types
             .Where(type => IsCandidateType(type, project) && (!InheritsIgnore(type) || policy.IncludesExplicitly(type)))

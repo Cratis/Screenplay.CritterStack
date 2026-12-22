@@ -89,23 +89,14 @@ static class WolverineSagaFacts
         DotNetMethodIdentity.DisplayName(method);
 
     internal static bool IsIgnored(ISymbol symbol, DotNetProjectCompilation project) => symbol.GetAttributes().Any(attribute =>
-        attribute.AttributeClass is not null &&
-        (DotNetSubjectIds.MetadataName(attribute.AttributeClass.OriginalDefinition) == WellKnownTypes.WolverineIgnoreAttribute ||
-         DotNetSubjectIds.MetadataName(attribute.AttributeClass.OriginalDefinition) == WellKnownTypes.WolverineLegacyIgnoreAttribute) &&
+        attribute.AttributeClass is { } type &&
+        WolverineFacts.IsIgnoreAttribute(type) &&
         IsAuthoredOrMetadataAttribute(attribute, project));
 
-    internal static bool IsIgnoredMethod(IMethodSymbol method, DotNetProjectCompilation project)
-    {
-        for (var current = method; current is not null; current = current.OverriddenMethod)
-        {
-            if (IsIgnored(current, project))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    // Only authored attributes count on the method itself. An overridden method can come from generated source.
+    internal static bool IsIgnoredMethod(IMethodSymbol method, DotNetProjectCompilation project) =>
+        IsIgnored(method, project) ||
+        (method.OverriddenMethod is { } overridden && WolverineFacts.IsIgnoredMethod(overridden));
 
     internal static bool IsPublicAuthoredMember(ISymbol member, DotNetProjectCompilation project) =>
         !member.IsStatic &&
