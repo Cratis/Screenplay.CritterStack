@@ -642,12 +642,7 @@ public class a_marten_configuration_variants_application : a_projection_events_s
         }
         """;
 
-    static readonly IReadOnlyList<MetadataReference> _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(_ => MetadataReference.CreateFromFile(_))
-    ];
+    static readonly IReadOnlyList<MetadataReference> _references = SharedPlatformReferences.All;
 
     protected AdapterContribution VariantContribution = null!;
 

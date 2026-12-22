@@ -72,7 +72,7 @@ public class when_method_properties_have_no_concept : Specification
             Name = "Methods",
             ProjectPath = "/workspace/Methods/Methods.csproj",
             SourceRoot = "/workspace",
-            Compilation = CSharpCompilation.Create("Methods", [tree, generated], ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path)), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)),
+            Compilation = CSharpCompilation.Create("Methods", [tree, generated], SharedPlatformReferences.All, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)),
             AuthoredSyntaxTrees = new HashSet<SyntaxTree> { tree }
         };
     }

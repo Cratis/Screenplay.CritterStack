@@ -7,12 +7,7 @@ public class a_critter_stack_source_context : Specification
 {
     static readonly Type _critterStackSource = typeof(CritterStackScreenplayAdapter).Assembly
         .GetType("Cratis.CritterStack.Screenplay.CritterStackSource", throwOnError: true);
-    static readonly IReadOnlyList<MetadataReference> _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(_ => MetadataReference.CreateFromFile(_))
-    ];
+    static readonly IReadOnlyList<MetadataReference> _references = SharedPlatformReferences.All;
 
     protected static SyntaxTree SourceTree(string source, string path) =>
         CSharpSyntaxTree.ParseText(source, path: path);

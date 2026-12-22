@@ -423,8 +423,7 @@ public class when_marten_and_wolverine_share_placements : given.a_wolverine_even
         return MetadataReference.CreateFromImage(image.ToArray());
     }
 
-    static IEnumerable<MetadataReference> PlatformReferences =>
-        ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    static IEnumerable<MetadataReference> PlatformReferences => SharedPlatformReferences.All;
 
     static DotNetProjectCompilation ProjectFor(string name, string? framework, string application, params MetadataReference[] references)
     {

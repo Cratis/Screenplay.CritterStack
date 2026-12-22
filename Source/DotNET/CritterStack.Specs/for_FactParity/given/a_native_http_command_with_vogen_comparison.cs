@@ -105,7 +105,7 @@ public abstract class a_native_http_command_with_vogen_comparison : a_native_htt
     static DotNetProjectCompilation Project()
     {
         var framework = CSharpSyntaxTree.ParseText($"{Framework}\n{ApplicationSource}", path: "/workspace/FactParity/Application.cs");
-        var platform = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+        var platform = SharedPlatformReferences.All.ToArray();
         using var sharedTypes = new MemoryStream();
         CSharpCompilation.Create(
             "Vogen.SharedTypes",
