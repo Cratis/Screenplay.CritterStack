@@ -11,6 +11,10 @@ public class an_unread_consequence_application : Specification
         {
             public class WolverineOptions;
             public interface ISideEffect;
+            public abstract class Saga
+            {
+                protected void MarkCompleted() { }
+            }
             public class OutgoingMessages : System.Collections.Generic.List<object>;
             public class DeliveryMessage<T>;
             public static class DeliveryMessageExtensions
@@ -21,6 +25,11 @@ public class an_unread_consequence_application : Specification
             {
                 System.Threading.Tasks.ValueTask PublishAsync<T>(T message);
             }
+        }
+        namespace Wolverine.Attributes
+        {
+            [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method)]
+            public class MiddlewareAttribute(params System.Type[] types) : System.Attribute;
         }
         namespace Wolverine.Marten
         {
