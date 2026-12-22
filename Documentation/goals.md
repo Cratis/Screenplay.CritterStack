@@ -72,6 +72,8 @@ The independent Wolverine adapter does not infer composite field types. A record
 
 `MartenScreenplayAdapter` requires Screenplay.Generation 0.44.0 or later.
 
+### Known divergence: atomic Marten composites and independent concepts
+
 When the atomic `MartenScreenplayAdapter` and an independent concept producer such as Vogen analyze the same authored type, Marten can nominate a composite field type while the other adapter nominates a concept. An atomic adapter cannot see another adapter's concepts. Generation therefore reports `GEN0098` for the type, and `GEN0047`, `GEN0051` and `GEN0040` for the member that uses it and the facts that depend on that member. In the parity fixture, the atomic graph contains the conflicting `Other.Status` composite and omits the `Order` document that uses it. The concept, the rest of the graph, and the printed source still match the compatibility result.
 
 The gap applies to any atomic roster, including `CritterStackScreenplayGenerator` called with atomic adapters such as `[marten, vogen]`, because the generator runs such a roster through the atomic adapter runner. Only the compatibility path, a roster with the combined `CritterStackScreenplayAdapter`, avoids it: that path passes the roster's concepts into its composite closure and declares only the concept. When the gap applies, generation reports failure (`IsSuccess` is `false`) even though the printed source is identical.
