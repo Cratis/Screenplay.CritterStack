@@ -18,7 +18,7 @@ internal static partial class WolverineFacts
         return (hasInstanceSession || hasStaticSession) && WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
             UsesThisAsValue(declaration.Declaration, declaration.SemanticModel) ||
             AuthoredMemberReferences(declaration.Declaration, declaration.SemanticModel, hierarchy).Any(target =>
-                target is not IMethodSymbol { IsStatic: true } helper || hasStaticSession && CanAccessStaticSession(helper, project, hierarchy)));
+                target is not IMethodSymbol { IsStatic: true } helper || (hasStaticSession && CanAccessStaticSession(helper, project, hierarchy))));
     }
 
     static IEnumerable<INamedTypeSymbol> SessionMemberHierarchy(INamedTypeSymbol type)
@@ -49,7 +49,7 @@ internal static partial class WolverineFacts
         INamedTypeSymbol[] hierarchy) =>
         declaration.DescendantNodes().OfType<ExpressionSyntax>()
             .Where(expression => expression is SimpleNameSyntax or ElementAccessExpressionSyntax or ElementBindingExpressionSyntax)
-            .Select(expression => (Expression: expression, Symbol: model.GetSymbolInfo(expression).Symbol))
+            .Select(expression => (Expression: expression, model.GetSymbolInfo(expression).Symbol))
             .Where(reference => reference.Symbol is { } member && IsAuthoredMember(member, hierarchy) &&
                 !IsUnderNameof(reference.Expression, model) && IsUnfollowedMemberUse(member, reference.Expression, model))
             .Select(reference => reference.Symbol!);
@@ -123,8 +123,8 @@ internal static partial class WolverineFacts
 
     static bool CanCapturePrimaryParameter(MemberDeclarationSyntax member, SemanticModel model) =>
         member is MethodDeclarationSyntax or BasePropertyDeclarationSyntax or ConstructorDeclarationSyntax ||
-        member is FieldDeclarationSyntax field && field.Declaration.Variables.Any(variable =>
-            model.GetDeclaredSymbol(variable) is IFieldSymbol { Type.TypeKind: TypeKind.Delegate });
+        (member is FieldDeclarationSyntax field && field.Declaration.Variables.Any(variable =>
+            model.GetDeclaredSymbol(variable) is IFieldSymbol { Type.TypeKind: TypeKind.Delegate }));
 
     // A static helper cannot access instance injection. On a type with static storage, only a helper
     // with no session references or calls to other authored members is proved not to use that storage.
