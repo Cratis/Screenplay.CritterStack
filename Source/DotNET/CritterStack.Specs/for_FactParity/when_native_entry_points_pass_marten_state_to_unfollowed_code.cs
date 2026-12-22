@@ -9,6 +9,12 @@ public class when_native_entry_points_pass_marten_state_to_unfollowed_code : giv
         public static class Helpers
         {
             public static readonly Marten.IDocumentSession Session = null!;
+            public static Marten.IDocumentSession Current { get; set; } = null!;
+            public sealed class Context { public Marten.IDocumentSession Session { get; set; } = null!; }
+            public static void Run(Context context) { }
+            public static void UseSessions(Marten.IDocumentSession[] sessions) { }
+            public static void Defer(System.Func<Marten.IDocumentSession> getSession) { }
+            public static void ArchiveCurrent(System.Guid id) => Current.Events.ArchiveStream(id);
             public static void Archive(Marten.IDocumentSession session, System.Guid id) => session.Events.ArchiveStream(id);
             public static void Use<T>(T value) { }
             public static void Invoke(System.Action<System.Guid> action) { }
@@ -22,6 +28,12 @@ public class when_native_entry_points_pass_marten_state_to_unfollowed_code : giv
     [InlineData("Helpers.Invoke(Helpers.Session.Events.ArchiveStream);")]
     [InlineData("var events = session.Events; System.Action<System.Guid> archive = events.ArchiveStream; Helpers.Use(archive);")]
     [InlineData("session.ArchiveOrder(command.Id);")]
+    [InlineData("Helpers.Run(new Helpers.Context { Session = session });")]
+    [InlineData("Helpers.Use(new[] { session });")]
+    [InlineData("Helpers.UseSessions([session]);")]
+    [InlineData("Helpers.Use(new { session });")]
+    [InlineData("Helpers.Defer(() => session);")]
+    [InlineData("Helpers.Current = session; Helpers.ArchiveCurrent(command.Id);")]
     void should_omit_handler_and_post_endpoint_instead_of_emitting_partial_facts(string call)
     {
         CompareWithMarten(Application(call, "return new(command.Id);", "Closed"));
@@ -40,10 +52,14 @@ public class when_native_entry_points_pass_marten_state_to_unfollowed_code : giv
         Native.Facts.ShouldBeEmpty();
     }
 
-    [Fact]
-    void should_still_emit_proved_document_delete_commands()
+    [Theory]
+    [InlineData("session.Delete<Closed>(command.Id); Helpers.Use(command.Id);")]
+    [InlineData("System.ArgumentNullException.ThrowIfNull(session); session.Delete<Closed>(command.Id);")]
+    [InlineData("Helpers.Use(nameof(session)); session.Delete<Closed>(command.Id);")]
+    [InlineData("Marten.IDocumentSession alias = session; alias.Delete<Closed>(command.Id);")]
+    void should_still_emit_proved_document_delete_commands(string call)
     {
-        CompareWithMarten(Application("session.Delete<Closed>(command.Id); Helpers.Use(command.Id);", "", "void"));
+        CompareWithMarten(Application(call, "", "void"));
 
         Omissions.ShouldBeEmpty();
         Commands(Public).Select(_ => _.Name).ShouldContainOnly("Close");
@@ -103,6 +119,107 @@ public class when_native_entry_points_pass_marten_state_to_unfollowed_code : giv
 
         Omissions.Count().ShouldEqual(1);
         Native.Facts.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("(Marten.IDocumentSession session)", "", "Archive(command.Id);", "")]
+    [InlineData("", "readonly Marten.IDocumentSession session = null!;", "Archive(command.Id);", "")]
+    [InlineData("", "readonly Marten.IDocumentSession session = null!;", "Helpers.Invoke(Archive);", "")]
+    [InlineData("(Marten.IDocumentSession session)", "", "", "public void After(Close command) => Archive(command.Id);")]
+    void should_omit_a_handler_with_an_unfollowed_helper_on_its_session_holding_type(
+        string constructor,
+        string members,
+        string call,
+        string stage)
+    {
+        CompareWithMarten($$"""
+            namespace FactParity
+            {
+                public sealed record Close(System.Guid Id);
+                public sealed record Closed(System.Guid Id);
+                public sealed class CloseHandler{{constructor}}
+                {
+                    {{members}}
+                    public Closed Handle(Close command)
+                    {
+                        {{call}}
+                        return new(command.Id);
+                    }
+                    {{stage}}
+                    void Archive(System.Guid id) => session.Events.ArchiveStream(id);
+                }
+                {{Helpers}}
+            }
+            """);
+
+        Omissions.Count().ShouldEqual(1);
+        Native.Facts.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("readonly Marten.IDocumentSession session = null!;", "static")]
+    void should_emit_handlers_with_helpers_that_have_no_session_access(string field, string modifier)
+    {
+        CompareWithMarten($$"""
+            namespace FactParity
+            {
+                public sealed record Close(System.Guid Id);
+                public sealed record Closed(System.Guid Id);
+                public sealed class CloseHandler
+                {
+                    {{field}}
+                    public Closed Handle(Close command) => Complete(command);
+                    {{modifier}} Closed Complete(Close command) => new(command.Id);
+                }
+            }
+            """);
+
+        Omissions.ShouldBeEmpty();
+        NativeRelationships(RelationshipKind.Cascades).Count().ShouldEqual(1);
+    }
+
+    [Fact]
+    void should_omit_a_saga_role_with_an_unrepresented_compiled_query()
+    {
+        Compare($$"""
+            {{SagaFramework}}
+            namespace Marten.Linq
+            {
+                public interface ICompiledQuery<TDoc, TOut>
+                {
+                    System.Linq.Expressions.Expression<System.Func<System.Linq.IQueryable<TDoc>, TOut>> QueryIs();
+                }
+            }
+            namespace Marten
+            {
+                public interface IQuerySession
+                {
+                    System.Threading.Tasks.Task<TOut> QueryAsync<TDoc, TOut>(Marten.Linq.ICompiledQuery<TDoc, TOut> query);
+                }
+            }
+            namespace FactParity
+            {
+                public sealed record Close(System.Guid OrderSagaId);
+                public sealed record Closed(System.Guid Id);
+                public sealed class ClosedById : Marten.Linq.ICompiledQuery<Closed, Closed>
+                {
+                    public System.Linq.Expressions.Expression<System.Func<System.Linq.IQueryable<Closed>, Closed>> QueryIs() =>
+                        query => System.Linq.Queryable.First(query);
+                }
+                public sealed class OrderSaga : Wolverine.Saga
+                {
+                    public System.Guid Id { get; set; }
+                    public async System.Threading.Tasks.Task<Closed> Handle(Close command, Marten.IQuerySession session) =>
+                        await session.QueryAsync(new ClosedById());
+                }
+            }
+            """);
+
+        Omissions.Count().ShouldEqual(1);
+        NativeRelationships(RelationshipKind.Handles).ShouldBeEmpty();
+        NativeRelationships(RelationshipKind.Cascades).ShouldBeEmpty();
+        Native.Facts.OfType<ArtifactDeclarationFact>().Select(_ => _.Definition.Name).ShouldContainOnly("OrderSaga");
     }
 
     static string Application(string call, string returned, string type) => $$"""
