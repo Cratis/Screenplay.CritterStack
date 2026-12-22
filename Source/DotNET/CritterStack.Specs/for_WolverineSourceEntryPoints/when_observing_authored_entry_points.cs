@@ -65,12 +65,7 @@ public class when_observing_authored_entry_points : Specification
         }
         """;
 
-    static readonly IReadOnlyList<MetadataReference> _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path))
-    ];
+    static readonly IReadOnlyList<MetadataReference> _references = SharedPlatformReferences.All;
 
     IReadOnlyList<WolverineSourceEntryPoint> _entries = null!;
 

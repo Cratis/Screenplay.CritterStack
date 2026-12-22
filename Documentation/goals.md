@@ -64,7 +64,7 @@ Some recovered types come from adapter composition, while source placement decid
 
 ### Independent adapters and the combined adapter
 
-`FollowAuthoredAbstractions` applies only on the combined-adapter path. `CritterStackScreenplayGenerator` does not apply it when running the independent adapters.
+`CritterStackScreenplayGenerator` does not apply `FollowAuthoredAbstractions` when running the independent adapters. The independent Wolverine adapter reports `WOLVERINE0033` and omits an entry point if it or a compound stage lets a Marten session, its event store, a session-bound property, or a bound method escape. Recognized framework calls, null checks, and aliases that remain in session-typed locals do not count as escapes. On a type that holds a session, including through a base type, the adapter also omits entry points that pass the instance as a value or use unfollowed methods, properties or indexers with accessor bodies, or delegate members. Using `this` as a receiver and reading non-delegate auto-properties or fields do not trigger this rule on their own.
 
 The independent `WolverineScreenplayAdapter` omits handlers, endpoints, and saga roles whose behavior it cannot prove and reports `WOLVERINE0033`. The combined adapter can still emit some of those shapes. Convention-only handlers do not establish Wolverine use for the independent adapter. Select the host project containing `UseWolverine` along with its handler libraries. Handlers bound to a named Marten store are among the shapes the independent Wolverine adapter omits with `WOLVERINE0033`.
 
@@ -72,19 +72,11 @@ When both independent adapters run, an event belongs to the command that produce
 
 The independent Wolverine adapter does not infer composite field types. A record used only in a Wolverine command or message keeps its plain type name. The independent adapters bind a member targeting a concept to that artifact kind; the combined adapter leaves the target kind empty.
 
-`MartenScreenplayAdapter` requires Screenplay.Generation 0.44.0 or later.
-
-### Known divergence: atomic Marten composites and independent concepts
-
-When the atomic `MartenScreenplayAdapter` and an independent concept producer such as Vogen analyze the same authored type, Marten can nominate a composite field type while the other adapter nominates a concept. An atomic adapter cannot see another adapter's concepts. Generation therefore reports `GEN0098` for the type, and `GEN0047`, `GEN0051` and `GEN0040` for the member that uses it and the facts that depend on that member. In the parity fixture, the atomic graph contains the conflicting `Other.Status` composite and omits the `Order` document that uses it. The concept, the rest of the graph, and the printed source still match the compatibility result.
-
-The gap applies to any atomic roster, including `CritterStackScreenplayGenerator` called with atomic adapters such as `[marten, vogen]`, because the generator runs such a roster through the atomic adapter runner. Only the compatibility path, a roster with the combined `CritterStackScreenplayAdapter`, avoids it: that path passes the roster's concepts into its composite closure and declares only the concept. When the gap applies, generation reports failure (`IsSuccess` is `false`) even though the printed source is identical.
-
-This is an approved divergence until [Cratis/Screenplay.Generation#180](https://github.com/Cratis/Screenplay.Generation/issues/180) lets an inferred composite yield to a concept another adapter contributes.
+`MartenScreenplayAdapter` requires Screenplay.Generation 0.45.2 or later. This version fixes placement when a named-store read model and a Wolverine command share a namespace, and lets an inferred composite yield to a concept from another adapter.
 
 ## Conventions and diagnostics
 
-The conventions below are recovered from authored source and symbol-bound framework APIs. Matching a method or attribute name alone does not establish framework behavior. The repository pins Marten 9.62.0 and Wolverine 6.64.2; the compatibility fixtures also exercise selected older APIs. These pins do not promise support for every version or configuration.
+The conventions below are recovered from authored source and symbol-bound framework APIs. Matching a method or attribute name alone does not establish framework behavior. The repository pins Marten 10.1.0 and Wolverine 7.1.1; the compatibility fixtures also exercise selected older APIs. These pins do not promise support for every version or configuration.
 
 ### Marten projection and store boundaries
 

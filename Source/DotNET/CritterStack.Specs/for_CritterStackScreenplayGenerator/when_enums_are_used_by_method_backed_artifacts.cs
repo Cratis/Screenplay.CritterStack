@@ -69,7 +69,7 @@ public class when_enums_are_used_by_method_backed_artifacts : Specification
             Name = "Methods",
             ProjectPath = "/workspace/Methods/Methods.csproj",
             SourceRoot = "/workspace",
-            Compilation = CSharpCompilation.Create("Methods", [tree], ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path)), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)),
+            Compilation = CSharpCompilation.Create("Methods", [tree], SharedPlatformReferences.All, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)),
             AuthoredSyntaxTrees = new HashSet<SyntaxTree> { tree }
         };
     }

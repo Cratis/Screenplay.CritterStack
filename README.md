@@ -61,7 +61,7 @@ var generator = new CritterStackScreenplayGenerator(
 var result = generator.Generate(projects, options);
 ```
 
-`WolverineScreenplayAdapter` requires Screenplay.Generation 0.44.0 or later. For a Wolverine application whose handlers are discovered only by convention, select the host project with `UseWolverine` along with its handler libraries. Convention-only handlers do not establish Wolverine use by themselves.
+`WolverineScreenplayAdapter` requires Screenplay.Generation 0.45.2 or later. For a Wolverine application whose handlers are discovered only by convention, select the host project with `UseWolverine` along with its handler libraries. Convention-only handlers do not establish Wolverine use by themselves.
 
 For an explicit roster containing described adapters and no combined `CritterStackScreenplayAdapter`, the facade uses `DotNetAdapterRegistration.For` for described adapters and `ForLegacy` only for legacy participants. The shared runner rejects duplicate adapter IDs before probing or analyzing those registrations, even when their versions differ, while unrelated registrations can still run. The generated result retains the admitted snapshot in `AdapterRun`; reversing the roster does not resolve conflicts or choose a winner. Each generation run creates fresh admission state.
 
@@ -79,6 +79,25 @@ The canonical runner uses source-path policy v1 with workspace-relative display 
 
 A compatibility-only heuristic can supply a legacy display range for a source-backed referenced-project symbol **after** Critter Stack's existing semantic discovery has admitted that symbol. It considers only declarations accepted by the shared authored-source heuristic, orders safe workspace-relative ranges deterministically, excludes generated names and headers, and never participates in artifact or fact admission. The range carries no `SourceFileIdentity`. This fallback requires a fully qualified `SourceRoot` and a declaration beneath it; otherwise `Source` is omitted rather than exposing an absolute path or basename. The strict location path never admits generated or out-of-context trees. The `Generate(Compilation, ...)` convenience overload has neither host-owned source context nor a safe source root, so its evidence omits source provenance. Hosts that need stable identity must call the project-aware overload with an explicit source context.
 
+## Generation reports
+
+Call `GenerateReport` on `CritterStackScreenplayGenerator` to get the generated definition and its [realization and provenance report](https://github.com/Cratis/Screenplay.Generation/blob/main/Documentation/guides/read-the-generation-report.md) from one analysis. Supply the selected projects with host-owned source context so report evidence can use stable, portable paths.
+
+```csharp
+var result = new CritterStackScreenplayGenerator().GenerateReport(
+    projects,
+    new CritterStackScreenplayOptions { Domain = "Ordering" });
+
+if (result.Report is not null)
+{
+    File.WriteAllBytes("generation-report.json", result.CanonicalBytes.ToArray());
+}
+```
+
+Use `result.Definition` for the generated `.play` source and generation diagnostics. `GenerateReport` can add warnings about omitted artifacts and relationships that `Generate` does not report. In a composed run, the first fact keeps its ID and later facts with the same ID get an ordinal suffix in the report, but only if no adapter input refers to that ID and the generated source and diagnostic details are unchanged.
+
+A report can be available even when generation reports errors. If report emission is refused, `result.Report` is `null` and `result.Refusals` explains why; the definition is still available. Write `CanonicalBytes` directly rather than serializing `Report` again.
+
 ## Compatibility fixtures
 
 The compatibility plan uses:
@@ -95,7 +114,7 @@ The [conventions and diagnostics reference](Documentation/goals.md#conventions-a
 
 [Authored persistence abstraction analysis](Documentation/goals.md#opt-in-authored-persistence-abstractions) is opt-in through `CritterStackScreenplayOptions.FollowAuthoredAbstractions`, which defaults to `false`. It requires selected authored implementations to agree; incomplete or conflicting dispatch produces `WOLVERINE0029` rather than guessed persistence. A standalone `BoundaryAggregate` marker produces `WOLVERINE0014`, not an inferred aggregate workflow.
 
-The main dependency pins are Cratis Screenplay 6.36.0, Generation SDK 0.44.0, Marten 9.62.0, and Wolverine 6.64.2. IncidentService uses Marten.AspNetCore 9.62.0 and Wolverine HTTP integration packages 6.64.2; legacy fixtures keep their own versions.
+The main dependency pins are Cratis Screenplay 7.31.0, Generation SDK 0.45.3, Marten 10.1.0, and Wolverine 7.1.1. IncidentService has separate pins: Marten.AspNetCore 9.62.0 and Wolverine HTTP integration packages 6.64.2.
 
 These pinned samples and focused source-shape specs provide compatibility evidence for the versions and behaviors they exercise. They do not establish a broad support promise or replace the requirement for a wholly Cratis-owned deterministic release fixture.
 

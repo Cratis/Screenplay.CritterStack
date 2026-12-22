@@ -13,9 +13,7 @@ public class when_a_retargeted_source_owner_is_missing : Specification
 
     void Establish()
     {
-        MetadataReference[] platformReferences = [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(_ => MetadataReference.CreateFromFile(_))];
+        MetadataReference[] platformReferences = [.. SharedPlatformReferences.All];
         var domain = Compile("Domain", "namespace Domain; public class OrderSummary : Shared.Base;", [.. platformReferences, SharedReference("1.0.0.0", platformReferences)]);
         var reference = domain.ToMetadataReference();
         var consumer = Compile(

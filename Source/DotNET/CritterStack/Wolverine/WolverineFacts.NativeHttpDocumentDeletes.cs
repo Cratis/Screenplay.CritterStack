@@ -59,7 +59,7 @@ internal static partial class WolverineFacts
     }
 
     static bool HasOnlyObservedPersistenceCalls(WolverineFactScope scope, IMethodSymbol method, HashSet<InvocationExpressionSyntax> deletes) =>
-        WolverineMethodSyntax.Declarations(method, scope.Project).All(declaration =>
+        !HasUnprovedSessionTransfers(method, scope.Project) && WolverineMethodSyntax.Declarations(method, scope.Project).All(declaration =>
             declaration.Declaration.DescendantNodes()
                 .OfType<InvocationExpressionSyntax>()
                 .Where(invocation => !deletes.Contains(invocation))

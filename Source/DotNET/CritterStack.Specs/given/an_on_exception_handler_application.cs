@@ -71,12 +71,7 @@ public class an_on_exception_handler_application : Specification
         public record ShipmentRejected(string Id);
         """;
 
-    static readonly IReadOnlyList<MetadataReference> _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(_ => MetadataReference.CreateFromFile(_))
-    ];
+    static readonly IReadOnlyList<MetadataReference> _references = SharedPlatformReferences.All;
 
     protected DotNetProjectCompilation Project = null!;
     protected AdapterContribution Contribution = null!;

@@ -119,7 +119,7 @@ public class when_an_enum_concept_name_collides_with_an_independent_concept : Sp
         var compilation = CSharpCompilation.Create(
             "Ordering",
             [tree],
-            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path)),
+            SharedPlatformReferences.All,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         compilation.GetDiagnostics().Where(_ => _.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         return new DotNetProjectCompilation

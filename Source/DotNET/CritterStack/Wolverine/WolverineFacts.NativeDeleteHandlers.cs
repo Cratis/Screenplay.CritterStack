@@ -61,7 +61,7 @@ internal static partial class WolverineFacts
     static DocumentCallSupport DeleteHandlerSupport(WolverineFactScope scope, IMethodSymbol method)
     {
         var deletes = DocumentDeletes(method, scope.Project).Select(delete => delete.Invocation).ToHashSet();
-        if (deletes.Count == 0) return DocumentCallSupport.Unsupported;
+        if (deletes.Count == 0 || HasUnprovedSessionTransfers(method, scope.Project)) return DocumentCallSupport.Unsupported;
 
         var calls = WolverineMethodSyntax.Declarations(method, scope.Project).SelectMany(declaration =>
             declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>()

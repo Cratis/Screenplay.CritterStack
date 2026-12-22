@@ -12,11 +12,7 @@ namespace Cratis.CritterStack.Screenplay.given;
 /// </summary>
 static class diagnostic_parity
 {
-    static readonly MetadataReference[] _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path))
-    ];
+    static readonly MetadataReference[] _references = [.. SharedPlatformReferences.All];
 
     public static DotNetProjectCompilation ProjectFrom(Type fixture, params string[] fields)
     {

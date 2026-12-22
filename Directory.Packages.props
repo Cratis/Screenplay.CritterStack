@@ -6,10 +6,10 @@
   <ItemGroup>
     <!-- Cratis -->
     <PackageVersion Include="Cratis.Screenplay" Version="7.31.0" />
-    <PackageVersion Include="Cratis.Screenplay.Generation.Contracts" Version="0.44.0" />
-    <PackageVersion Include="Cratis.Screenplay.Generation" Version="0.44.0" />
-    <PackageVersion Include="Cratis.Screenplay.Generation.DotNet" Version="0.44.0" />
-    <PackageVersion Include="Cratis.Screenplay.Generation.DotNet.Vogen" Version="0.44.0" />
+    <PackageVersion Include="Cratis.Screenplay.Generation.Contracts" Version="0.45.3" />
+    <PackageVersion Include="Cratis.Screenplay.Generation" Version="0.45.3" />
+    <PackageVersion Include="Cratis.Screenplay.Generation.DotNet" Version="0.45.3" />
+    <PackageVersion Include="Cratis.Screenplay.Generation.DotNet.Vogen" Version="0.45.3" />
     <PackageVersion Include="Cratis.Screenplay.Generation.DotNet.Dunet" Version="0.26.0" />
     <!-- Canonical fixtures -->
     <PackageVersion Include="Marten" Version="10.1.0" />

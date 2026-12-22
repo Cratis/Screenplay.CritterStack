@@ -99,12 +99,7 @@ public class a_wolverine_attribute_middleware_application : Specification
         namespace Lookalike.Http { public class DeduplicatedWithResponseAttribute : System.Attribute; }
         """;
 
-    static readonly IReadOnlyList<MetadataReference> _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(_ => MetadataReference.CreateFromFile(_))
-    ];
+    static readonly IReadOnlyList<MetadataReference> _references = SharedPlatformReferences.All;
 
     protected static DotNetProjectCompilation CreateProject(string source, string name = "MiddlewareApplication")
     {

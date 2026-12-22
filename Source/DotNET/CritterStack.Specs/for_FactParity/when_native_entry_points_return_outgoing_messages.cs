@@ -27,6 +27,9 @@ public class when_native_entry_points_return_outgoing_messages : given.a_native_
     [InlineData("", "[new Started(command.Id), (IMessage)new Started(command.Id)]")]
     [InlineData("", "[new Started(command.Id), (object)new Started(command.Id)]")]
     [InlineData("", "[new Started(command.Id), null]")]
+    [InlineData("Wolverine.OutgoingMessages messages = [new Started(command.Id)]; messages.RespondToSender(new Started(command.Id));", "messages")]
+    [InlineData("Wolverine.OutgoingMessages messages = [new Started(command.Id)]; messages = [];", "messages")]
+    [InlineData("Wolverine.OutgoingMessages messages = [new Started(command.Id)]; var alias = messages; alias.Clear();", "messages")]
     void should_omit_both_entry_points_if_any_outgoing_message_is_unproved(string setup, string returned)
     {
         Compare(Application(setup, returned));
@@ -37,12 +40,14 @@ public class when_native_entry_points_return_outgoing_messages : given.a_native_
     }
 
     [Theory]
-    [InlineData("[new Started(command.Id)]")]
-    [InlineData("command.Id == default ? [new Started(command.Id)] : []")]
-    [InlineData("command.Id switch { var id when id == default => [new Started(id)], _ => [] }")]
-    void should_emit_handler_and_tuple_endpoint_with_resolved_messages(string returned)
+    [InlineData("", "[new Started(command.Id)]")]
+    [InlineData("", "command.Id == default ? [new Started(command.Id)] : []")]
+    [InlineData("", "command.Id switch { var id when id == default => [new Started(id)], _ => [] }")]
+    [InlineData("", "command.Id == default ? [new Started(command.Id)] : throw new System.InvalidOperationException()")]
+    [InlineData("Wolverine.OutgoingMessages messages = [new Started(command.Id)];", "messages")]
+    void should_emit_handler_and_tuple_endpoint_with_resolved_messages(string setup, string returned)
     {
-        Compare(Application(string.Empty, returned));
+        Compare(Application(setup, returned));
 
         Omissions.ShouldBeEmpty();
         NativeRelationships(RelationshipKind.Cascades).Count().ShouldEqual(2);

@@ -325,12 +325,7 @@ public class a_marten_event_schema_configuration_application : Specification
         }
         """;
 
-    protected static readonly IReadOnlyList<MetadataReference> _references =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
-            .Split(Path.PathSeparator)
-            .Select(_ => MetadataReference.CreateFromFile(_))
-    ];
+    protected static readonly IReadOnlyList<MetadataReference> _references = SharedPlatformReferences.All;
 
     protected AdapterContribution Contribution = null!;
     protected ResolvedApplicationGraph Graph = null!;
