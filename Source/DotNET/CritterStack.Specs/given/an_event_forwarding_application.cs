@@ -82,14 +82,18 @@ public class an_event_forwarding_application : Specification
     protected DotNetProjectCompilation Project = null!;
     protected AdapterContribution Contribution = null!;
 
+    protected virtual string Framework => FrameworkSource;
+
+    protected virtual string Application => ApplicationSource;
+
     void Establish()
     {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
             .Split(Path.PathSeparator).Select(_ => MetadataReference.CreateFromFile(_));
         var compilation = CSharpCompilation.Create(
             "Forwarding",
-            [CSharpSyntaxTree.ParseText(FrameworkSource, path: "/workspace/Framework.cs"),
-             CSharpSyntaxTree.ParseText(ApplicationSource, path: "/workspace/Forwarding/Configuration.cs")],
+            [CSharpSyntaxTree.ParseText(Framework, path: "/workspace/Framework.cs"),
+             CSharpSyntaxTree.ParseText(Application, path: "/workspace/Forwarding/Configuration.cs")],
             references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         Project = new()
