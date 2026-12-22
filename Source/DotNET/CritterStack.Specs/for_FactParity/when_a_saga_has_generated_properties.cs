@@ -43,7 +43,8 @@ public class when_a_saga_has_generated_properties : given.a_native_saga_comparis
 
     [Fact] void should_have_no_generated_member_natively() => HasNoGeneratedMember(Public).ShouldBeTrue();
     [Fact] void should_have_no_generated_member_in_the_compatibility_output() => HasNoGeneratedMember(Expected).ShouldBeTrue();
-    [Fact] void should_be_admitted_by_the_real_runner() => IsAdmitted.ShouldBeTrue();
+    // The source uses no Marten API, so only the Wolverine adapter runs.
+    [Fact] void should_be_admitted_by_the_real_runner() => (Public.AdapterRun!.Adapters.Single(_ => _.Descriptor.Identity == ExpectedIdentity) is { Executed: true, Disposition: AdapterRunDisposition.Admitted }).ShouldBeTrue();
     [Fact] void should_match_the_artifacts() => ArtifactsMatchWithOnlyTheDocumentedDelta().ShouldBeTrue();
     [Fact] void should_match_the_relationships() => Relationships(Public).ShouldEqual(Relationships(Expected));
     [Fact] void should_match_the_diagnostics() => Diagnostics(Public).ShouldEqual(Diagnostics(Expected));

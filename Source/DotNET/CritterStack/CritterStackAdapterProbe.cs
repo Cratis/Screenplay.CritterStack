@@ -65,7 +65,7 @@ static class CritterStackAdapterProbe
     }
 
     /// <summary>
-    /// Collects authored saga types. A saga is Wolverine use even when it calls no Wolverine API and applies no attribute.
+    /// Collects authored saga types. A concrete saga is Wolverine use even when it calls no Wolverine API and applies no attribute.
     /// </summary>
     /// <param name="context">The analysis context.</param>
     /// <param name="capability">The capability the evidence proves.</param>
@@ -79,7 +79,7 @@ static class CritterStackAdapterProbe
             {
                 var model = project.Compilation.GetSemanticModel(tree);
                 return tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
-                    .Where(declaration => model.GetDeclaredSymbol(declaration) is { } type && WolverineSagaFacts.IsSagaType(type, project))
+                    .Where(declaration => model.GetDeclaredSymbol(declaration) is { IsAbstract: false } type && WolverineSagaFacts.IsSagaType(type, project))
                     .Select(declaration => Evidence(project, model, declaration, capability, $"Authored source declares Wolverine saga '{declaration.Identifier.ValueText}'"));
             }))
     ];
