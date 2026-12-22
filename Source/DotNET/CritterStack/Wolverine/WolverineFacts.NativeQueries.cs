@@ -25,8 +25,8 @@ internal static partial class WolverineFacts
         var stages = EndpointStages(scope, endpoint);
         var subject = MethodSubject(project, method, "query");
         var compiledQueries = MartenCompiledQueryDiscovery.Discover(method, subject, project, scope.Adapter, scope.Subjects);
-        if (compiledQueries.Links.Any() ||
-            compiledQueries.Diagnostics.Any() ||
+        if (compiledQueries.Links.Count > 0 ||
+            compiledQueries.Diagnostics.Count > 0 ||
             HasMartenOperations(scope, method) ||
             HasDocumentPersistence(method, project) ||
             method.Parameters.Any(parameter => IsStateInputParameter(parameter, project)) ||

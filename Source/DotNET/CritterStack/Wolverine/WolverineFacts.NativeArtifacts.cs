@@ -15,6 +15,7 @@ internal static partial class WolverineFacts
     static void DeclareNativeArtifact(List<GenerationFact> facts, DotNetAnalysisContext context, NativeArtifact artifact)
     {
         var (key, name, file, memberType, evidence) = artifact;
+
         // One declaration per observing site: Generation then orders all the evidence itself, as it does for the compatibility facts,
         // so diagnostic locations match whatever order the sites are discovered in.
         var site = $"{evidence.Source?.Path}:{evidence.Source?.StartLine}:{evidence.Source?.StartColumn}";
