@@ -293,7 +293,7 @@ internal static partial class WolverineFacts
         IMethodSymbol method,
         WolverineHandlerDiscoveryPolicy discovery)
     {
-        if (!IsHandlerCandidateType(type, discovery))
+        if (!IsHandlerCandidateType(type, discovery) || IsPrimitive(method.ReturnType))
         {
             return false;
         }
