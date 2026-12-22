@@ -64,7 +64,7 @@ Some recovered types come from adapter composition, while source placement decid
 
 ### Independent adapters and the combined adapter
 
-`FollowAuthoredAbstractions` applies only on the combined-adapter path. `CritterStackScreenplayGenerator` does not apply it when running the independent adapters.
+`FollowAuthoredAbstractions` applies only on the combined-adapter path. The independent Wolverine adapter reports `WOLVERINE0033` and omits the entry point if it or one of its compound stages passes a Marten session, its event store, or a bound method to code it does not follow. Recognized framework operations and harmless framework guards are not treated as escapes.
 
 The independent `WolverineScreenplayAdapter` omits handlers, endpoints, and saga roles whose behavior it cannot prove and reports `WOLVERINE0033`. The combined adapter can still emit some of those shapes. Convention-only handlers do not establish Wolverine use for the independent adapter. Select the host project containing `UseWolverine` along with its handler libraries. Handlers bound to a named Marten store are among the shapes the independent Wolverine adapter omits with `WOLVERINE0033`.
 

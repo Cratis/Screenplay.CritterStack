@@ -28,7 +28,7 @@ internal static partial class WolverineFacts
     static readonly string[] _eventStoreReads = ["FetchLatest", "ProjectLatest", "EventsExistAsync", "QueryByTagsAsync", "AggregateByTagsAsync"];
 
     internal static bool HasUnprovedSessionCalls(IMethodSymbol method, DotNetProjectCompilation project) =>
-        WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
+        HasUnprovedSessionTransfers(method, project) || WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
             declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>()
                 .Any(invocation => IsUnprovedSessionCall(invocation, declaration.SemanticModel)));
 
@@ -41,8 +41,8 @@ internal static partial class WolverineFacts
 
         // In Marten 10, Events is a Marten interface, but its write members are inherited from JasperFx.
         var called = invocation.TargetMethod.ReducedFrom ?? invocation.TargetMethod;
-        return !IsSessionRead(called) && (IsSessionContract(called.ContainingType) || IsSessionContract(invocation.Instance?.Type) ||
-            (called.IsExtensionMethod && IsSessionContract(called.Parameters[0].Type)));
+        return (IsSessionContract(called.ContainingType) || IsSessionContract(invocation.Instance?.Type) ||
+            (called.IsExtensionMethod && IsSessionContract(called.Parameters[0].Type))) && !IsProvedSessionConsumer(syntax, called, model);
     }
 
     static bool IsSessionContract(ITypeSymbol? type) => type switch

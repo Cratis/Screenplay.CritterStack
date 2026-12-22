@@ -327,10 +327,14 @@ internal static partial class WolverineFacts
     static bool StageHasUnprovedConsequences(WolverineFactScope scope, WolverineCompoundStage stage) =>
         HasUnprovedPersistenceCalls(scope, stage.Method) ||
         DocumentDeletes(stage.Method, scope.Project).Any() ||
-        HasUnprovedOutgoingMessages(stage.Method, scope.Project) ||
+        HasUnprovedStageReturns(scope, stage) ||
         HasExactNativeAttribute(stage.Method, WellKnownTypes.WolverineAggregateHandlerAttribute, scope.Project) ||
         stage.Method.Parameters.Any(parameter => IsStateInputParameter(parameter, scope.Project) ||
             IsUnsupportedStateInput(parameter, scope.Project) || HasUnsupportedBoundary(parameter, scope.Project));
+
+    static bool HasUnprovedStageReturns(WolverineFactScope scope, WolverineCompoundStage stage) =>
+        HasUnprovedOutgoingMessages(stage.Method, scope.Project) || WolverineReturnTypes.CreatedValues(stage.Method).Any(type =>
+            type is INamedTypeSymbol named && WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineSideEffect));
 
     // An endpoint forwarding to a handler that would own this command must still defer to it, although the command is not emitted yet.
     static void RememberOmittedCommand(
