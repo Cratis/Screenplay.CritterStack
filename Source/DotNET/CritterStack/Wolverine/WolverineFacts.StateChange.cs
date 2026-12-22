@@ -147,7 +147,10 @@ internal static partial class WolverineFacts
 
                 var firstFact = scope.Facts.Count;
                 AddEventAndProduction(scope, writer with { TargetOwnership = ownership }, production, evidence);
-                AddAuthoredProductionEvidence(scope, production, firstFact);
+                if (scope.NativeContext is null)
+                {
+                    AddAuthoredProductionEvidence(scope, production, firstFact);
+                }
             }
         }
 
@@ -206,14 +209,19 @@ internal static partial class WolverineFacts
         var project = scope.Project;
         var aggregateSubject = scope.Subjects.SubjectForType(project, aggregateType);
         WolverineNaturalKeyDiscovery.AddDiagnostics(scope, aggregateType);
-        scope.Facts.Add(Artifact(
-            $"wolverine:read-model:{aggregateSubject.Value}",
-            scope.Key(aggregateSubject, ArtifactKind.ReadModel),
-            aggregateType.Name,
-            SourceFileOf(aggregateType, project),
-            DotNetTypeShapes.PropertiesOf(aggregateType),
-            CritterStackSource.EvidenceFor(aggregateType, scope.Adapter, project, EvidenceStrength.Conventional, "Wolverine loads this model as aggregate decision state")));
-        scope.Facts.Add(Relationship(scope, new WolverineRelationshipFact(
+        var key = scope.Key(aggregateSubject, ArtifactKind.ReadModel);
+        var file = SourceFileOf(aggregateType, project);
+        var stateEvidence = CritterStackSource.EvidenceFor(aggregateType, scope.Adapter, project, EvidenceStrength.Conventional, "Wolverine loads this model as aggregate decision state");
+        if (scope.NativeContext is { } context)
+        {
+            DeclareNativeArtifact(scope.Facts, context, new(key, aggregateType.Name, file, aggregateType, stateEvidence));
+        }
+        else
+        {
+            scope.Facts.Add(Artifact($"wolverine:read-model:{aggregateSubject.Value}", key, aggregateType.Name, file, DotNetTypeShapes.PropertiesOf(aggregateType), stateEvidence));
+        }
+
+        AddPersistenceRelationship(scope, Relationship(scope, new WolverineRelationshipFact(
             $"wolverine:reads:{commandSubject.Value}:{aggregateSubject.Value}",
             commandSubject,
             RelationshipKind.Reads,

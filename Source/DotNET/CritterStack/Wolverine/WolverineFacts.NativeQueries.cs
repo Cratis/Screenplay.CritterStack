@@ -34,7 +34,7 @@ internal static partial class WolverineFacts
             HasUnsupportedPersistenceApi(scope, method) ||
             IsAggregateWorkflow(method) ||
             method.Parameters.Any(parameter => IsReadModelParameter(parameter, project) ||
-                IsUnsupportedStateInput(parameter, project)) ||
+                IsUnsupportedStateInput(parameter, project) || HasUnsupportedBoundary(parameter, project)) ||
             stages.Any(stage => StageNeedsPersistence(scope, stage)))
         {
             scope.Diagnostics.Add(NativeOmitted(

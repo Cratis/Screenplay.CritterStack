@@ -9,10 +9,7 @@ using Microsoft.CodeAnalysis;
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 /// <summary>
-/// Source-native emission of Wolverine entry points without persistence, and of HTTP commands: declaration, direct members,
-/// identifier role, entry mapping, source placement, message effects and the exact HTTP metadata diagnostic.
-/// Entry points with persistence or Marten consequences are reported and not emitted here; they stay with the
-/// units that own those consequences.
+/// Source-native emission of recognized Wolverine entry points and their supported consequences.
 /// </summary>
 internal static partial class WolverineFacts
 {
@@ -124,7 +121,7 @@ internal static partial class WolverineFacts
         var stages = EndpointStages(scope, endpoint);
         var command = DescribeEndpointCommand(scope, endpoint);
         var stagesNeedPersistence = stages.Any(stage => StageNeedsPersistence(scope, stage));
-        var supported = !stagesNeedPersistence && IsSupportedEndpointCommand(scope, command.Shape);
+        var supported = !stagesNeedPersistence && IsSupportedEndpointCommand(scope, command);
         var deletesDocuments = !supported && stages.Count == 0 && IsDocumentDeleteEndpointCommand(scope, command);
         if (!supported && !deletesDocuments)
         {
@@ -144,13 +141,18 @@ internal static partial class WolverineFacts
             return;
         }
 
-        if (supported && IsForwardedCommand(scope, command, [], handledCommands))
+        var productionDiagnostics = new List<GenerationDiagnostic>();
+        var productions = WolverineProductionPlan.Decide(
+            command.Shape.ToProductionSources(command.CommandName, command.CommandSubject, command.Evidence.Source, ShortCircuitsEndpoint(validation, endpoint, stages)),
+            productionDiagnostics);
+        if (supported && IsForwardedCommand(scope, command, productions, handledCommands))
         {
             AddForwarderDiagnostics(scope, command, validation);
             AddResolvedCompoundStageConsequences(scope, command.CommandSubject, endpoint.Method, stages);
             return;
         }
 
+        scope.Diagnostics.AddRange(productionDiagnostics);
         var placement = EndpointPlacementFor(scope, command);
         var key = scope.Key(command.CommandSubject, ArtifactKind.Command);
         var evidence = command.Evidence;
@@ -161,7 +163,7 @@ internal static partial class WolverineFacts
         if (!scope.Facts.OfType<ArtifactDeclarationFact>().Any(_ => _.Id == declaration.Id))
         {
             scope.Facts.Add(declaration);
-            foreach (var member in NativeCommandMembers(context, key, command))
+            foreach (var member in NativeCommandMembers(context, key, command, productions))
             {
                 AddNativeFact(scope.Facts, member);
             }
@@ -177,6 +179,7 @@ internal static partial class WolverineFacts
         scope.Diagnostics.Add(NativeHttpMetadata(command));
         if (!deletesDocuments)
         {
+            AddEndpointAggregateFacts(scope, command);
             AddStateReadFacts(scope, command.CommandSubject, command.CommandName, command.Shape, isHttpEndpoint: true);
         }
 
@@ -189,17 +192,20 @@ internal static partial class WolverineFacts
         }
         else
         {
+            var eventOwner = placement.SourceOwner ?? command.CommandSubject;
+            AddProductionFacts(scope, command.CommandSubject, eventOwner, productions, command.Shape, placement.Compatibility, evidence);
             AddEffectFacts(scope, command.CommandSubject, command.Shape, evidence);
             AddResolvedCompoundStageConsequences(scope, command.CommandSubject, endpoint.Method, stages);
         }
     }
 
-    static bool IsSupportedEndpointCommand(WolverineFactScope scope, StateChangeShape shape) =>
-        !HasUnsupportedPersistence(scope, shape) &&
-        shape.ReturnConsequences.All(_ => _.Kind is WolverineReturnConsequenceKind.HttpResponse
+    static bool IsSupportedEndpointCommand(WolverineFactScope scope, EndpointCommand command) =>
+        !HasUnsupportedPersistence(scope, command.Shape, RequestParameter(command.Endpoint.Method, scope.Project), command.Endpoint) &&
+        command.Shape.ReturnConsequences.All(_ => _.Kind is WolverineReturnConsequenceKind.HttpResponse
             or WolverineReturnConsequenceKind.Cascade
             or WolverineReturnConsequenceKind.OutgoingMessages
-            or WolverineReturnConsequenceKind.StorageAction);
+            or WolverineReturnConsequenceKind.StorageAction
+            or WolverineReturnConsequenceKind.PersistedEvent);
 
     static GenerationDiagnostic NativeHttpCommandOmitted(WolverineFactScope scope, HttpEndpoint endpoint, string reason) => NativeOmitted(
         $"HTTP {endpoint.Verb} endpoint '{endpoint.Method.ContainingType.Name}.{endpoint.Method.Name}' {reason}",
@@ -214,14 +220,20 @@ internal static partial class WolverineFacts
         Definition = new() { Artifact = key, Name = name, File = evidence.Source?.Path }
     };
 
-    static IReadOnlyList<GenerationFact> NativeCommandMembers(DotNetAnalysisContext context, ArtifactKey key, EndpointCommand command)
+    static IReadOnlyList<GenerationFact> NativeCommandMembers(
+        DotNetAnalysisContext context,
+        ArtifactKey key,
+        EndpointCommand command,
+        IReadOnlyList<WolverineProductionDecision> productions)
     {
         if (command.CommandType is not { } commandType)
         {
             return QueryMemberFacts(command.Endpoint.Method, key, context, command.Evidence);
         }
 
-        return NativeTypedCommandMembers(context, key, commandType, command.Evidence);
+        var members = WolverineCommandMembers.DeclareNative(commandType, key, context, command.Evidence);
+        var identity = WolverineCommandMembers.IdentifyNative(CommandIdentityInput(commandType, command.Shape, productions), key, command.Evidence);
+        return identity is null ? members : [.. members, identity];
     }
 
     static IReadOnlyList<GenerationFact> NativeTypedCommandMembers(

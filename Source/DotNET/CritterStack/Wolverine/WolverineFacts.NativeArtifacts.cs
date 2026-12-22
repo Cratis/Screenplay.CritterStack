@@ -19,6 +19,12 @@ internal static partial class WolverineFacts
         // One declaration per observing site: Generation then orders all the evidence itself, as it does for the compatibility facts,
         // so diagnostic locations match whatever order the sites are discovered in.
         var site = $"{evidence.Source?.Path}:{evidence.Source?.StartLine}:{evidence.Source?.StartColumn}";
+        if (key.Kind == ArtifactKind.ReadModel)
+        {
+            // A storage action and a decider read use the same type location but record different evidence strengths.
+            site = $"{site}:{evidence.Strength}";
+        }
+
         var id = new FactId { Value = BackendOccurrenceKeys.FactId($"{evidence.Adapter.Id}:artifact:{key.Subject.Value}:{key.Kind}:{site}", key.Scope) };
         if (facts.Exists(fact => fact.Id == id))
         {

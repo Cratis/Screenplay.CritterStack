@@ -4,7 +4,7 @@
 namespace Cratis.CritterStack.Screenplay.for_FactParity;
 
 /// <summary>Guards that every fact kind the native Wolverine adapter emits is a capability its descriptor declares.</summary>
-public class when_the_wolverine_adapter_emits_facts_over_its_fixture_corpus : given.a_wolverine_persistence_comparison
+public class when_the_wolverine_adapter_emits_facts_over_its_fixture_corpus : given.a_wolverine_event_sourcing_comparison
 {
     const string Application =
         """
@@ -55,11 +55,15 @@ public class when_the_wolverine_adapter_emits_facts_over_its_fixture_corpus : gi
         }
         """;
 
-    void Because() => CompareWithMarten($"{PersistenceFramework}\n{Application}");
+    void Because() => CompareWithMarten($"{PersistenceFramework}\n{EventFramework}\n{EventSourcingApplication}\n{Application}");
 
     [Fact] void should_declare_every_emitted_fact_capability() => Admission.Diagnostics.ShouldNotContain(_ => _.Code == AdapterContributionAdmissionDiagnosticCode.UndeclaredFactCapability);
     [Fact] void should_be_admitted_by_the_real_runner() => IsAdmitted.ShouldBeTrue();
     [Fact] void should_emit_a_persistence_input() => NativeReads.ShouldContain(_ => _.Key.Discriminator == "entity");
     [Fact] void should_emit_a_storage_action() => Native.Facts.OfType<RelationshipFact>().ShouldContain(_ => _.Definition.Key.Kind == RelationshipKind.Updates);
+    [Fact] void should_emit_declarations_for_event_sourced_roles() => Native.Facts.OfType<ArtifactDeclarationFact>().Select(_ => _.Definition.Artifact.Kind)
+        .ShouldContain(ArtifactKind.Aggregate);
+    [Fact] void should_emit_production_and_targeted_append_relationships() => NativeRelationships.Select(_ => _.Key.Kind)
+        .Distinct().Count(_ => _ is RelationshipKind.Appends or RelationshipKind.Produces).ShouldEqual(2);
     [Fact] void should_emit_more_than_five_fact_kinds() => Native.Facts.Select(_ => _.GetType()).Distinct().Count().ShouldBeGreaterThan(5);
 }

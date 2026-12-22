@@ -29,7 +29,7 @@ internal static partial class WolverineFacts
             Explanation = $"Authored Wolverine DCB model parameter '{dcb.Parameter.Name}' with an EventTagQuery companion"
         };
         AddAggregateArtifact(scope, aggregateSubject, dcb.ModelType, evidence);
-        scope.Facts.Add(Relationship(scope, new WolverineRelationshipFact(
+        AddPersistenceRelationship(scope, Relationship(scope, new WolverineRelationshipFact(
             $"wolverine:reads:{commandSubject.Value}:{dcb.Discriminator}:{aggregateSubject.Value}",
             commandSubject,
             RelationshipKind.Reads,
@@ -65,7 +65,7 @@ internal static partial class WolverineFacts
                     ? $"Exact DCB condition {condition.Ordinal} matches any event tagged with '{condition.TagType.Name}'"
                     : $"Exact DCB condition {condition.Ordinal} matches '{condition.EventType.Name}' tagged with '{condition.TagType.Name}'"
             };
-            scope.Facts.Add(Relationship(scope, new WolverineRelationshipFact(
+            AddPersistenceRelationship(scope, Relationship(scope, new WolverineRelationshipFact(
                 $"wolverine:reads:{commandSubject.Value}:{discriminator}:{aggregateSubject.Value}",
                 commandSubject,
                 RelationshipKind.Reads,
@@ -92,13 +92,7 @@ internal static partial class WolverineFacts
                 Source = dcb.QuerySource,
                 Explanation = $"Explicit historical event type in the authored DCB EventTagQuery for '{command.Name}'"
             };
-            scope.Facts.Add(Artifact(
-                $"wolverine:dcb:query-event:{command.Subject.Value}:{eventSubject.Value}",
-                scope.Key(eventSubject, ArtifactKind.Event),
-                eventType.Name,
-                SourceFileOf(eventType, scope.Project),
-                DotNetTypeShapes.PropertiesOf(eventType),
-                eventEvidence));
+            AddEventArtifact(scope, $"wolverine:dcb:query-event:{command.Subject.Value}:{eventSubject.Value}", scope.Key(eventSubject, ArtifactKind.Event), eventType, eventEvidence);
         }
     }
 
@@ -182,7 +176,7 @@ internal static partial class WolverineFacts
             AddAggregateArtifact(scope, aggregateSubject, binding.ModelType, evidence);
         }
 
-        scope.Facts.Add(Relationship(scope, new WolverineRelationshipFact(
+        AddPersistenceRelationship(scope, Relationship(scope, new WolverineRelationshipFact(
             $"wolverine:reads:{commandSubject.Value}:{binding.Discriminator}:{aggregateSubject.Value}",
             commandSubject,
             RelationshipKind.Reads,
@@ -384,7 +378,7 @@ internal static partial class WolverineFacts
             return;
         }
 
-        scope.Facts.Add(Relationship(scope, new WolverineRelationshipFact(
+        AddPersistenceRelationship(scope, Relationship(scope, new WolverineRelationshipFact(
             $"wolverine:appends:{context.Writer.CommandSubject.Value}:{relationshipDiscriminator}:{aggregateSubject.Value}",
             context.Writer.CommandSubject,
             RelationshipKind.Appends,
@@ -450,20 +444,14 @@ internal static partial class WolverineFacts
 
         var eventSubject = scope.Subjects.SubjectForType(scope.Project, eventType);
         var eventKey = BackendOccurrenceKeys.Artifact(eventSubject, ArtifactKind.Event, ownership);
-        scope.Facts.Add(Artifact(
-            $"wolverine:event:{eventSubject.Value}",
-            eventKey,
-            eventType.Name,
-            SourceFileOf(eventType, scope.Project),
-            DotNetTypeShapes.PropertiesOf(eventType),
-            evidence));
+        AddEventArtifact(scope, $"wolverine:event:{eventSubject.Value}", eventKey, eventType, evidence);
         scope.Placements.Add(new(
             BackendOccurrenceKeys.FactId($"wolverine:placement:event:{eventSubject.Value}:{commandSubject.Value}", ownership.Scope),
             eventKey,
             writer.EventOwner,
             writer.CompatibilityPlacement,
             evidence));
-        scope.Facts.Add(Relationship(scope, new WolverineRelationshipFact(
+        AddPersistenceRelationship(scope, Relationship(scope, new WolverineRelationshipFact(
             $"wolverine:produces:{commandSubject.Value}:{eventSubject.Value}",
             commandSubject,
             RelationshipKind.Produces,
@@ -474,6 +462,19 @@ internal static partial class WolverineFacts
             Discriminator = production.Declarative ? "declarative" : "imperative",
             TargetOwnership = ownership
         }));
+    }
+
+    static void AddEventArtifact(WolverineFactScope scope, string compatibilityId, ArtifactKey key, INamedTypeSymbol eventType, Evidence evidence)
+    {
+        var file = SourceFileOf(eventType, scope.Project);
+        if (scope.NativeContext is { } context)
+        {
+            DeclareNativeArtifact(scope.Facts, context, new(key, eventType.Name, file, eventType, evidence));
+        }
+        else
+        {
+            scope.Facts.Add(Artifact(compatibilityId, key, eventType.Name, file, DotNetTypeShapes.PropertiesOf(eventType), evidence));
+        }
     }
 
     static IPropertySymbol? LinkedStreamIdentity(IReadOnlyList<WolverineProductionDecision> productions)
