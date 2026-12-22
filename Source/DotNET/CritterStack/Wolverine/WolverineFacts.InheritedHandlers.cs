@@ -20,7 +20,7 @@ internal static partial class WolverineFacts
                      .OrderBy(DotNetSubjectIds.MetadataName, StringComparer.Ordinal))
         {
             var isSaga = WolverineSagaFacts.IsAdmissibleType(type, project, policy);
-            if (!isSaga && !IsCandidateType(type, project))
+            if ((!isSaga && !IsCandidateType(type, project)) || InheritsIgnore(type))
             {
                 continue;
             }
@@ -43,7 +43,8 @@ internal static partial class WolverineFacts
                 Outcome = GenerationDiagnosticOutcome.Unsupported,
                 Message = message,
                 Source = CritterStackSource.EvidenceFor(type, scope.Adapter, project, EvidenceStrength.Exact, message).Source,
-                Subject = scope.Subjects.SubjectForType(project, type)
+                // The shared resolver blocks a project's facts when a type has several owners. A warning must not do that.
+                Subject = project.SubjectForType(type)
             });
         }
     }
@@ -54,9 +55,29 @@ internal static partial class WolverineFacts
     static bool IsEntryPoint(INamedTypeSymbol type, IMethodSymbol method, DotNetProjectCompilation project, WolverineHandlerDiscoveryPolicy policy) =>
         EndpointFor(method) is not null ||
         (IsHandler(type, method, policy) &&
+         !IsPrimitive(method.ReturnType) &&
          RequestParameter(method, project) is { } request &&
          MessageElementType(request.Type) is { } requestType &&
          !WolverineSagaTypes.IsSagaState(requestType, project));
+
+    static bool InheritsIgnore(INamedTypeSymbol type)
+    {
+        for (var current = type.BaseType; current is not null; current = current.BaseType)
+        {
+            if (IsIgnored(current))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Wolverine rejects handlers that return what reflection calls a primitive, which excludes string and decimal.
+    static bool IsPrimitive(ITypeSymbol type) =>
+        type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Char or
+            (>= SpecialType.System_SByte and <= SpecialType.System_UInt64) or
+            SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_IntPtr or SpecialType.System_UIntPtr;
 
     // Reflection finds public instance methods of every base class, but not inherited static ones.
     static IEnumerable<IMethodSymbol> InheritedMethods(INamedTypeSymbol type)
@@ -67,7 +88,7 @@ internal static partial class WolverineFacts
             var methods = current.GetMembers().OfType<IMethodSymbol>().ToArray();
             if (!IsFrameworkType(current))
             {
-                foreach (var method in methods.Where(method => IsInheritable(method) && !declared.Exists(other => HasSameSignature(other, method))))
+                foreach (var method in methods.Where(method => IsInheritable(method) && !declared.Exists(other => IsReplacedBy(method, other))))
                 {
                     yield return method;
                 }
@@ -80,6 +101,10 @@ internal static partial class WolverineFacts
     static bool IsInheritable(IMethodSymbol method) =>
         method is { DeclaredAccessibility: Accessibility.Public, MethodKind: MethodKind.Ordinary, IsStatic: false, IsGenericMethod: false } &&
         !IsIgnored(method);
+
+    // Reflection still returns a method hidden with 'new', so its route exists. A hidden handler is left out: its body may not run.
+    static bool IsReplacedBy(IMethodSymbol method, IMethodSymbol other) =>
+        HasSameSignature(other, method) && (other.IsOverride || EndpointFor(method) is null);
 
     static bool HasSameSignature(IMethodSymbol first, IMethodSymbol second) =>
         string.Equals(first.Name, second.Name, StringComparison.Ordinal) &&
