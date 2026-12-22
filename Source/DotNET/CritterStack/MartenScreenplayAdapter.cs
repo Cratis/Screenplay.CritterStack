@@ -27,7 +27,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         Category = AdapterCategory.EventStore,
         CompatibleGenerationVersions = new GenerationVersionRange
         {
-            MinimumInclusive = new Version(0, 42, 0)
+            MinimumInclusive = new Version(0, 44, 0)
         },
         RequiredHostCapabilities =
         [
