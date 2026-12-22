@@ -74,7 +74,7 @@ internal static partial class WolverineFacts
 
         diagnostics.AddRange(subjects.Diagnostics);
         facts.AddRange(CritterStackSourcePlacement.Derive(context, options, placements, diagnostics));
-        return NativeCompositeTypes.AddTo(context, new AdapterContribution { Adapter = adapter, Facts = facts, Diagnostics = diagnostics });
+        return CritterStackEnumConcepts.AddTo(context, new AdapterContribution { Adapter = adapter, Facts = facts, Diagnostics = diagnostics });
     }
 
     // Handlers run first so an endpoint that only forwards its command to a handler can defer to it.

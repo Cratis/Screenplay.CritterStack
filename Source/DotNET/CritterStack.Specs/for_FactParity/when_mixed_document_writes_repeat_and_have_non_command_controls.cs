@@ -111,7 +111,19 @@ public class when_mixed_document_writes_repeat_and_have_non_command_controls : g
     [Fact] void should_admit_both_producers_in_all_compositions() => AllAdmitted().ShouldBeTrue();
     [Fact] void should_match_artifacts_in_all_compositions() => AllArtifactsMatch().ShouldBeTrue();
     [Fact] void should_match_relationships_in_all_compositions() => AllRelationshipsMatch().ShouldBeTrue();
-    [Fact] void should_match_full_diagnostics_in_all_compositions() => AssertDiagnosticsMatch();
+    [Fact]
+    void should_match_the_other_diagnostics_in_all_compositions()
+    {
+        foreach (var actual in Composites)
+        {
+            Cratis.CritterStack.Screenplay.given.diagnostic_parity.Meaning(actual.Diagnostics.Where(_ => _.Code != WolverineFacts.NativeHttpCommandOmittedCode)).ShouldEqual(Diagnostics(Expected));
+        }
+    }
+
+    [Fact]
+    void should_report_only_the_store_only_handler_as_omitted() => Composites
+        .All(actual => actual.Diagnostics.Single(_ => _.Code == WolverineFacts.NativeHttpCommandOmittedCode).Subject.Value == $"{MethodSubject("StoreOnlyHandler").Value}:handler")
+        .ShouldBeTrue();
     [Fact] void should_match_printed_source_in_all_compositions() => AllSourcesMatch().ShouldBeTrue();
     [Fact] void should_match_status_in_all_compositions() => AllStatusesMatch().ShouldBeTrue();
 }

@@ -35,8 +35,7 @@ sealed class WolverineScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDo
             GenerationFactCapability.ArtifactMemberRole,
             GenerationFactCapability.TypeUseBindingPolicy,
             GenerationFactCapability.EntryPoint,
-            GenerationFactCapability.EntryPointInputTransfer,
-            GenerationFactCapability.TypeUseTargetOmitted
+            GenerationFactCapability.EntryPointInputTransfer
         ]
     };
 

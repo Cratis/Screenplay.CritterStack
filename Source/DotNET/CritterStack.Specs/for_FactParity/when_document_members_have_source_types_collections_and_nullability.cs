@@ -30,7 +30,7 @@ public class when_document_members_have_source_types_collections_and_nullability
         })]);
 
         // The adapter adds the composite closure after observing members; the compatibility oracle declares Details as a composite (#149).
-        _observations = NativeCompositeTypes.AddTo(new([project]), Contribution(MartenAdapter, facts));
+        _observations = MartenScreenplayAdapter.WithCompositeTypes(new([project]), Contribution(MartenAdapter, facts));
         var peer = Contribution(WolverineAdapter, []);
         _forward = Generate(_observations, peer);
         _reverse = Generate(peer, _observations);
