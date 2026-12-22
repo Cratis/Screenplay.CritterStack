@@ -80,7 +80,7 @@ internal static partial class WolverineFacts
         do
         {
             reachedBefore = reachable.Count;
-            reachable.UnionWith(functions.Where(IsReferenced).ToArray());
+            reachable.UnionWith([.. functions.Where(IsReferenced)]);
         }
         while (reachable.Count > reachedBefore);
 
