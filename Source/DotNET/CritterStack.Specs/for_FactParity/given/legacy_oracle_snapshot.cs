@@ -8,7 +8,7 @@ static class legacy_oracle_snapshot
 {
     /// <summary>
     /// Composes the compatibility adapter with an independent concept producer as the public facade does: the composite closure (#149)
-    /// sees the roster's concepts, then references bind to the independent concepts and missing ones are dropped.
+    /// sees the roster's concepts, references bind to the independent concepts, conflicting enum concepts yield, and missing ones are dropped.
     /// </summary>
     /// <param name="context">The analysis context.</param>
     /// <param name="independent">The independent concept producer's contribution.</param>
@@ -16,9 +16,8 @@ static class legacy_oracle_snapshot
     public static IReadOnlyList<AdapterContribution> ComposeCompatibility(DotNetAnalysisContext context, AdapterContribution independent)
     {
         var compatibility = new CritterStackScreenplayAdapter().AnalyzeForComposition(context, new(), useSharedPlacement: context.Projects.Any(_ => _.SourceContext is not null));
-        return ConceptTypeReferenceBinder.WithoutMissingTypes(
-            context,
-            ConceptTypeReferenceBinder.Bind(context, [CritterStackScreenplayAdapter.WithCompositeTypes(context, compatibility, [compatibility, independent]), independent]));
+        var bound = ConceptTypeReferenceBinder.Bind(context, [CritterStackScreenplayAdapter.WithCompositeTypes(context, compatibility, [compatibility, independent]), independent]);
+        return ConceptTypeReferenceBinder.WithoutMissingTypes(context, ConceptTypeReferenceBinder.WithoutConflictingConcepts(bound));
     }
 
     public static AdapterRunSnapshot Create(IEnumerable<(AdapterDescriptor Descriptor, AdapterContribution Contribution)> contributions) => new()

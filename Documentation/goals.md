@@ -62,6 +62,12 @@ Some recovered types come from adapter composition, while source placement decid
 
 `CritterStackScreenplayGenerator.Generate` composes source contributions and passes them to Screenplay.Generation. Review the candidate and its diagnostics together: readable model source does not turn an unsupported lifecycle or unresolved source flow into represented behavior. To investigate a missing shape, follow the [adapter extension guide](guides/extend-source-adapter.md): choose the owning framework reader, add a focused authored-source scenario, and check the recovered relationships and loss diagnostics before updating a compatibility expectation. Compatibility expectations apply only to the package/sample versions they exercise; they are not a general support promise.
 
+### Known divergence: atomic Marten composites and independent concepts
+
+When the atomic `MartenScreenplayAdapter` and an independent concept producer such as Vogen analyze the same authored type, Marten can nominate a composite field type while the other adapter nominates a concept. The `CritterStackScreenplayGenerator` facade passes the roster's concepts into its composite closure, so the facade declares only the concept. An atomic adapter cannot see another adapter's concepts. Generation therefore reports `GEN0098` for the type, and `GEN0047`, `GEN0051` and `GEN0040` for the member that uses it and the facts that depend on that member. Verification then fails. In the parity fixture, the atomic graph contains the conflicting `Other.Status` composite and omits the `Order` document that uses it. The concept, the rest of the graph, and the printed source still match the facade oracle.
+
+This is an approved divergence until [Cratis/Screenplay.Generation#180](https://github.com/Cratis/Screenplay.Generation/issues/180) lets an inferred composite yield to a concept another adapter contributes. The spec `when_native_marten_concepts_compete_with_independent_concepts` pins the exact extra and missing diagnostics and keeps graph parity outside the affected type and member. When #180 is fixed, restore full parity in that spec and remove this section.
+
 ## Conventions and diagnostics
 
 The conventions below are recovered from authored source and symbol-bound framework APIs. Matching a method or attribute name alone does not establish framework behavior. The repository pins Marten 9.62.0 and Wolverine 6.64.2; the compatibility fixtures also exercise selected older APIs. These pins do not promise support for every version or configuration.
