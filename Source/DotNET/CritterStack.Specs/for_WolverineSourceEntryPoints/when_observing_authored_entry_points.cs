@@ -59,6 +59,26 @@ public class when_observing_authored_entry_points : Specification
             [Wolverine.Attributes.WolverineIgnore]
             public static void Handle(Request request) { }
         }
+        public abstract class IgnoredActions
+        {
+            [Wolverine.Attributes.WolverineIgnore]
+            public abstract void Handle(Request request);
+            [Wolverine.Attributes.WolverineIgnore]
+            public abstract void Post(Request request);
+        }
+        public class OverridingHandler : IgnoredActions
+        {
+            public override void Handle(Request request) { }
+            [Wolverine.Http.WolverinePost("/overridden")]
+            public override void Post(Request request) { }
+        }
+        [Wolverine.Attributes.WolverineIgnore]
+        public abstract class IgnoredEndpoints;
+        public class DerivedEndpoint : IgnoredEndpoints
+        {
+            [Wolverine.Http.WolverinePost("/derived")]
+            public void Post(Request request) { }
+        }
         public static class NotAnEntryPoint
         {
             public static void Handle(Request request) { }
