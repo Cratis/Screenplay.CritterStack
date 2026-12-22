@@ -201,4 +201,9 @@ public static class WolverineDiagnosticCodes
     /// A Wolverine entry point deletes documents through an operation that is not represented.
     /// </summary>
     public const string DocumentDeleteOmitted = "WOLVERINE0038";
+
+    /// <summary>
+    /// A Wolverine handler, endpoint or saga role is inherited from a base class and is not represented.
+    /// </summary>
+    public const string InheritedHandlerOmitted = "WOLVERINE0039";
 }

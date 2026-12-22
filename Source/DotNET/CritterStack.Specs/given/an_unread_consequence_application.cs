@@ -11,6 +11,7 @@ public class an_unread_consequence_application : Specification
         {
             public class WolverineOptions;
             public interface ISideEffect;
+            public class WolverineIgnoreAttribute : System.Attribute;
             public abstract class Saga
             {
                 protected void MarkCompleted() { }
