@@ -231,13 +231,16 @@ sealed class WolverineHandlerDiscoveryPolicy(
 {
     public bool Includes(INamedTypeSymbol type)
     {
-        if (explicitTypes.Any(_ => SymbolEqualityComparer.Default.Equals(_, type)))
+        if (IncludesExplicitly(type))
         {
             return true;
         }
 
         return conventionalDiscoveryEnabled && conventionalDiscoveryResolvable && FollowsHandlerConvention(type);
     }
+
+    public bool IncludesExplicitly(INamedTypeSymbol type) =>
+        explicitTypes.Any(_ => SymbolEqualityComparer.Default.Equals(_, type));
 
     static bool FollowsHandlerConvention(INamedTypeSymbol type) =>
         HasHandlerSuffix(type) ||

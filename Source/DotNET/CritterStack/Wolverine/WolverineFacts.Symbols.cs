@@ -14,6 +14,20 @@ internal static partial class WolverineFacts
         DotNetSymbols.HasAttribute(symbol, WellKnownTypes.WolverineIgnoreAttribute) ||
         DotNetSymbols.HasAttribute(symbol, WellKnownTypes.WolverineLegacyIgnoreAttribute);
 
+    // Reflection finds the attribute on an overridden method too.
+    static bool IsIgnoredMethod(IMethodSymbol method)
+    {
+        for (var current = method; current is not null; current = current.OverriddenMethod)
+        {
+            if (IsIgnored(current))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     static bool IsPublicSourceType(INamedTypeSymbol type, DotNetProjectCompilation project) =>
         type.DeclaredAccessibility == Accessibility.Public && type.Locations.Any(_ => IsAuthoredSourceLocation(_, project));
 
