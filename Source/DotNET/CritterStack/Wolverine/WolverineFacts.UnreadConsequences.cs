@@ -32,10 +32,16 @@ internal static partial class WolverineFacts
         AddSideEffectDiagnostic(scope, method, subject);
     }
 
+    // Discovery passes the defining part of a partial method, which has no body to read.
+    static IEnumerable<(MethodDeclarationSyntax Declaration, SemanticModel SemanticModel)> ScannedDeclarations(
+        IMethodSymbol method,
+        DotNetProjectCompilation project) =>
+        WolverineMethodSyntax.Declarations(method.PartialImplementationPart ?? method, project);
+
     static void AddEventStoreOperationDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
     {
-        var calls = WolverineMethodSyntax.Declarations(method, scope.Project)
-            .SelectMany(declaration => declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>()
+        var calls = ScannedDeclarations(method, scope.Project)
+            .SelectMany(declaration => ReachableInvocations(declaration.Declaration, declaration.SemanticModel)
                 .Select(invocation => (Invocation: invocation, Name: UnreadEventStoreOperation(invocation, declaration.SemanticModel))))
             .Where(call => call.Name is not null)
             .ToArray();
@@ -49,6 +55,36 @@ internal static partial class WolverineFacts
             WolverineDiagnosticCodes.EventStoreOperationOmitted,
             GenerationDiagnosticOutcome.Unsupported,
             $"'{method.ContainingType.Name}.{method.Name}' writes to the event store through {names}, which is not represented in the generated model"));
+    }
+
+    // A local function that nothing references never runs. Lambdas are kept: silence would hide a real write.
+    static IEnumerable<InvocationExpressionSyntax> ReachableInvocations(MethodDeclarationSyntax declaration, SemanticModel model)
+    {
+        var references = declaration.DescendantNodes().OfType<SimpleNameSyntax>()
+            .Select(name => (Name: name, Function: model.GetSymbolInfo(name).Symbol as IMethodSymbol))
+            .Where(reference => reference.Function?.MethodKind == MethodKind.LocalFunction)
+            .ToArray();
+        var reachable = new HashSet<LocalFunctionStatementSyntax>();
+        bool IsReachable(SyntaxNode node) => node.Ancestors().OfType<LocalFunctionStatementSyntax>().All(reachable.Contains);
+        bool IsReferenced(LocalFunctionStatementSyntax function)
+        {
+            var symbol = model.GetDeclaredSymbol(function);
+            return references.Any(reference =>
+                !function.Span.Contains(reference.Name.Span) &&
+                SymbolEqualityComparer.Default.Equals(reference.Function!.OriginalDefinition, symbol) &&
+                IsReachable(reference.Name));
+        }
+
+        var functions = declaration.DescendantNodes().OfType<LocalFunctionStatementSyntax>().ToArray();
+        int reachedBefore;
+        do
+        {
+            reachedBefore = reachable.Count;
+            reachable.UnionWith(functions.Where(IsReferenced).ToArray());
+        }
+        while (reachable.Count > reachedBefore);
+
+        return declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().Where(IsReachable);
     }
 
     static string? UnreadEventStoreOperation(InvocationExpressionSyntax invocation, SemanticModel model)
@@ -69,7 +105,7 @@ internal static partial class WolverineFacts
     static void AddUnreadOutgoingMessagesDiagnostic(WolverineFactScope scope, IMethodSymbol method, SubjectId subject)
     {
         var slots = OutgoingMessageSlots(method);
-        var unread = WolverineMethodSyntax.Declarations(method, scope.Project)
+        var unread = ScannedDeclarations(method, scope.Project)
             .SelectMany(declaration => UnreadOutgoingReturns(declaration.Declaration, declaration.SemanticModel, slots, scope.Project))
             .FirstOrDefault();
         if (unread is null)
@@ -90,10 +126,11 @@ internal static partial class WolverineFacts
         DotNetProjectCompilation project)
     {
         var branches = WolverineReturnTypes.ReturnedExpressions(declaration)
-            .SelectMany(expression => ReturnBranches(expression, model))
+            .SelectMany(expression => WarningBranches(expression, model))
             .Where(returned => !IsNullOrDefault(returned))
             .SelectMany(returned => slots.SelectMany(slot => SlotBranches(returned, slot, model)
-                .Select(branch => (Returned: returned, Branch: branch))))
+                .SelectMany(branch => branch is null ? [branch] : WarningBranches(branch, model))
+                .Select(branch => (Returned: returned, Branch: (ExpressionSyntax?)branch))))
             .ToArray();
         var returnedUses = branches.Select(_ => _.Branch).OfType<IdentifierNameSyntax>().Select(identifier => identifier.Span).ToHashSet();
         return branches
@@ -103,6 +140,33 @@ internal static partial class WolverineFacts
                     IsResolvedOutgoingCollection(collection, model, project))))
             .Select(_ => _.Branch ?? _.Returned);
     }
+
+    static IEnumerable<ExpressionSyntax> WarningBranches(ExpressionSyntax expression, SemanticModel model) =>
+        ReturnBranches(UnwrapForWarning(expression, model), model).SelectMany(branch =>
+        {
+            var value = UnwrapForWarning(branch, model);
+            return value == branch ? [branch] : WarningBranches(value, model);
+        });
+
+    // Only the warning looks through these. Unwrapping them for facts as well could change the generated model.
+    static ExpressionSyntax UnwrapForWarning(ExpressionSyntax expression, SemanticModel model)
+    {
+        var value = WolverineReturnTypes.UnwrapExpression(expression, model);
+        if (value is PostfixUnaryExpressionSyntax suppressed && suppressed.IsKind(SyntaxKind.SuppressNullableWarningExpression))
+        {
+            return UnwrapForWarning(suppressed.Operand, model);
+        }
+
+        return value is BaseObjectCreationExpressionSyntax { ArgumentList.Arguments: [var argument] } creation &&
+            IsValueTaskOfResult(model.GetSymbolInfo(creation).Symbol as IMethodSymbol)
+                ? UnwrapForWarning(argument.Expression, model)
+                : value;
+    }
+
+    static bool IsValueTaskOfResult(IMethodSymbol? constructor) =>
+        constructor is { Parameters: [var parameter], ContainingType: { TypeArguments: [var result] } type } &&
+        DotNetSubjectIds.MetadataName(type.OriginalDefinition) == "System.Threading.Tasks.ValueTask`1" &&
+        SymbolEqualityComparer.Default.Equals(parameter.Type, result);
 
     static bool IsProvablyEmptyOutgoing(
         ExpressionSyntax expression,
@@ -117,7 +181,7 @@ internal static partial class WolverineFacts
 
         return model.GetSymbolInfo(identifier).Symbol is ILocalSymbol { RefKind: RefKind.None } local &&
             local.DeclaringSyntaxReferences.SingleOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: var initializer } &&
-            IsEmptyOutgoingValue(WolverineReturnTypes.UnwrapExpression(initializer, model), model) &&
+            IsEmptyOutgoingValue(UnwrapForWarning(initializer, model), model) &&
             declaration.DescendantNodes().OfType<IdentifierNameSyntax>().All(use =>
                 returnedUses.Contains(use.Span) || !SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(use).Symbol, local));
     }
@@ -148,7 +212,7 @@ internal static partial class WolverineFacts
             return;
         }
 
-        var declaration = WolverineMethodSyntax.Declarations(method, scope.Project).Select(_ => _.Declaration).FirstOrDefault();
+        var declaration = ScannedDeclarations(method, scope.Project).Select(_ => _.Declaration).FirstOrDefault();
         if (declaration is null)
         {
             return;
@@ -160,7 +224,7 @@ internal static partial class WolverineFacts
             $"'{method.ContainingType.Name}.{method.Name}' returns the side effect {string.Join(", ", effects)}, which is not represented in the generated model"));
     }
 
-    // Every IMartenOp is left alone, including hand-written ones, as are the types Wolverine and Marten ship.
+    // Every IMartenOp is left alone, including hand-written ones, as is every type declared in a Wolverine or Marten namespace.
     static bool IsFrameworkSideEffect(INamedTypeSymbol type)
     {
         var @namespace = type.ContainingNamespace?.ToDisplayString() ?? string.Empty;

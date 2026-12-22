@@ -161,7 +161,7 @@ These entries describe the cases above, not every use of a diagnostic code. Revi
 | `WOLVERINE0034` | `UnsafeSourceMapping` | Error / Unknown when applicable authored Wolverine source lacks authoritative stable source mapping. |
 | `WOLVERINE0035` | `EventStoreOperationOmitted` | Warning / Unsupported; the combined adapter does not represent `ArchiveStream`, `UnArchiveStream`, `TombstoneStream`, `AppendExclusive`, `OverwriteEvent`, `CompletelyReplaceEvent`, `CompactStreamAsync` or `AssignTagWhere`. |
 | `WOLVERINE0036` | `OutgoingMessagesUnresolved` | Warning / Unknown; returned `OutgoingMessages` are read from collection expressions, not from calls such as `Add` or from helpers. |
-| `WOLVERINE0037` | `SideEffectOmitted` | Warning / Unsupported; a returned `ISideEffect` of your own is not represented. `IMartenOp` values, side effects that Wolverine ships and values typed as `object` are not reported. |
+| `WOLVERINE0037` | `SideEffectOmitted` | Warning / Unsupported; a returned `ISideEffect` of your own is not represented. `IMartenOp` values, side effects declared in a `Wolverine` or `Marten` namespace and values typed as `object` are not reported. |
 | `CRITTERSTACK0005` | `EnumNumbersNotPreserved` | Warning / Unsupported; the enum has aliased or out-of-int32 numbering, is not declared as a concept, and its uses keep the plain type name. |
 
 ## Declared Wolverine slice patterns
