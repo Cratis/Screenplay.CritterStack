@@ -129,8 +129,8 @@ internal static partial class WolverineFacts
             .SelectMany(expression => WarningBranches(expression, model))
             .Where(returned => !IsNullOrDefault(returned))
             .SelectMany(returned => slots.SelectMany(slot => SlotBranches(returned, slot, model)
-                .SelectMany(branch => branch is null ? [branch] : WarningBranches(branch, model))
-                .Select(branch => (Returned: returned, Branch: (ExpressionSyntax?)branch))))
+                .SelectMany(branch => SlotWarningBranches(branch, model))
+                .Select(branch => (Returned: returned, Branch: branch))))
             .ToArray();
         var returnedUses = branches.Select(_ => _.Branch).OfType<IdentifierNameSyntax>().Select(identifier => identifier.Span).ToHashSet();
         return branches
@@ -139,6 +139,16 @@ internal static partial class WolverineFacts
                 !(ReturnedCollection(_.Branch, declaration, model, returnedUses) is { } collection &&
                     IsResolvedOutgoingCollection(collection, model, project))))
             .Select(_ => _.Branch ?? _.Returned);
+    }
+
+    static IEnumerable<ExpressionSyntax?> SlotWarningBranches(ExpressionSyntax? branch, SemanticModel model)
+    {
+        if (branch is null)
+        {
+            return [null];
+        }
+
+        return WarningBranches(branch, model);
     }
 
     static IEnumerable<ExpressionSyntax> WarningBranches(ExpressionSyntax expression, SemanticModel model) =>
