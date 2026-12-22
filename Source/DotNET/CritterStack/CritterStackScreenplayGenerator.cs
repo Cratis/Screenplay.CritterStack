@@ -125,6 +125,21 @@ public sealed class CritterStackScreenplayGenerator(
         CritterStackScreenplayOptions options) =>
         Generate(projects, options, useCompatibilityPlacement: true);
 
+    static bool HasSameOutcome(GeneratedScreenplayDefinition original, GeneratedScreenplayDefinition retry)
+    {
+        if (!string.Equals(original.Source, retry.Source, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var originalDiagnostics = original.Diagnostics.ToLookup(Key);
+        var retryDiagnostics = retry.Diagnostics.ToLookup(Key);
+        return originalDiagnostics.Count == retryDiagnostics.Count && originalDiagnostics.All(group => group.Count() == retryDiagnostics[group.Key].Count());
+
+        static (string Code, GenerationDiagnosticSeverity Severity, string Message, SubjectId? Subject, SourceRange? Source) Key(GenerationDiagnostic diagnostic) =>
+            (diagnostic.Code, diagnostic.Severity, diagnostic.Message, diagnostic.Subject, diagnostic.Source);
+    }
+
     GenerationReportResult GenerateComposedReport(AdapterRunSnapshot snapshot, ScreenplayGenerationOptions options)
     {
         var original = generator.GenerateReport(snapshot, options, new());
@@ -138,19 +153,6 @@ public sealed class CritterStackScreenplayGenerator(
 
         // Keep the refusal if changing IDs affected generation rather than just report identity.
         return retry.Report is not null && HasSameOutcome(original.Definition, retry.Definition) ? retry : original;
-    }
-
-    static bool HasSameOutcome(GeneratedScreenplayDefinition original, GeneratedScreenplayDefinition retry)
-    {
-        if (!string.Equals(original.Source, retry.Source, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var key = (GenerationDiagnostic diagnostic) => (diagnostic.Code, diagnostic.Severity, diagnostic.Message, diagnostic.Subject, diagnostic.Source);
-        var originalDiagnostics = original.Diagnostics.ToLookup(key);
-        var retryDiagnostics = retry.Diagnostics.ToLookup(key);
-        return originalDiagnostics.Count == retryDiagnostics.Count && originalDiagnostics.All(group => group.Count() == retryDiagnostics[group.Key].Count());
     }
 
     GeneratedScreenplayDefinition Generate(

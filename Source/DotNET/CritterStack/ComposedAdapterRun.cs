@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 
@@ -16,15 +17,6 @@ sealed class ComposedAdapterRun(IReadOnlyList<(IDotNetScreenplayAdapter Adapter,
     /// Gets the contributions for generation without a report.
     /// </summary>
     public IEnumerable<AdapterContribution> Contributions => analyses.Select(analysis => analysis.Contribution).OfType<AdapterContribution>();
-
-    /// <summary>
-    /// Records the completed compatibility analysis without re-running adapter admission.
-    /// </summary>
-    /// <returns>The run snapshot for report generation.</returns>
-    public AdapterRunSnapshot ToSnapshot() => new()
-    {
-        Adapters = [.. analyses.Select(analysis => ToRecord(analysis.Adapter, analysis.Contribution))]
-    };
 
     /// <summary>
     /// Creates a report retry snapshot if every repeated fact ID is unreferenced by adapter input.
@@ -62,7 +54,7 @@ sealed class ComposedAdapterRun(IReadOnlyList<(IDotNetScreenplayAdapter Adapter,
             FactId id;
             do
             {
-                id = new() { Value = FormattableString.Invariant($"{fact.Id.Value}:occurrence:{++ordinal}") };
+                id = new() { Value = string.Create(CultureInfo.InvariantCulture, $"{fact.Id.Value}:occurrence:{++ordinal}") };
             }
             while (!reserved.Add(id));
 
@@ -70,6 +62,15 @@ sealed class ComposedAdapterRun(IReadOnlyList<(IDotNetScreenplayAdapter Adapter,
             return fact with { Id = id };
         }
     }
+
+    /// <summary>
+    /// Records the completed compatibility analysis without re-running adapter admission.
+    /// </summary>
+    /// <returns>The run snapshot for report generation.</returns>
+    public AdapterRunSnapshot ToSnapshot() => new()
+    {
+        Adapters = [.. analyses.Select(analysis => ToRecord(analysis.Adapter, analysis.Contribution))]
+    };
 
     static IEnumerable<FactId> ReferencedIds(AdapterContributionSnapshot contribution) => contribution.Facts
         .Select(fact => fact switch
