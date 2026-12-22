@@ -91,9 +91,20 @@ public class when_observing_authored_entry_points : Specification
             [Wolverine.Http.WolverinePost("/included")]
             public void Handle(Request request) { }
         }
+        [Wolverine.Attributes.WolverineIgnore]
+        public class IncludedIgnoredActions
+        {
+            [Wolverine.Http.WolverinePost("/ignored")]
+            public void Post(Request request) { }
+            public void Handle(Request request) { }
+        }
+        public static class PrimitiveHandler
+        {
+            public static int Handle(Request request) => 0;
+        }
         public static class Configuration
         {
-            public static void Configure(Wolverine.Configuration.HandlerDiscovery discovery) => discovery.IncludeType<IncludedActions>();
+            public static void Configure(Wolverine.Configuration.HandlerDiscovery discovery) => discovery.IncludeType<IncludedActions>().IncludeType<IncludedIgnoredActions>();
         }
         public static class NotAnEntryPoint
         {
@@ -141,5 +152,7 @@ public class when_observing_authored_entry_points : Specification
     [Fact] void should_keep_the_http_route() => _entries.Single(entry => entry.Endpoint is not null).Endpoint.Route.ShouldEqual("/requests");
     [Fact] void should_keep_the_same_method_symbol_for_the_http_observation() => _entries.Single(entry => entry.Endpoint is not null).Endpoint.Method.ShouldEqual(_entries.Single(entry => entry.Endpoint is not null).Method);
     [Fact] void should_keep_an_included_method_below_an_ignored_base_as_a_handler_only() => _entries.Single(entry => entry.Method.ContainingType.Name == "IncludedActions").Endpoint.ShouldBeNull();
-    [Fact] void should_exclude_ignored_nonhandler_and_unselected_source() => _entries.Count.ShouldEqual(6);
+    [Fact] void should_keep_only_the_handler_of_an_included_ignored_type() => _entries.Single(entry => entry.Method.ContainingType.Name == "IncludedIgnoredActions").Method.Name.ShouldEqual("Handle");
+    [Fact] void should_exclude_a_handler_that_returns_a_primitive() => _entries.ShouldNotContain(entry => entry.Method.ContainingType.Name == "PrimitiveHandler");
+    [Fact] void should_exclude_ignored_nonhandler_and_unselected_source() => _entries.Count.ShouldEqual(7);
 }

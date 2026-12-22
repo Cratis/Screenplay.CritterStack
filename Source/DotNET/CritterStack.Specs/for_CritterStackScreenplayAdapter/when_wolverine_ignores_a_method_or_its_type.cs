@@ -29,6 +29,8 @@ public class when_wolverine_ignores_a_method_or_its_type : given.an_unread_conse
         Case("ExplicitIgnoredBase", "[Wolverine.WolverineIgnore]", "", Handler, "Changes"),
         SagaCase("Saga", ""),
         SagaCase("IgnoredSagaRole", "[Wolverine.WolverineIgnore] "),
+        SagaCase("IgnoredSaga", "", sagaAttribute: "[Wolverine.WolverineIgnore]"),
+        SagaCase("ExplicitIgnoredSaga", "", sagaAttribute: "[Wolverine.WolverineIgnore]"),
         SagaCase("GeneratedSagaRole", "", member: ""),
         GeneratedSagaMember("GeneratedSagaRole", ""),
         SagaCase("GeneratedIgnoredSagaRole", "", member: ""),
@@ -42,7 +44,9 @@ public class when_wolverine_ignores_a_method_or_its_type : given.an_unread_conse
             public class SkipHereAttribute : Wolverine.WolverineIgnoreAttribute;
             public static class Configuration
             {
-                public static void Configure(Wolverine.Configuration.HandlerDiscovery discovery) => discovery.IncludeType<ExplicitIgnoredBaseCase.Changes>();
+                public static void Configure(Wolverine.Configuration.HandlerDiscovery discovery) => discovery
+                    .IncludeType<ExplicitIgnoredBaseCase.Changes>()
+                    .IncludeType<ExplicitIgnoredSagaCase.ChangeSaga>();
             }
             """));
 
@@ -57,6 +61,7 @@ public class when_wolverine_ignores_a_method_or_its_type : given.an_unread_conse
     [InlineData("OverriddenStage", true)]
     [InlineData("ExplicitIgnoredBase", true)]
     [InlineData("Saga", true)]
+    [InlineData("ExplicitIgnoredSaga", true)]
     [InlineData("GeneratedSagaRole", true)]
     [InlineData("NotInheritedIgnore", true)]
     [InlineData("IgnoredHandler", false)]
@@ -64,6 +69,7 @@ public class when_wolverine_ignores_a_method_or_its_type : given.an_unread_conse
     [InlineData("IgnoredOverriddenStage", false)]
     [InlineData("IgnoredBase", false)]
     [InlineData("DerivedIgnore", false)]
+    [InlineData("IgnoredSaga", false)]
     [InlineData("IgnoredSagaRole", false)]
     [InlineData("GeneratedIgnoredSagaRole", false)]
     [InlineData("IgnoredSagaBase", false)]
@@ -90,7 +96,7 @@ public class when_wolverine_ignores_a_method_or_its_type : given.an_unread_conse
         }
         """);
 
-    static (string Path, string Source) SagaCase(string name, string memberAttribute, string baseAttribute = "", string member = SagaMember) => (
+    static (string Path, string Source) SagaCase(string name, string memberAttribute, string baseAttribute = "", string member = SagaMember, string sagaAttribute = "") => (
         $"Unread/{name}.cs",
         $$"""
         namespace Unread.{{name}}Case;
@@ -104,6 +110,7 @@ public class when_wolverine_ignores_a_method_or_its_type : given.an_unread_conse
 
             {{memberAttribute}}{{member}}
         }
+        {{sagaAttribute}}
         public class ChangeSaga : ChangeBase
         {
             {{Role}}

@@ -22,8 +22,8 @@ public class when_generating_a_wolverine_application_with_configured_discovery :
     [Fact] void should_disable_the_current_type_attribute_convention() => HasMessage("SuppressedCurrentTypeTrigger").ShouldBeFalse();
     [Fact] void should_disable_the_legacy_type_attribute_convention() => HasMessage("SuppressedLegacyTypeTrigger").ShouldBeFalse();
     [Fact] void should_not_activate_an_unincluded_explicit_method() => HasMessage("SuppressedMethodTrigger").ShouldBeFalse();
-    [Fact] void should_honor_the_current_type_ignore_attribute() => HasMessage("CurrentIgnoredTrigger").ShouldBeFalse();
-    [Fact] void should_honor_the_legacy_type_ignore_attribute() => HasMessage("LegacyIgnoredTrigger").ShouldBeFalse();
+    [Fact] void should_activate_an_included_type_with_the_current_ignore_attribute() => HasMessage("CurrentIgnoredTrigger").ShouldBeTrue();
+    [Fact] void should_activate_an_included_type_with_the_legacy_ignore_attribute() => HasMessage("LegacyIgnoredTrigger").ShouldBeTrue();
     [Fact] void should_honor_the_current_method_ignore_attribute() => HasMessage("CurrentMethodIgnoredTrigger").ShouldBeFalse();
     [Fact] void should_honor_the_legacy_method_ignore_attribute() => HasMessage("LegacyMethodIgnoredTrigger").ShouldBeFalse();
     [Fact] void should_not_activate_compound_middleware_independently() => HasMessage("MiddlewareTrigger").ShouldBeFalse();

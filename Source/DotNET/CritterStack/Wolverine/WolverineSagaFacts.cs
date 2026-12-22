@@ -130,10 +130,9 @@ static class WolverineSagaFacts
         !type.IsStatic &&
         !type.IsGenericType &&
         type.Locations.Any(location => IsAuthoredSourceLocation(location, project)) &&
-        !IsIgnored(type, project) &&
         IsSagaType(type, project) &&
         discovery.Includes(type) &&
-        (!WolverineFacts.InheritsIgnore(type) || discovery.IncludesExplicitly(type));
+        ((!IsIgnored(type, project) && !WolverineFacts.InheritsIgnore(type)) || discovery.IncludesExplicitly(type));
 
     static void AddSagaFacts(
         WolverineSagaFactScope scope,

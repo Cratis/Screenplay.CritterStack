@@ -11,6 +11,8 @@ internal static partial class WolverineFacts
 {
     static readonly string[] _frameworkNamespaces = ["System", "Microsoft", "Wolverine", "Marten", "JasperFx"];
 
+    internal static bool IsIgnoredType(INamedTypeSymbol type) => IsIgnored(type) || InheritsIgnore(type);
+
     internal static bool InheritsIgnore(INamedTypeSymbol type)
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
@@ -33,8 +35,8 @@ internal static partial class WolverineFacts
                      .OrderBy(DotNetSubjectIds.MetadataName, StringComparer.Ordinal))
         {
             var isSaga = WolverineSagaFacts.IsAdmissibleType(type, project, policy);
-            var ignored = InheritsIgnore(type);
-            if ((!isSaga && !IsCandidateType(type, project)) || (ignored && !policy.IncludesExplicitly(type)))
+            var ignored = IsIgnoredType(type);
+            if (!isSaga && (!IsCandidateType(type, project) || (ignored && !policy.IncludesExplicitly(type))))
             {
                 continue;
             }
@@ -77,7 +79,6 @@ internal static partial class WolverineFacts
         bool ignored) =>
         (!ignored && EndpointFor(method) is not null) ||
         (IsHandler(type, method, policy) &&
-         !IsPrimitive(method.ReturnType) &&
          RequestParameter(method, project) is { } request &&
          MessageElementType(request.Type) is { } requestType &&
          !WolverineSagaTypes.IsSagaState(requestType, project));
