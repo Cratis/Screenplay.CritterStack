@@ -194,7 +194,7 @@ internal static partial class WolverineFacts
     }
 
     static bool IsSupportedEndpointCommand(WolverineFactScope scope, EndpointCommand command) =>
-        !HasUnsupportedPersistence(scope, command.Shape, RequestParameter(command.Endpoint.Method, scope.Project), command.Endpoint) &&
+        ClassifyPersistence(scope, command.Shape, RequestParameter(command.Endpoint.Method, scope.Project), command.Endpoint) == EntryPointOwner.Wolverine &&
         command.Shape.ReturnConsequences.All(_ => _.Kind is WolverineReturnConsequenceKind.HttpResponse
             or WolverineReturnConsequenceKind.Cascade
             or WolverineReturnConsequenceKind.OutgoingMessages

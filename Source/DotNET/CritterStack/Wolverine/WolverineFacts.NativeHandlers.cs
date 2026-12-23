@@ -14,6 +14,13 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 /// </summary>
 internal static partial class WolverineFacts
 {
+    enum EntryPointOwner
+    {
+        Wolverine,
+        Integration,
+        Unproved
+    }
+
     // The native contribution is deliberately partial; everything it cannot yet represent completely is reported, never silently dropped.
     internal static GenerationDiagnostic NativeOmitted(string subjectDescription, SourceRange? source, SubjectId subject) => new()
     {
@@ -43,7 +50,7 @@ internal static partial class WolverineFacts
 
             var shape = DiscoverStateChangeShape(method, request, requestType, scope, isHttpEndpoint: false);
             var stages = WolverineCompoundStages.StagesFor(method, requestType, scope);
-            if (HasUnsupportedPersistence(scope, shape, request) || stages.Any(stage => StageHasUnprovedConsequences(scope, stage)))
+            if (ClassifyPersistence(scope, shape, request) != EntryPointOwner.Wolverine || stages.Any(stage => StageHasUnprovedConsequences(scope, stage)))
             {
                 RememberOmittedCommand(scope, shape, requestType, omittedCommands);
                 scope.Diagnostics.Add(NativeOmitted(
@@ -57,7 +64,7 @@ internal static partial class WolverineFacts
         AnalyzeWithSlicePattern(scope, method, null, owned => AnalyzeHandler(owned, method, validation));
     }
 
-    static bool HasUnsupportedPersistence(
+    static EntryPointOwner ClassifyPersistence(
         WolverineFactScope scope,
         StateChangeShape shape,
         IParameterSymbol? request,
@@ -68,11 +75,22 @@ internal static partial class WolverineFacts
             shape.Method.Parameters.Any(parameter => HasUnsupportedBoundary(parameter, project)) ||
             HasUnprovedReturns(shape, project))
         {
-            return true;
+            return endpoint is null && HasMartenAggregateWorkflow(shape.Method, project)
+                ? EntryPointOwner.Integration
+                : EntryPointOwner.Unproved;
         }
 
-        return NeedsEventSourcingProof(shape, project) && !HasNativeEventSourcingProof(scope, shape, request, endpoint);
+        return NeedsEventSourcingProof(shape, project) && !HasNativeEventSourcingProof(scope, shape, request, endpoint)
+            ? EntryPointOwner.Unproved
+            : EntryPointOwner.Wolverine;
     }
+
+    static bool HasMartenAggregateWorkflow(IMethodSymbol method, DotNetProjectCompilation project) =>
+        HasExactNativeAttribute(method, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project) ||
+        HasExactNativeAttribute(method.ContainingType, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project) ||
+        method.Parameters.Any(parameter =>
+            HasExactNativeAttribute(parameter, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
+            HasExactNativeAttribute(parameter, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project));
 
     static bool NeedsEventSourcingProof(StateChangeShape shape, DotNetProjectCompilation project) =>
         HasEventSourcingShape(shape) || IsAggregateWorkflow(shape.Method) || !HasNoProducedEvents(shape) ||
