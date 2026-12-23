@@ -31,6 +31,14 @@ internal static partial class WolverineFacts
         return false;
     }
 
+    internal static string NativeEffectId(AdapterIdentity adapter, string id)
+    {
+        const string legacyPrefix = "wolverine:";
+        return adapter.Id == WolverineMartenScreenplayAdapter.AdapterId && id.StartsWith(legacyPrefix, StringComparison.Ordinal)
+            ? $"{adapter.Id}:{id[legacyPrefix.Length..]}"
+            : id;
+    }
+
     static bool IsIgnored(ISymbol symbol) =>
         symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type));
 
@@ -172,14 +180,6 @@ internal static partial class WolverineFacts
         },
         Evidence = relationship.Evidence
     };
-
-    internal static string NativeEffectId(AdapterIdentity adapter, string id)
-    {
-        const string legacyPrefix = "wolverine:";
-        return adapter.Id == WolverineMartenScreenplayAdapter.AdapterId && id.StartsWith(legacyPrefix, StringComparison.Ordinal)
-            ? $"{adapter.Id}:{id[legacyPrefix.Length..]}"
-            : id;
-    }
 
     static Evidence MethodEvidence(
         IMethodSymbol method,

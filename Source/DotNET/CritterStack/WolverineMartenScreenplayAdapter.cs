@@ -13,9 +13,9 @@ namespace Cratis.CritterStack.Screenplay;
 /// </summary>
 public sealed class WolverineMartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDotNetScreenplayAdapter
 {
-    const string AdapterVersion = "1.0.0";
-
     internal const string AdapterId = "wolverine-marten";
+
+    const string AdapterVersion = "1.0.0";
 
     /// <inheritdoc/>
     public AdapterIdentity Identity { get; } = new() { Id = AdapterId, Version = AdapterVersion };

@@ -59,7 +59,8 @@ internal static partial class WolverineFacts
                 scope.Diagnostics.Add(NativeOmitted(
                     $"Message handler '{DotNetMethodIdentity.DisplayName(method)}' has persistence, state-input, saga or Marten consequences",
                     MethodEvidence(method, scope.Project, scope.Adapter, EvidenceStrength.Exact, "Wolverine message handler").Source,
-                    MethodSubject(scope.Project, method, "handler"), owner == EntryPointOwner.Integration));
+                    MethodSubject(scope.Project, method, "handler"),
+                    owner == EntryPointOwner.Integration));
                 return;
             }
         }
