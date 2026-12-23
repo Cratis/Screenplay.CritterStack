@@ -1,0 +1,68 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+namespace Cratis.CritterStack.Screenplay.for_FactParity.given;
+
+/// <summary>An aggregate workflow used through the combined and independent public rosters.</summary>
+public abstract class a_marten_aggregate_workflow : a_native_http_command_comparison
+{
+    protected const string IntegrationFramework = """
+        namespace Wolverine.Persistence.EventSourcing
+        {
+            public class DeciderFunctionAttribute : System.Attribute;
+            public class WriteModelAttribute : System.Attribute;
+        }
+        namespace Wolverine.Marten
+        {
+            public sealed class AggregateHandlerAttribute : Wolverine.Persistence.EventSourcing.DeciderFunctionAttribute;
+            public sealed class WriteAggregateAttribute : Wolverine.Persistence.EventSourcing.WriteModelAttribute;
+            public sealed class ReadAggregateAttribute : Wolverine.Persistence.EventSourcing.ReadModelAttribute;
+            public interface IMartenOutbox : Wolverine.IMessageBus
+            {
+                global::Marten.IDocumentSession? Session { get; }
+                void Enroll(global::Marten.IDocumentSession session);
+            }
+        }
+        """;
+
+    protected const string AggregateHandlers = """
+        public sealed record OpenAccount(System.Guid Id);
+        public sealed record UpdateAccount(System.Guid Id);
+        public sealed record AccountOpened(System.Guid Id);
+        public sealed record AccountUpdated(System.Guid Id);
+        public sealed record Account(System.Guid Id);
+        public sealed record AccountPolicy(System.Guid Id);
+        public sealed record ReviewAccount(System.Guid Id);
+
+        [Wolverine.Marten.AggregateHandler]
+        public static class OpenAccountHandler
+        {
+            public static AccountOpened Handle(OpenAccount command, Account account) => new(command.Id);
+        }
+
+        public static class UpdateAccountHandler
+        {
+            public static AccountUpdated Handle(UpdateAccount command, [Wolverine.Marten.WriteAggregate] Account account,
+                [Wolverine.Marten.ReadAggregate] AccountPolicy policy) => new(command.Id);
+        }
+
+        public static class ReviewAccountHandler
+        {
+            public static void Handle(ReviewAccount message, [Wolverine.Marten.ReadAggregate] AccountPolicy policy) { }
+        }
+        """;
+
+    const string ProbeEvidence = """
+        [Wolverine.WolverineIgnore]
+        public static class Configuration
+        {
+            public static object? Read(Marten.IQuerySession session, System.Guid id) => session.Load<object>(id);
+        }
+        """;
+
+    protected static DotNetProjectCompilation AggregateProject(string application, string extraFramework = "") => fact_vectors.Project(
+    [
+        CSharpSyntaxTree.ParseText($"{Framework}\n{MartenFramework}\n{IntegrationFramework}\n{extraFramework}", path: "/workspace/FactParity/Framework.cs"),
+        CSharpSyntaxTree.ParseText($"namespace FactParity;\n{ProbeEvidence}\n{application}", path: "/workspace/FactParity/Application.cs")
+    ]);
+}

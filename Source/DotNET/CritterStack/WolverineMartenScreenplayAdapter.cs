@@ -1,22 +1,26 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.CritterStack.Screenplay.Wolverine;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 
 namespace Cratis.CritterStack.Screenplay;
 
 /// <summary>
-/// Admits authored source that uses the exact Wolverine-Marten integration APIs together with Marten and Wolverine.
-/// Admission and descriptor only; emission is not yet cut over.
+/// Analyzes authored Wolverine message handlers using the Marten aggregate workflow.
+/// Register alongside <see cref="MartenScreenplayAdapter"/> and <see cref="WolverineScreenplayAdapter"/>.
 /// </summary>
-sealed class WolverineMartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDotNetScreenplayAdapter
+public sealed class WolverineMartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDotNetScreenplayAdapter
 {
-    const string AdapterId = "wolverine-marten";
     const string AdapterVersion = "1.0.0";
 
+    internal const string AdapterId = "wolverine-marten";
+
+    /// <inheritdoc/>
     public AdapterIdentity Identity { get; } = new() { Id = AdapterId, Version = AdapterVersion };
 
+    /// <inheritdoc/>
     public AdapterDescriptor Descriptor { get; } = new()
     {
         Identity = new AdapterIdentity { Id = AdapterId, Version = AdapterVersion },
@@ -30,11 +34,23 @@ sealed class WolverineMartenScreenplayAdapter : IDescribedDotNetScreenplayAdapte
             CritterStackAdapterApiCapabilities.WolverineApplication,
             CritterStackAdapterApiCapabilities.WolverineMartenIntegration
         ],
-        EmittedFactCapabilities = CritterStackAdapterDescriptors.EmittedFacts
+        EmittedFactCapabilities =
+        [
+            .. CritterStackAdapterDescriptors.EmittedFacts,
+            GenerationFactCapability.ArtifactDeclaration,
+            GenerationFactCapability.ArtifactMemberDeclaration,
+            GenerationFactCapability.ArtifactMemberTypeUse,
+            GenerationFactCapability.ArtifactMemberRole,
+            GenerationFactCapability.TypeUseBindingPolicy,
+            GenerationFactCapability.TypeUseTargetOmitted,
+            GenerationFactCapability.MixedSlicePlacementFallback
+        ]
     };
 
+    /// <inheritdoc/>
     public bool CanAnalyze(DotNetAnalysisContext context) => Probe(context) is AdapterProbeApplicable;
 
+    /// <inheritdoc/>
     public AdapterProbeResult Probe(DotNetAnalysisContext context)
     {
         try
@@ -75,6 +91,7 @@ sealed class WolverineMartenScreenplayAdapter : IDescribedDotNetScreenplayAdapte
         }
     }
 
+    /// <inheritdoc/>
     public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options) =>
-        throw new NotSupportedException("Atomic Wolverine-Marten emission is not part of the foundation phase; only the descriptor and probe are available.");
+        WolverineFacts.EmitNative(context, options, Identity, WolverineFacts.EntryPointOwner.Integration);
 }

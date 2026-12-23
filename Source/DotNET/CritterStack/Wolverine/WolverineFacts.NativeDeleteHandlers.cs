@@ -49,6 +49,12 @@ internal static partial class WolverineFacts
         return true;
     }
 
+    // Document-only delete handlers can already belong to Wolverine, regardless of aggregate markers.
+    static bool IsNativeDeleteHandler(WolverineFactScope scope, IMethodSymbol method, ITypeSymbol request, StateChangeShape shape) =>
+        request is INamedTypeSymbol type && IsStandaloneHandler(scope, method, type) &&
+        DeleteHandlerSupport(scope, method) != DocumentCallSupport.Unsupported &&
+        HasOnlyDocumentEffects(scope.Project, shape);
+
     static bool IsStandaloneHandler(WolverineFactScope scope, IMethodSymbol method, INamedTypeSymbol requestType) =>
         !WolverineSagaTypes.IsSagaState(requestType, scope.Project) &&
         WolverineCompoundStages.StagesFor(method, requestType, scope).Count == 0;

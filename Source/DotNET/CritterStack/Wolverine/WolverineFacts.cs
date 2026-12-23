@@ -309,7 +309,7 @@ sealed class WolverineFactScope
 
     public ArtifactKey Key(SubjectId subject, ArtifactKind kind) => BackendOccurrenceKeys.Artifact(subject, kind, Ownership);
 
-    public string PlacementId(string legacy) => BackendOccurrenceKeys.FactId(legacy, Ownership.Scope);
+    public string PlacementId(string legacy) => BackendOccurrenceKeys.FactId(WolverineFacts.NativeEffectId(Adapter, legacy), Ownership.Scope);
 
     public bool RequireOwnership(IMethodSymbol method)
     {

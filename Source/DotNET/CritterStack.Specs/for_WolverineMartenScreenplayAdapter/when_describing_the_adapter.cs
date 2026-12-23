@@ -20,5 +20,5 @@ public class when_describing_the_adapter : Specification
     [Fact] void should_require_generation_0_23_or_later() => _descriptor.CompatibleGenerationVersions.MinimumInclusive.ShouldEqual(new Version(0, 23, 0));
     [Fact] void should_require_exact_host_capabilities() => _descriptor.RequiredHostCapabilities.ShouldContainOnly(AdapterHostCapability.AuthoredSource, AdapterHostCapability.StableSourceLocations, AdapterHostCapability.SemanticAnalysis);
     [Fact] void should_require_all_three_api_capabilities() => _descriptor.RequiredApiCapabilities.ShouldContainOnly(CritterStackAdapterApiCapabilities.MartenApplication, CritterStackAdapterApiCapabilities.WolverineApplication, CritterStackAdapterApiCapabilities.WolverineMartenIntegration);
-    [Fact] void should_not_be_public_until_emission_is_cut_over() => typeof(WolverineMartenScreenplayAdapter).IsPublic.ShouldBeFalse();
+    [Fact] void should_be_public() => typeof(WolverineMartenScreenplayAdapter).IsPublic.ShouldBeTrue();
 }

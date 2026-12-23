@@ -14,7 +14,7 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 /// </summary>
 internal static partial class WolverineFacts
 {
-    enum EntryPointOwner
+    internal enum EntryPointOwner
     {
         Wolverine,
         Integration,
@@ -22,12 +22,14 @@ internal static partial class WolverineFacts
     }
 
     // The native contribution is deliberately partial; everything it cannot yet represent completely is reported, never silently dropped.
-    internal static GenerationDiagnostic NativeOmitted(string subjectDescription, SourceRange? source, SubjectId subject) => new()
+    internal static GenerationDiagnostic NativeOmitted(string subjectDescription, SourceRange? source, SubjectId subject, bool ownedByIntegration = false) => new()
     {
         Code = WolverineDiagnosticCodes.NativeEntryPointOmitted,
         Severity = GenerationDiagnosticSeverity.Warning,
         Outcome = GenerationDiagnosticOutcome.Unsupported,
-        Message = $"{subjectDescription} and is not yet emitted by the native Wolverine contribution",
+        Message = ownedByIntegration
+            ? $"{subjectDescription}; this entry point belongs to the Wolverine-Marten adapter (WolverineMartenScreenplayAdapter)"
+            : $"{subjectDescription} and is not yet emitted by the native Wolverine contribution",
         Source = source,
         Subject = subject
     };
@@ -50,13 +52,14 @@ internal static partial class WolverineFacts
 
             var shape = DiscoverStateChangeShape(method, request, requestType, scope, isHttpEndpoint: false);
             var stages = WolverineCompoundStages.StagesFor(method, requestType, scope);
-            if (ClassifyPersistence(scope, shape, request) != EntryPointOwner.Wolverine || stages.Any(stage => StageHasUnprovedConsequences(scope, stage)))
+            var owner = ClassifyPersistence(scope, shape, request);
+            if (owner != EntryPointOwner.Wolverine || stages.Any(stage => StageHasUnprovedConsequences(scope, stage)))
             {
                 RememberOmittedCommand(scope, shape, requestType, omittedCommands);
                 scope.Diagnostics.Add(NativeOmitted(
                     $"Message handler '{DotNetMethodIdentity.DisplayName(method)}' has persistence, state-input, saga or Marten consequences",
                     MethodEvidence(method, scope.Project, scope.Adapter, EvidenceStrength.Exact, "Wolverine message handler").Source,
-                    MethodSubject(scope.Project, method, "handler")));
+                    MethodSubject(scope.Project, method, "handler"), owner == EntryPointOwner.Integration));
                 return;
             }
         }
@@ -86,11 +89,11 @@ internal static partial class WolverineFacts
     }
 
     static bool HasMartenAggregateWorkflow(IMethodSymbol method, DotNetProjectCompilation project) =>
-        HasExactNativeAttribute(method, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project) ||
-        HasExactNativeAttribute(method.ContainingType, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project) ||
+        WolverineReadModelParameters.AttributeFor(method, project, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute) is not null ||
+        WolverineReadModelParameters.AttributeFor(method.ContainingType, project, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute) is not null ||
         method.Parameters.Any(parameter =>
-            HasExactNativeAttribute(parameter, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
-            HasExactNativeAttribute(parameter, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project));
+            WolverineReadModelParameters.AttributeFor(parameter, project, WellKnownTypes.WolverineLegacyWriteAggregateAttribute) is not null ||
+            WolverineReadModelParameters.AttributeFor(parameter, project, WellKnownTypes.WolverineLegacyReadAggregateAttribute) is not null);
 
     static bool NeedsEventSourcingProof(StateChangeShape shape, DotNetProjectCompilation project) =>
         HasEventSourcingShape(shape) || IsAggregateWorkflow(shape.Method) || !HasNoProducedEvents(shape) ||
@@ -140,7 +143,8 @@ internal static partial class WolverineFacts
         StateChangeShape shape,
         IParameterSymbol? request,
         DotNetProjectCompilation project,
-        bool isHttpEndpoint)
+        bool isHttpEndpoint,
+        bool isMartenAggregate = false)
     {
         if (shape.Aggregate is not { } aggregate || !IsAuthoredStateType(aggregate.Type, project) || shape.ReturnEvents.Count == 0 ||
             shape.AppendDiscovery.HasDirectWrite)
@@ -149,13 +153,15 @@ internal static partial class WolverineFacts
         }
 
         var explicitState = shape.Method.Parameters.Where(IsAggregateParameter).ToArray();
+        var method = shape.Method;
         if (explicitState.Length > 0)
         {
-            return HasExactDeciderState(aggregate, explicitState, project) &&
-                (isHttpEndpoint || HasNativeDeciderAttribute(shape.Method, project));
+            var exactMartenState = isMartenAggregate && HasExactNativeAttribute(aggregate, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project);
+            return HasExactDeciderState(aggregate, explicitState, project, exactMartenState) &&
+                (isHttpEndpoint || exactMartenState || HasNativeDeciderAttribute(method, project, isMartenAggregate));
         }
 
-        return !isHttpEndpoint && HasNativeDeciderAttribute(shape.Method, project) &&
+        return !isHttpEndpoint && HasNativeDeciderAttribute(method, project, isMartenAggregate) &&
             IsEligibleDeciderState(aggregate, request, project) &&
             shape.Method.Parameters.Count(parameter => IsEligibleDeciderState(parameter, request, project)) == 1;
     }
@@ -163,13 +169,17 @@ internal static partial class WolverineFacts
     static bool HasExactDeciderState(
         IParameterSymbol aggregate,
         IParameterSymbol[] explicitState,
-        DotNetProjectCompilation project) =>
+        DotNetProjectCompilation project,
+        bool exactMartenState) =>
         explicitState.Length == 1 && SymbolEqualityComparer.Default.Equals(explicitState[0], aggregate) &&
-        HasExactNativeAttribute(aggregate, WellKnownTypes.WolverineWriteModelAttribute, project);
+        (exactMartenState || HasExactNativeAttribute(aggregate, WellKnownTypes.WolverineWriteModelAttribute, project));
 
-    static bool HasNativeDeciderAttribute(IMethodSymbol method, DotNetProjectCompilation project) =>
+    static bool HasNativeDeciderAttribute(IMethodSymbol method, DotNetProjectCompilation project, bool isMartenAggregate) =>
         HasExactNativeAttribute(method, WellKnownTypes.WolverineAggregateHandlerAttribute, project) ||
-        HasExactNativeAttribute(method.ContainingType, WellKnownTypes.WolverineAggregateHandlerAttribute, project);
+        HasExactNativeAttribute(method.ContainingType, WellKnownTypes.WolverineAggregateHandlerAttribute, project) ||
+        (isMartenAggregate &&
+            (HasExactNativeAttribute(method, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project) ||
+             HasExactNativeAttribute(method.ContainingType, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project)));
 
     static bool IsEligibleDeciderState(IParameterSymbol parameter, IParameterSymbol? request, DotNetProjectCompilation project) =>
         !SymbolEqualityComparer.Default.Equals(parameter, request) &&
@@ -313,18 +323,19 @@ internal static partial class WolverineFacts
             or WolverineReturnConsequenceKind.SideEffect or WolverineReturnConsequenceKind.Unknown ||
         (consequence.Type is INamedTypeSymbol type && WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineMartenOp));
 
-    static bool HasUnsupportedPersistenceApi(WolverineFactScope scope, IMethodSymbol method) =>
+    static bool HasUnsupportedPersistenceApi(WolverineFactScope scope, IMethodSymbol method, bool isMartenAggregate = false) =>
         HasUnprovedPersistenceCalls(scope, method) ||
-        HasMartenAttribute(method) ||
-        HasMartenAttribute(method.ContainingType) ||
-        method.Parameters.Any(HasMartenAttribute) ||
+        HasUnsupportedMartenAttribute(method, scope.Project, isMartenAggregate) ||
+        HasUnsupportedMartenAttribute(method.ContainingType, scope.Project, isMartenAggregate) ||
+        method.Parameters.Any(parameter => HasUnsupportedMartenAttribute(parameter, scope.Project, isMartenAggregate)) ||
         WolverineMethodSyntax.Declarations(method, scope.Project).Any(declaration =>
             declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(invocation =>
                 declaration.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol called &&
                 CritterStackAdapterProbe.IsIntegrationApi((called.ReducedFrom ?? called).ContainingNamespace.ToDisplayString())));
 
-    static bool HasMartenAttribute(ISymbol symbol) =>
-        symbol.GetAttributes().Any(attribute => IsMartenAttribute(attribute.AttributeClass));
+    static bool HasUnsupportedMartenAttribute(ISymbol symbol, DotNetProjectCompilation project, bool isMartenAggregate) =>
+        symbol.GetAttributes().Any(attribute => IsMartenAttribute(attribute.AttributeClass) &&
+            (!isMartenAggregate || !IsSupportedMartenAggregateAttribute(symbol, attribute, project)));
 
     static bool IsMartenAttribute(INamedTypeSymbol? attributeType)
     {

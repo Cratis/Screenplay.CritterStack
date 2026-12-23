@@ -446,7 +446,7 @@ internal static partial class WolverineFacts
         var eventKey = BackendOccurrenceKeys.Artifact(eventSubject, ArtifactKind.Event, ownership);
         AddEventArtifact(scope, $"wolverine:event:{eventSubject.Value}", eventKey, eventType, evidence);
         scope.Placements.Add(new(
-            BackendOccurrenceKeys.FactId($"wolverine:placement:event:{eventSubject.Value}:{commandSubject.Value}", ownership.Scope),
+            scope.WithOwnership(ownership).PlacementId($"wolverine:placement:event:{eventSubject.Value}:{commandSubject.Value}"),
             eventKey,
             writer.EventOwner,
             writer.CompatibilityPlacement,

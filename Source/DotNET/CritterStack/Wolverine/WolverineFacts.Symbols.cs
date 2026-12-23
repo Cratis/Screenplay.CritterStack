@@ -152,7 +152,7 @@ internal static partial class WolverineFacts
 
     static RelationshipFact Relationship(WolverineRelationshipFact relationship) => new()
     {
-        Id = new FactId { Value = BackendOccurrenceKeys.RelationshipId(relationship.Id, relationship.SourceScope, relationship.TargetScope) },
+        Id = new FactId { Value = BackendOccurrenceKeys.RelationshipId(NativeEffectId(relationship.Evidence.Adapter, relationship.Id), relationship.SourceScope, relationship.TargetScope) },
         Subject = relationship.Source,
         Definition = new RelationshipDefinition
         {
@@ -172,6 +172,14 @@ internal static partial class WolverineFacts
         },
         Evidence = relationship.Evidence
     };
+
+    internal static string NativeEffectId(AdapterIdentity adapter, string id)
+    {
+        const string legacyPrefix = "wolverine:";
+        return adapter.Id == WolverineMartenScreenplayAdapter.AdapterId && id.StartsWith(legacyPrefix, StringComparison.Ordinal)
+            ? $"{adapter.Id}:{id[legacyPrefix.Length..]}"
+            : id;
+    }
 
     static Evidence MethodEvidence(
         IMethodSymbol method,
