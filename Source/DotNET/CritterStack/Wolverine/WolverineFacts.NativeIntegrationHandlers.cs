@@ -61,23 +61,33 @@ internal static partial class WolverineFacts
 
     static bool HasIntegrationAggregateProof(WolverineFactScope scope, StateChangeShape shape, IParameterSymbol request, INamedTypeSymbol requestType)
     {
-        if (HasUnprovedAggregateEffects(scope, shape) || WolverineCompoundStages.StagesFor(shape.Method, requestType, scope).Any(stage =>
-                StageHasUnprovedConsequences(scope, stage) || HasUnsupportedPersistenceApi(scope, stage.Method)))
+        if (HasUnprovedAggregateEffects(scope, shape) || HasUnprovedIntegrationStages(scope, shape.Method, requestType))
         {
             return false;
         }
 
         var project = scope.Project;
-        return NeedsEventSourcingProof(shape, project)
+        return NeedsEventSourcingProof(shape, project, isMartenAggregate: true)
             ? HasNativeDeciderProof(shape, request, project, isHttpEndpoint: false, isMartenAggregate: true)
             : shape.Method.Parameters.Any(parameter => HasExactNativeAttribute(parameter, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project));
     }
 
+    static bool HasUnprovedIntegrationStages(WolverineFactScope scope, IMethodSymbol method, INamedTypeSymbol requestType)
+    {
+        var validationStages = WolverineCompoundStages.ValidationMethodsFor(method, scope.Project)
+            .Select(validation => new WolverineCompoundStage(validation, "before"));
+        return WolverineCompoundStages.StagesFor(method, requestType, scope).Concat(validationStages).Any(stage =>
+            StageHasUnprovedConsequences(scope, stage) || HasUnsupportedPersistenceApi(scope, stage.Method));
+    }
+
     static bool HasUnprovedAggregateEffects(WolverineFactScope scope, StateChangeShape shape) =>
-        HasUnsupportedPersistenceApi(scope, shape.Method, isMartenAggregate: true) ||
+        IsPartialIntegrationHandler(shape.Method) || HasUnsupportedPersistenceApi(scope, shape.Method, isMartenAggregate: true) ||
         shape.Method.Parameters.Any(parameter => HasUnprovedAggregateInput(parameter, scope.Project)) ||
         HasUnprovedReturns(shape, scope.Project) || HasUnsupportedEventSources(shape) ||
         !HasOnlyProvedEventOperations(shape, scope.Project) || DocumentDeletes(shape.Method, scope.Project).Any();
+
+    // The native readers do not follow the implementing part, so they cannot prove a partial handler's effects.
+    static bool IsPartialIntegrationHandler(IMethodSymbol method) => method.IsPartialDefinition || method.PartialDefinitionPart is not null;
 
     static bool HasUnprovedAggregateInput(IParameterSymbol parameter, DotNetProjectCompilation project) =>
         HasUnsupportedBoundary(parameter, project) || IsUnsupportedStateInput(parameter, project) ||

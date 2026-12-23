@@ -96,10 +96,14 @@ internal static partial class WolverineFacts
             WolverineReadModelParameters.AttributeFor(parameter, project, WellKnownTypes.WolverineLegacyWriteAggregateAttribute) is not null ||
             WolverineReadModelParameters.AttributeFor(parameter, project, WellKnownTypes.WolverineLegacyReadAggregateAttribute) is not null);
 
-    static bool NeedsEventSourcingProof(StateChangeShape shape, DotNetProjectCompilation project) =>
-        HasEventSourcingShape(shape) || IsAggregateWorkflow(shape.Method) || !HasNoProducedEvents(shape) ||
+    static bool NeedsEventSourcingProof(StateChangeShape shape, DotNetProjectCompilation project, bool isMartenAggregate = false) =>
+        HasEventSourcingShape(shape) || HasDeciderIntent(shape.Method, project, isMartenAggregate) || !HasNoProducedEvents(shape) ||
         shape.AppendDiscovery.HasDirectWrite || shape.Aggregate is not null ||
         shape.Method.Parameters.Any(parameter => IsAggregateParameter(parameter) || IsUnsupportedStateInput(parameter, project));
+
+    // An AggregateHandler suffix alone does not imply a write for an integration-owned read handler.
+    static bool HasDeciderIntent(IMethodSymbol method, DotNetProjectCompilation project, bool isMartenAggregate) =>
+        isMartenAggregate ? HasNativeDeciderAttribute(method, project, isMartenAggregate: true) : IsAggregateWorkflow(method);
 
     static bool HasNativeEventSourcingProof(
         WolverineFactScope scope,
