@@ -35,21 +35,26 @@ public class when_an_unmatched_stage_has_an_unproved_effect : a_marten_aggregate
     (string Scenario, DotNetProjectCompilation Project)[] _projects = null!;
     (string Scenario, AdapterContribution Result)[] _results = null!;
 
-    void Establish() => _projects = [.. _cases.Select(item => (item.Scenario, AggregateProject($$"""
+    static string Application(string stage, string handlerBase, string extraTypes, string attribute) => $$"""
         public sealed record OpenAccount(System.Guid Id);
         public sealed record AccountOpened(System.Guid Id);
         public sealed record Account(System.Guid Id);
 
-        {{item.ExtraTypes}}
+        {{extraTypes}}
 
         [Wolverine.Marten.AggregateHandler]
-        {{item.Attribute}}
-        public class OpenAccountHandler {{item.HandlerBase}}
+        {{attribute}}
+        public class OpenAccountHandler {{handlerBase}}
         {
-            {{item.Stage}}
+            {{stage}}
             public static AccountOpened Handle(OpenAccount command, Account account) => new(command.Id);
         }
-        """, StageFramework)))];
+        """;
+
+    void Establish() => _projects =
+    [
+        .. _cases.Select(item => (item.Scenario, AggregateProject(Application(item.Stage, item.HandlerBase, item.ExtraTypes, item.Attribute), StageFramework)))
+    ];
 
     void Because() => _results = [.. _projects.Select(item => (item.Scenario, new WolverineMartenScreenplayAdapter().Analyze(new([item.Project]), new())))];
 

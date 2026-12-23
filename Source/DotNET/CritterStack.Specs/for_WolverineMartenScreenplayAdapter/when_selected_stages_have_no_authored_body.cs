@@ -19,6 +19,16 @@ public class when_selected_stages_have_no_authored_body : a_marten_aggregate_wor
         }
         """;
 
+    const string ReferencedStageHandler = """
+        namespace FactParity;
+        public partial class OpenAccountHandler : StageBase;
+        """;
+
+    const string GeneratedStageHandler = """
+        namespace FactParity;
+        public partial class OpenAccountHandler { public static void Before() { } }
+        """;
+
     DotNetProjectCompilation _withReferencedStage = null!;
     DotNetProjectCompilation _withGeneratedStage = null!;
     AdapterContribution _referencedResult = null!;
@@ -37,17 +47,11 @@ public class when_selected_stages_have_no_authored_body : a_marten_aggregate_wor
         _withReferencedStage = project with
         {
             Compilation = project.Compilation.AddReferences(MetadataReference.CreateFromImage(image.ToArray()))
-                .AddSyntaxTrees(CSharpSyntaxTree.ParseText("""
-                    namespace FactParity;
-                    public partial class OpenAccountHandler : StageBase;
-                    """, path: "/workspace/FactParity/GeneratedBase.cs"))
+                .AddSyntaxTrees(CSharpSyntaxTree.ParseText(ReferencedStageHandler, path: "/workspace/FactParity/GeneratedBase.cs"))
         };
         _withGeneratedStage = project with
         {
-            Compilation = project.Compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("""
-                namespace FactParity;
-                public partial class OpenAccountHandler { public static void Before() { } }
-                """, path: "/workspace/FactParity/GeneratedStages.cs"))
+            Compilation = project.Compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(GeneratedStageHandler, path: "/workspace/FactParity/GeneratedStages.cs"))
         };
     }
 
