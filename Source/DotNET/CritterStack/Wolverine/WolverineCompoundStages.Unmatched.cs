@@ -10,6 +10,15 @@ internal static partial class WolverineCompoundStages
 {
     const string OnExceptionAttribute = "Wolverine.Attributes.WolverineOnExceptionAttribute";
 
+    static readonly HashSet<string> _validationMethodNames = ["Validate", "ValidateAsync"];
+
+    static readonly HashSet<string> _frameworkSuppliedTypes =
+    [
+        "Wolverine.Envelope",
+        "Wolverine.Runtime.MessageContext",
+        "System.Threading.CancellationToken"
+    ];
+
     static readonly (string Name, string Kind)[] _nonFailureStageAttributes =
     [
         (WellKnownTypes.WolverineBeforeAttribute, "before"),
@@ -40,6 +49,8 @@ internal static partial class WolverineCompoundStages
                 !HasServiceOrFrameworkBinding(stage, parameter) && !available.Contains(parameter.Type)));
         }
     }
+
+    internal static bool IsValidationMethod(IMethodSymbol method) => _validationMethodNames.Contains(method.Name);
 
     // Wolverine selects by convention and scope on public methods, including inherited instance methods.
     static IEnumerable<WolverineCompoundStage> SelectedStages(INamedTypeSymbol type)
@@ -78,7 +89,7 @@ internal static partial class WolverineCompoundStages
             return WolverineCompoundStage.OnException;
         }
 
-        return method.Name is "Validate" or "ValidateAsync" ? "before" :
+        return IsValidationMethod(method) ? "before" :
             _namedStages.FirstOrDefault(stage => stage.Names.Contains(method.Name)).StageKind ??
             _nonFailureStageAttributes.FirstOrDefault(stage => attributes.Any(attribute => HasStageAttribute(attribute, stage.Name))).Kind;
     }
@@ -98,6 +109,5 @@ internal static partial class WolverineCompoundStages
     static bool HasServiceOrFrameworkBinding(WolverineCompoundStage stage, IParameterSymbol parameter) =>
         parameter.Type.TypeKind == TypeKind.Interface ||
         (stage.IsFailurePath && parameter.Ordinal == 0 && IsException(parameter.Type)) ||
-        (parameter.Type is INamedTypeSymbol named && DotNetSubjectIds.MetadataName(named) is
-            "Wolverine.Envelope" or "Wolverine.Runtime.MessageContext" or "System.Threading.CancellationToken");
+        (parameter.Type is INamedTypeSymbol named && _frameworkSuppliedTypes.Contains(DotNetSubjectIds.MetadataName(named)));
 }

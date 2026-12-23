@@ -39,12 +39,6 @@ internal static partial class WolverineFacts
             : id;
     }
 
-    static bool IsIgnored(ISymbol symbol) =>
-        symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type));
-
-    static bool PassesOnIgnore(ISymbol symbol) =>
-        symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type) && IsInheritedAttribute(type));
-
     // An attribute is inherited unless the closest usage declaration says otherwise.
     internal static bool IsInheritedAttribute(INamedTypeSymbol type)
     {
@@ -58,6 +52,12 @@ internal static partial class WolverineFacts
 
         return true;
     }
+
+    static bool IsIgnored(ISymbol symbol) =>
+        symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type));
+
+    static bool PassesOnIgnore(ISymbol symbol) =>
+        symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type) && IsInheritedAttribute(type));
 
     static bool IsPublicSourceType(INamedTypeSymbol type, DotNetProjectCompilation project) =>
         type.DeclaredAccessibility == Accessibility.Public && type.Locations.Any(_ => IsAuthoredSourceLocation(_, project));

@@ -9,6 +9,8 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
+    static readonly HashSet<string> _validationMessageCollections = ["System.Collections.Generic.IEnumerable`1", "System.Collections.Generic.List`1"];
+
     static void EmitIntegrationHandlers(
         WolverineFactScope scope,
         WolverineHandlerDiscoveryPolicy policy,
@@ -92,14 +94,14 @@ internal static partial class WolverineFacts
 
     // Wolverine also stops the chain on nonempty validation messages, without a HandlerContinuation.
     static bool HasUnprovedStageContinuation(IMethodSymbol method) => WolverineReturnTypes.CreatedValues(method).Any(type =>
-        IsShortCircuitingResult(type) || (method.Name is "Validate" or "ValidateAsync" && IsValidationResult(type)));
+        IsShortCircuitingResult(type) || (WolverineCompoundStages.IsValidationMethod(method) && IsValidationResult(type)));
 
     static bool IsValidationResult(ITypeSymbol type) => type switch
     {
         IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_String } => true,
         INamedTypeSymbol named when DotNetSubjectIds.MetadataName(named) == "Wolverine.ValidationOutcome" => true,
         INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_String }] } named =>
-            DotNetSubjectIds.MetadataName(named.OriginalDefinition) is "System.Collections.Generic.IEnumerable`1" or "System.Collections.Generic.List`1",
+            _validationMessageCollections.Contains(DotNetSubjectIds.MetadataName(named.OriginalDefinition)),
         _ => false
     };
 
