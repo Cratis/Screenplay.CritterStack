@@ -328,10 +328,17 @@ internal static partial class WolverineFacts
             or WolverineReturnConsequenceKind.SideEffect or WolverineReturnConsequenceKind.Unknown ||
         (consequence.Type is INamedTypeSymbol type && WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineMartenOp));
 
-    static bool HasUnsupportedPersistenceApi(WolverineFactScope scope, IMethodSymbol method, bool isMartenAggregate = false) =>
+    static bool HasUnsupportedPersistenceApi(
+        WolverineFactScope scope,
+        IMethodSymbol method,
+        bool isMartenAggregate = false,
+        INamedTypeSymbol? admittedAggregateHandlerType = null) =>
         HasUnprovedPersistenceCalls(scope, method) ||
         HasUnsupportedMartenAttribute(method, scope.Project, isMartenAggregate) ||
-        HasUnsupportedMartenAttribute(method.ContainingType, scope.Project, isMartenAggregate) ||
+        HasUnsupportedMartenAttribute(
+            method.ContainingType,
+            scope.Project,
+            isMartenAggregate || SymbolEqualityComparer.Default.Equals(method.ContainingType, admittedAggregateHandlerType)) ||
         method.Parameters.Any(parameter => HasUnsupportedMartenAttribute(parameter, scope.Project, isMartenAggregate)) ||
         WolverineMethodSyntax.Declarations(method, scope.Project).Any(declaration =>
             declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(invocation =>

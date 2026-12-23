@@ -77,17 +77,18 @@ internal static partial class WolverineFacts
         var validationStages = WolverineCompoundStages.ValidationMethodsFor(method, scope.Project)
             .Select(validation => new WolverineCompoundStage(validation, "before"));
         return WolverineCompoundStages.StagesFor(method, requestType, scope).Concat(validationStages).Any(stage =>
-            StageHasUnprovedConsequences(scope, stage) || HasUnsupportedPersistenceApi(scope, stage.Method));
+            IsPartialIntegrationMethod(stage.Method) || StageHasUnprovedConsequences(scope, stage) ||
+            HasUnsupportedPersistenceApi(scope, stage.Method, admittedAggregateHandlerType: method.ContainingType));
     }
 
     static bool HasUnprovedAggregateEffects(WolverineFactScope scope, StateChangeShape shape) =>
-        IsPartialIntegrationHandler(shape.Method) || HasUnsupportedPersistenceApi(scope, shape.Method, isMartenAggregate: true) ||
+        IsPartialIntegrationMethod(shape.Method) || HasUnsupportedPersistenceApi(scope, shape.Method, isMartenAggregate: true) ||
         shape.Method.Parameters.Any(parameter => HasUnprovedAggregateInput(parameter, scope.Project)) ||
         HasUnprovedReturns(shape, scope.Project) || HasUnsupportedEventSources(shape) ||
         !HasOnlyProvedEventOperations(shape, scope.Project) || DocumentDeletes(shape.Method, scope.Project).Any();
 
-    // The native readers do not follow the implementing part, so they cannot prove a partial handler's effects.
-    static bool IsPartialIntegrationHandler(IMethodSymbol method) => method.IsPartialDefinition || method.PartialDefinitionPart is not null;
+    // Native proof does not follow the implementing part of a partial handler or stage.
+    static bool IsPartialIntegrationMethod(IMethodSymbol method) => method.IsPartialDefinition || method.PartialDefinitionPart is not null;
 
     static bool HasUnprovedAggregateInput(IParameterSymbol parameter, DotNetProjectCompilation project) =>
         HasUnsupportedBoundary(parameter, project) || IsUnsupportedStateInput(parameter, project) ||
