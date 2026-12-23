@@ -46,7 +46,7 @@ internal static partial class WolverineFacts
         symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type) && IsInheritedAttribute(type));
 
     // An attribute is inherited unless the closest usage declaration says otherwise.
-    static bool IsInheritedAttribute(INamedTypeSymbol type)
+    internal static bool IsInheritedAttribute(INamedTypeSymbol type)
     {
         for (var current = type; current is not null; current = current.BaseType)
         {

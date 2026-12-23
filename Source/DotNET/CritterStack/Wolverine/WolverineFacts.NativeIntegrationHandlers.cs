@@ -76,10 +76,32 @@ internal static partial class WolverineFacts
     {
         var validationStages = WolverineCompoundStages.ValidationMethodsFor(method, scope.Project)
             .Select(validation => new WolverineCompoundStage(validation, "before"));
-        return WolverineCompoundStages.StagesFor(method, requestType, scope).Concat(validationStages).Any(stage =>
+        var matchedStages = WolverineCompoundStages.StagesFor(method, requestType, scope).Concat(validationStages).ToArray();
+        return matchedStages.Any(HasUnprovedConsequences) ||
+            WolverineCompoundStages.UnmatchedStagesFor(method, requestType, scope, matchedStages).Any(unmatched =>
+                unmatched.HasUnknownBinding || HasUnprovedConsequences(unmatched.Stage) || UnmatchedEffectsAreUnproved(unmatched.Stage.Method, scope.Project));
+
+        bool HasUnprovedConsequences(WolverineCompoundStage stage) =>
             IsPartialIntegrationMethod(stage.Method) || StageHasUnprovedConsequences(scope, stage) ||
-            HasUnsupportedPersistenceApi(scope, stage.Method, admittedAggregateHandlerType: method.ContainingType));
+            HasUnsupportedPersistenceApi(scope, stage.Method, admittedAggregateHandlerType: method.ContainingType);
     }
+
+    static bool UnmatchedEffectsAreUnproved(IMethodSymbol method, DotNetProjectCompilation project) =>
+        !WolverineMethodSyntax.Declarations(method, project).Any(declaration => declaration.Declaration is { Body: not null } or { ExpressionBody: not null }) ||
+        WolverineBusConsequences.Discover(method, project).Count > 0 || HasUnprovedStageContinuation(method);
+
+    // Wolverine also stops the chain on nonempty validation messages, without a HandlerContinuation.
+    static bool HasUnprovedStageContinuation(IMethodSymbol method) => WolverineReturnTypes.CreatedValues(method).Any(type =>
+        IsShortCircuitingResult(type) || (method.Name is "Validate" or "ValidateAsync" && IsValidationResult(type)));
+
+    static bool IsValidationResult(ITypeSymbol type) => type switch
+    {
+        IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_String } => true,
+        INamedTypeSymbol named when DotNetSubjectIds.MetadataName(named) == "Wolverine.ValidationOutcome" => true,
+        INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_String }] } named =>
+            DotNetSubjectIds.MetadataName(named.OriginalDefinition) is "System.Collections.Generic.IEnumerable`1" or "System.Collections.Generic.List`1",
+        _ => false
+    };
 
     static bool HasUnprovedAggregateEffects(WolverineFactScope scope, StateChangeShape shape) =>
         IsPartialIntegrationMethod(shape.Method) || HasUnsupportedPersistenceApi(scope, shape.Method, isMartenAggregate: true) ||
