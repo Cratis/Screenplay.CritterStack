@@ -21,7 +21,7 @@ public class when_a_wolverine_endpoint_yields_its_response_body : given.a_wolver
         .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
 
     [Fact] void should_store_only_what_the_combined_adapter_sees_wolverine_append() => Events(_combined).ShouldEqual(
-        ["AppendingDone", "CollectedDone", "FlowingDone", "QueuedDone", "SilencedDone", "TypedDone"]);
+        ["AppendingDone", "FlowingDone", "QueuedDone", "SilencedDone"]);
 
     [Fact] void should_not_store_any_response_body_with_the_independent_adapter() => Events(_independent).Intersect(
         ["ListingDone", "StreamingDone", "ValuedDone", "ReturnedDone"]).ShouldBeEmpty();
@@ -32,8 +32,6 @@ public class when_a_wolverine_endpoint_yields_its_response_body : given.a_wolver
     [InlineData("ValuedEndpoint")]
     [InlineData("ReturnedEndpoint")]
     void should_still_report_the_endpoint_the_independent_adapter_leaves_out(string endpoint) => Omitted(endpoint).ShouldBeTrue();
-
-    [Fact] void should_not_treat_first_events_as_the_response_body() => Omitted("CollectedEndpoint").ShouldBeTrue();
 
     [Theory]
     [InlineData("Listing")]

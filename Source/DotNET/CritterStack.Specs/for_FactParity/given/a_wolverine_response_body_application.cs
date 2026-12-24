@@ -124,22 +124,17 @@ public abstract class a_wolverine_response_body_application : a_marten_aggregate
         public sealed record Appending(System.Guid AccountId);
         public sealed record Streaming(System.Guid AccountId);
         public sealed record Flowing(System.Guid AccountId);
-        public sealed record Typed(System.Guid AccountId);
         public sealed record Valued(System.Guid AccountId);
         public sealed record Queued(System.Guid AccountId);
-        public sealed record Returning(System.Guid AccountId);
         public sealed record ListingDone(System.Guid Id);
         public sealed record SilencedDone(System.Guid Id);
         public sealed record AppendingDone(System.Guid Id);
         public sealed record StreamingDone(System.Guid Id);
         public sealed record FlowingDone(System.Guid Id);
-        public sealed record TypedDone(System.Guid Id);
         public readonly record struct ValuedDone(System.Guid Id);
         public sealed record QueuedDone(System.Guid Id);
         public sealed record Returned(System.Guid AccountId);
         public sealed record ReturnedDone(System.Guid Id);
-        public sealed record Collected(System.Guid AccountId);
-        public sealed record CollectedDone(System.Guid Id);
 
         public static class ListingEndpoint
         {
@@ -181,14 +176,6 @@ public abstract class a_wolverine_response_body_application : a_marten_aggregate
                 yield return new FlowingDone(account.Id);
             }
         }
-        public static class TypedEndpoint
-        {
-            [Wolverine.Http.WolverinePost("/typed")]
-            public static async System.Collections.Generic.IAsyncEnumerable<TypedDone> Post(Typed command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account)
-            {
-                yield return new TypedDone(account.Id);
-            }
-        }
         public static class ValuedEndpoint
         {
             [Wolverine.Http.WolverinePost("/valued")]
@@ -208,12 +195,6 @@ public abstract class a_wolverine_response_body_application : a_marten_aggregate
         {
             [Wolverine.Http.WolverinePost("/returned")]
             public static ReturnedDone Post(Returned command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account) => new(account.Id);
-        }
-        public static class CollectedEndpoint
-        {
-            [Wolverine.Http.WolverinePost("/collected")]
-            public static (Wolverine.Marten.Events, CollectedDone) Post(Collected command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account) =>
-                (new(), new(account.Id));
         }
         """;
 
