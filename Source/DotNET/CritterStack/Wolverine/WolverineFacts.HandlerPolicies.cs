@@ -23,14 +23,16 @@ internal static partial class WolverineFacts
         IMethodSymbol entryPoint,
         IReadOnlyList<WolverineCompoundStage> stages)
     {
-        var validations = ValidationStagesFor(scope, entryPoint).ToArray();
-        foreach (var stage in stages.Concat(validations))
+        var unmatched = UnmatchedBeforeStagesFor(scope, entryPoint)
+            .Where(_ => !stages.Any(stage => SymbolEqualityComparer.Default.Equals(stage.Method, _.Method)))
+            .ToArray();
+        foreach (var stage in stages.Concat(unmatched))
         {
             var firstFact = scope.Facts.Count;
             var firstDiagnostic = scope.Diagnostics.Count;
-            if (validations.Contains(stage))
+            if (unmatched.Contains(stage))
             {
-                AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
+                AddUnmatchedBeforeStageConsequences(scope, sourceSubject, entryPoint, stage);
             }
             else
             {

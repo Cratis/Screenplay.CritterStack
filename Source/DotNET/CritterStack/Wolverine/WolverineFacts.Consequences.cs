@@ -202,11 +202,50 @@ internal static partial class WolverineFacts
         }
     }
 
-    static IEnumerable<WolverineCompoundStage> ValidationStagesFor(WolverineFactScope scope, IMethodSymbol entryPoint) =>
-        WolverineCompoundStages.ValidationStagesFor(
-            entryPoint,
-            new(scope.Project, scope.MiddlewareRegistrations),
-            isHttpEndpoint: IsHttpEndpoint(entryPoint));
+    // Validation and load methods Wolverine runs although the shared stage matcher does not select them.
+    static IEnumerable<WolverineCompoundStage> UnmatchedBeforeStagesFor(WolverineFactScope scope, IMethodSymbol entryPoint)
+    {
+        var source = new WolverineCompoundStageSource(scope.Project, scope.MiddlewareRegistrations);
+        var isHttpEndpoint = IsHttpEndpoint(entryPoint);
+        return WolverineCompoundStages.ValidationStagesFor(entryPoint, source, isHttpEndpoint)
+            .Concat(WolverineCompoundStages.LoadStagesFor(entryPoint, source, isHttpEndpoint));
+    }
+
+    static void AddUnmatchedBeforeStageConsequences(
+        WolverineFactScope scope,
+        SubjectId sourceSubject,
+        IMethodSymbol entryPoint,
+        WolverineCompoundStage stage)
+    {
+        var emission = EmissionFor(scope, sourceSubject, StageEvidence(scope, entryPoint, stage));
+        AddStageOutgoingMessages(emission, stage);
+        if (WolverineCompoundStages.IsValidationMethod(stage.Method))
+        {
+            AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
+        }
+    }
+
+    static Evidence StageEvidence(WolverineFactScope scope, IMethodSymbol entryPoint, WolverineCompoundStage stage) =>
+        MethodEvidence(
+            stage.Method,
+            scope.Project,
+            scope.Adapter,
+            EvidenceStrength.Exact,
+            $"Wolverine compound handler {stage.StageKind} stage for '{DotNetMethodIdentity.DisplayName(entryPoint)}'");
+
+    // Of the values a stage returns, Wolverine sends only the outgoing messages of one that runs before the handler.
+    static void AddStageOutgoingMessages(MessageEmission emission, WolverineCompoundStage stage)
+    {
+        if (!_messageCapturingStages.Contains(stage.StageKind, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        foreach (var outgoing in DiscoverOutgoingMessages(stage.Method, emission.Project))
+        {
+            AddStageCascade(emission, stage, outgoing.MessageType);
+        }
+    }
 
     // A bus call in a stage is read like one in the entry point body, whose publications are already in the facts.
     static void AddStageBusConsequences(
@@ -269,14 +308,7 @@ internal static partial class WolverineFacts
             $"Wolverine compound handler {stage.StageKind} stage for '{entryPointName}'");
         var emission = EmissionFor(scope, sourceSubject, evidence);
 
-        // Of the values a stage returns, Wolverine sends only the outgoing messages of one that runs before the handler.
-        if (_messageCapturingStages.Contains(stage.StageKind, StringComparer.Ordinal))
-        {
-            foreach (var outgoing in DiscoverOutgoingMessages(stage.Method, scope.Project))
-            {
-                AddStageCascade(emission, stage, outgoing.MessageType);
-            }
-        }
+        AddStageOutgoingMessages(emission, stage);
 
         AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
         var canShortCircuit = WolverineReturnConsequences.Classify(
