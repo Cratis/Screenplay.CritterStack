@@ -97,10 +97,13 @@ internal static partial class WolverineFacts
         WolverineBusConsequences.Discover(stage, project).Count > 0 || HasUnprovedStageContinuation(stage) ||
         HasUnprovedCreatedValue(stage, handler) || stage.Parameters.Any(IsMessageBusParameter);
 
-    // Wolverine acts on some returns itself, such as cascading messages and data requirements, even when the handler takes them.
+    // Wolverine cascades outgoing messages even when the handler takes them.
     static bool HasUnprovedCreatedValue(IMethodSymbol stage, IMethodSymbol handler) =>
-        WolverineReturnTypes.CreatedValues(stage).Any(type => WolverineReturnTypes.IsSpecialReturn(type) ||
+        WolverineReturnTypes.CreatedValues(stage).Any(type => IsOutgoingMessages(type) ||
             !handler.Parameters.Any(parameter => SymbolEqualityComparer.Default.Equals(parameter.Type, type)));
+
+    static bool IsOutgoingMessages(ITypeSymbol type) =>
+        type is INamedTypeSymbol named && WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineOutgoingMessages);
 
     // A bus can publish through members the consequence discovery does not list.
     static bool IsMessageBusParameter(IParameterSymbol parameter) =>
