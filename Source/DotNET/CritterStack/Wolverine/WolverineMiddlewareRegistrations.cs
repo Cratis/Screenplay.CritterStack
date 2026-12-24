@@ -13,6 +13,7 @@ sealed record WolverineMiddlewareRegistration(
     bool IsHttpEndpoint,
     bool IsResolved,
     SourceRange? Source,
+    bool IsMessageScoped = false,
     ITypeSymbol? MessageScope = null);
 
 /// <summary>
@@ -34,7 +35,7 @@ sealed class WolverineMiddlewareRegistrations(IEnumerable<WolverineMiddlewareReg
 
     // A message type registration covers every chain with a matching input type, HTTP endpoints included.
     static bool RegistrationCovers(WolverineMiddlewareRegistration registration, bool isHttpEndpoint) =>
-        registration.MessageScope is not null || registration.IsHttpEndpoint == isHttpEndpoint;
+        registration.IsMessageScoped || registration.IsHttpEndpoint == isHttpEndpoint;
 
     static bool AppliesTo(WolverineMiddlewareRegistration registration, Func<ITypeSymbol, bool> handlesMessagesOf) =>
         registration.MessageScope is null || handlesMessagesOf(registration.MessageScope);

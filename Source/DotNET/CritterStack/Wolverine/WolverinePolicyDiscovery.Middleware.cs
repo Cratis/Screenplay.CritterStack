@@ -124,6 +124,7 @@ internal static partial class WolverinePolicyDiscovery
             isHttpEndpoint,
             !hasUnknownScope && IsResolvedMiddleware(type, invocation, model, project),
             CritterStackSource.RangeForProject(invocation.GetLocation(), project),
+            messageScope is not null,
             hasUnknownScope ? null : messageScope);
     }
 
