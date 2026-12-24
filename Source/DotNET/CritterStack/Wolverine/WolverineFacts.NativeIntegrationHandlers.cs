@@ -63,7 +63,8 @@ internal static partial class WolverineFacts
 
     static bool HasIntegrationAggregateProof(WolverineFactScope scope, StateChangeShape shape, IParameterSymbol request, INamedTypeSymbol requestType)
     {
-        if (HasUnprovedAggregateEffects(scope, shape) || HasUnprovedIntegrationStages(scope, shape.Method, requestType))
+        if (HasUnprovedAggregateEffects(scope, shape) || HasUnprovedIntegrationStages(scope, shape.Method, requestType) ||
+            WolverinePolicyDiscovery.HasUnresolvedHandlerMiddleware(shape.Method, scope.Project, scope.MiddlewareRegistrations))
         {
             return false;
         }
@@ -81,16 +82,27 @@ internal static partial class WolverineFacts
         var matchedStages = WolverineCompoundStages.StagesFor(method, requestType, scope).Concat(validationStages).ToArray();
         return matchedStages.Any(HasUnprovedConsequences) ||
             WolverineCompoundStages.UnmatchedStagesFor(method, requestType, scope, matchedStages).Any(unmatched =>
-                unmatched.HasUnknownBinding || HasUnprovedConsequences(unmatched.Stage) || UnmatchedEffectsAreUnproved(unmatched.Stage.Method, scope.Project));
+                unmatched.HasUnknownBinding || HasUnprovedConsequences(unmatched.Stage) || UnmatchedEffectsAreUnproved(unmatched.Stage.Method, method, scope.Project));
 
         bool HasUnprovedConsequences(WolverineCompoundStage stage) =>
             IsPartialIntegrationMethod(stage.Method) || StageHasUnprovedConsequences(scope, stage) ||
             HasUnsupportedPersistenceApi(scope, stage.Method, admittedAggregateHandlerType: method.ContainingType);
     }
 
-    static bool UnmatchedEffectsAreUnproved(IMethodSymbol method, DotNetProjectCompilation project) =>
-        !WolverineMethodSyntax.Declarations(method, project).Any(declaration => declaration.Declaration is { Body: not null } or { ExpressionBody: not null }) ||
-        WolverineBusConsequences.Discover(method, project).Count > 0 || HasUnprovedStageContinuation(method);
+    static bool UnmatchedEffectsAreUnproved(IMethodSymbol stage, IMethodSymbol handler, DotNetProjectCompilation project) =>
+        !WolverineMethodSyntax.Declarations(stage, project).Any(declaration => declaration.Declaration is { Body: not null } or { ExpressionBody: not null }) ||
+        WolverineBusConsequences.Discover(stage, project).Count > 0 || HasUnprovedStageContinuation(stage) ||
+        HasUnprovedCreatedValue(stage, handler) || stage.Parameters.Any(IsMessageBusParameter);
+
+    // Wolverine acts on some returns itself, such as cascading messages and data requirements, even when the handler takes them.
+    static bool HasUnprovedCreatedValue(IMethodSymbol stage, IMethodSymbol handler) =>
+        WolverineReturnTypes.CreatedValues(stage).Any(type => WolverineReturnTypes.IsSpecialReturn(type) ||
+            !handler.Parameters.Any(parameter => SymbolEqualityComparer.Default.Equals(parameter.Type, type)));
+
+    // A bus can publish through members the consequence discovery does not list.
+    static bool IsMessageBusParameter(IParameterSymbol parameter) =>
+        parameter.Type is INamedTypeSymbol type && (WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineMessageBus) ||
+            WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineCommandBus));
 
     // Wolverine also stops the chain on nonempty validation messages, without a HandlerContinuation.
     static bool HasUnprovedStageContinuation(IMethodSymbol method) => WolverineReturnTypes.CreatedValues(method).Any(type =>
