@@ -8,7 +8,33 @@ namespace Cratis.CritterStack.Screenplay.for_WolverineMartenScreenplayAdapter;
 public class when_an_unmatched_stage_has_an_unproved_effect : a_marten_aggregate_workflow
 {
     const string StageFramework = """
-        namespace Wolverine { public enum HandlerContinuation { Continue, Stop } }
+        namespace Wolverine
+        {
+            public enum HandlerContinuation { Continue, Stop }
+            public class OutgoingMessages : System.Collections.Generic.List<object>;
+            public interface IMessageContext : IMessageBus
+            {
+                System.Threading.Tasks.ValueTask RespondToSenderAsync(object response);
+            }
+            public interface IPolicies
+            {
+                void AddMiddleware<T>(System.Func<object, bool>? filter = null);
+            }
+            public sealed partial class WolverineOptions { public IPolicies Policies => null!; }
+        }
+        namespace Wolverine.Runtime
+        {
+            public class MessageBus : Wolverine.IMessageBus
+            {
+                public System.Threading.Tasks.ValueTask PublishAsync<T>(T message) => default;
+                public System.Threading.Tasks.ValueTask SendAsync<T>(T message, Wolverine.DeliveryOptions? options = null) => default;
+            }
+            public class MessageContext : MessageBus, Wolverine.IMessageContext
+            {
+                public System.Threading.Tasks.ValueTask RespondToSenderAsync(object response) => default;
+            }
+        }
+        namespace Wolverine.Marten.Requirements { public interface IMartenDataRequirement; }
         namespace Wolverine.Attributes
         {
             public abstract class ScopedMiddlewareAttribute : System.Attribute;
@@ -18,6 +44,8 @@ public class when_an_unmatched_stage_has_an_unproved_effect : a_marten_aggregate
         """;
 
     const string Archive = "session.Events.ArchiveStream(System.Guid.Empty);";
+
+    const string AuthoredAudit = "public sealed class Audit { public static void Before() { } }";
 
     static readonly (string Scenario, string Stage, string HandlerBase, string ExtraTypes, string Attribute)[] _cases =
     [
@@ -29,7 +57,15 @@ public class when_an_unmatched_stage_has_an_unproved_effect : a_marten_aggregate
         ("handler continuation", "public static Wolverine.HandlerContinuation Validate(Marten.IDocumentSession session) => Wolverine.HandlerContinuation.Stop;", "", "", ""),
         ("validation messages", "public static string[] Validate(Marten.IDocumentSession session) => [\"invalid\"];", "", "", ""),
         ("middleware validation", "", "", $"public static class Audit {{ public static void Validate(Marten.IDocumentSession session) => {Archive} }}", "[Wolverine.Attributes.Middleware(typeof(Audit))]"),
-        ("exception attribute on a renamed stage", $"[Wolverine.Attributes.WolverineOnException] public static void Recover(System.Exception exception, Marten.IDocumentSession session) => {Archive}", "", "", "")
+        ("exception attribute on a renamed stage", $"[Wolverine.Attributes.WolverineOnException] public static void Recover(System.Exception exception, Marten.IDocumentSession session) => {Archive}", "", "", ""),
+        ("returned outgoing messages", "public static Wolverine.OutgoingMessages Before() => [new AccountAlert()];", "", "public sealed record AccountAlert;", ""),
+        ("publication through a message context", "public static void Before(Wolverine.Runtime.MessageContext context) => _ = context.PublishAsync(new AccountAlert());", "", "public sealed record AccountAlert;", ""),
+        ("response to the sender", "public static void Before(Wolverine.IMessageContext context) => _ = context.RespondToSenderAsync(new AccountAlert());", "", "public sealed record AccountAlert;", ""),
+        ("data requirement", "public static Wolverine.Marten.Requirements.IMartenDataRequirement Before() => null!;", "", "", ""),
+        ("conditional middleware", "", "", $"{AuthoredAudit} public static class Setup {{ public static void Configure(Wolverine.WolverineOptions options, bool audit) {{ if (audit) options.Policies.AddMiddleware<Audit>(); }} }}", ""),
+        ("filtered middleware", "", "", $"{AuthoredAudit} public static class Setup {{ public static void Configure(Wolverine.WolverineOptions options) => options.Policies.AddMiddleware<Audit>(_ => true); }}", ""),
+        ("registered middleware from a referenced assembly", "", "", "public static class Setup { public static void Configure(Wolverine.WolverineOptions options) => options.Policies.AddMiddleware<External.Audit>(); }", ""),
+        ("attributed middleware from a referenced assembly", "", "", "", "[Wolverine.Attributes.Middleware(typeof(External.Audit))]")
     ];
 
     (string Scenario, DotNetProjectCompilation Project)[] _projects = null!;
@@ -51,10 +87,14 @@ public class when_an_unmatched_stage_has_an_unproved_effect : a_marten_aggregate
         }
         """;
 
-    void Establish() => _projects =
-    [
-        .. _cases.Select(item => (item.Scenario, AggregateProject(Application(item.Stage, item.HandlerBase, item.ExtraTypes, item.Attribute), StageFramework)))
-    ];
+    void Establish()
+    {
+        var external = ExternalMiddleware();
+        _projects =
+        [
+            .. _cases.Select(item => (item.Scenario, AggregateProject(Application(item.Stage, item.HandlerBase, item.ExtraTypes, item.Attribute), StageFramework, external)))
+        ];
+    }
 
     void Because() => _results = [.. _projects.Select(item => (item.Scenario, new WolverineMartenScreenplayAdapter().Analyze(new([item.Project]), new())))];
 

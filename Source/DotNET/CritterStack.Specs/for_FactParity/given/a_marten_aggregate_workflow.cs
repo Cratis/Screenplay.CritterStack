@@ -60,9 +60,23 @@ public abstract class a_marten_aggregate_workflow : a_native_http_command_compar
         }
         """;
 
-    protected static DotNetProjectCompilation AggregateProject(string application, string extraFramework = "") => fact_vectors.Project(
-    [
-        CSharpSyntaxTree.ParseText($"{Framework}\n{MartenFramework}\n{IntegrationFramework}\n{extraFramework}", path: "/workspace/FactParity/Framework.cs"),
-        CSharpSyntaxTree.ParseText($"namespace FactParity;\n{ProbeEvidence}\n{application}", path: "/workspace/FactParity/Application.cs")
-    ]);
+    protected static DotNetProjectCompilation AggregateProject(string application, string extraFramework = "", params MetadataReference[] references) => fact_vectors.Project(
+        [
+            CSharpSyntaxTree.ParseText($"{Framework}\n{MartenFramework}\n{IntegrationFramework}\n{extraFramework}", path: "/workspace/FactParity/Framework.cs"),
+            CSharpSyntaxTree.ParseText($"namespace FactParity;\n{ProbeEvidence}\n{application}", path: "/workspace/FactParity/Application.cs")
+        ],
+        references);
+
+    /// <summary>An assembly outside the analyzed source that declares a middleware type.</summary>
+    protected static MetadataReference ExternalMiddleware()
+    {
+        var compilation = CSharpCompilation.Create(
+            "External",
+            [CSharpSyntaxTree.ParseText("namespace External; public sealed class Audit { public static void Before() { } }")],
+            SharedPlatformReferences.All,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        compilation.Emit(image).Success.ShouldBeTrue();
+        return MetadataReference.CreateFromImage(image.ToArray());
+    }
 }

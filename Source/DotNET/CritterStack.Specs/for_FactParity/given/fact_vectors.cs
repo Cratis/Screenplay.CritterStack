@@ -12,12 +12,12 @@ static class fact_vectors
     internal static DotNetProjectCompilation Project(string source) =>
         Project([CSharpSyntaxTree.ParseText(source, path: "/workspace/FactParity/Application.cs")]);
 
-    internal static DotNetProjectCompilation Project(IReadOnlyList<SyntaxTree> trees)
+    internal static DotNetProjectCompilation Project(IReadOnlyList<SyntaxTree> trees, params MetadataReference[] references)
     {
         var compilation = CSharpCompilation.Create(
             "FactParity",
             trees,
-            SharedPlatformReferences.All,
+            [.. SharedPlatformReferences.All, .. references],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         compilation.GetDiagnostics().Where(_ => _.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         return new()

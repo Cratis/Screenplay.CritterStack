@@ -18,7 +18,7 @@ public abstract class a_native_http_command_comparison : Specification
         #nullable enable
         namespace Wolverine
         {
-            public sealed class WolverineOptions;
+            public sealed partial class WolverineOptions;
             public class DeliveryOptions;
             public interface IMessageBus
             {
