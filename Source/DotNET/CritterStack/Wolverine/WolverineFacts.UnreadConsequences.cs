@@ -70,7 +70,7 @@ internal static partial class WolverineFacts
         {
             AddUnreadOperationDiagnostic(scope, stage.Method, _eventStoreWrites);
             AddUnreadOperationDiagnostic(scope, stage.Method, _documentHardDeletes);
-            if (stage.IsFailurePath || _messageCapturingStages.Contains(stage.StageKind, StringComparer.Ordinal))
+            if (stage.IsFailurePath || CapturesReturnedMessages(stage))
             {
                 AddUnreadOutgoingMessagesDiagnostic(scope, stage.Method);
             }

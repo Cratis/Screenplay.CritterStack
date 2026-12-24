@@ -96,8 +96,8 @@ internal static partial class WolverineFacts
 
     static bool UnmatchedStagesSend(WolverineFactScope scope, IMethodSymbol method) =>
         UnmatchedBeforeStagesFor(scope, method).Any(_ =>
-            DiscoverOutgoingMessages(_.Method, scope.Project).Count > 0 ||
-            (WolverineCompoundStages.IsValidationMethod(_.Method) && WolverineBusConsequences.Discover(_.Method, scope.Project).Count > 0));
+            (!_.DiscardsReturnedMessages && DiscoverOutgoingMessages(_.Method, scope.Project).Count > 0) ||
+            WolverineBusConsequences.Discover(_.Method, scope.Project).Count > 0);
 
     static bool HasAutomationConsequences(AutomationHandler handler) =>
         handler.Batched ||

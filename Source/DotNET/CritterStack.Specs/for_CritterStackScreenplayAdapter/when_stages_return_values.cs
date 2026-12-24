@@ -19,6 +19,8 @@ public class when_stages_return_values : given.a_wolverine_attribute_middleware_
             public record FromBefore;
             public record FromLoad;
             public record FromMiddlewareBefore;
+            public record FromMiddlewarePublish;
+            public record FromValueTask;
             public record FromEndpointBefore;
             public record PlainBefore;
             public record PlainLoad;
@@ -39,7 +41,11 @@ public class when_stages_return_values : given.a_wolverine_attribute_middleware_
             public record OutgoingEndpointAfter;
             public static class Audit
             {
-                public static (Data, OutgoingMessages) Before(Command command) => (new(), [new FromMiddlewareBefore()]);
+                public static (Data, OutgoingMessages) Before(Command command, IMessageBus bus)
+                {
+                    bus.PublishAsync(new FromMiddlewarePublish());
+                    return (new(), [new FromMiddlewareBefore()]);
+                }
                 public static PlainMiddleware Load(Command command) => new();
                 public static OutgoingMessages After(Command command) => [new OutgoingMiddlewareAfter()];
                 public static PlainMiddleware Finally(Command command) => new();
@@ -67,7 +73,9 @@ public class when_stages_return_values : given.a_wolverine_attribute_middleware_
                 public static OutgoingMessages FinallyAsync(Command command) => [new OutgoingFinally()];
                 public static PlainAfterCommit AfterCommit(Command command) => new();
                 public static OutgoingMessages AfterCommitAsync(Command command) => [new OutgoingAfterCommit()];
-                public static void Handle(Command command, Data data) { }
+                [WolverineBefore]
+                public static ValueTask<OutgoingMessages> Earlier(Command command) => ValueTask.FromResult<OutgoingMessages>([new FromValueTask()]);
+                public static OutgoingMessages Handle(Command command, Data data) => [new FromBefore()];
             }
             public static class Endpoint
             {
@@ -80,7 +88,7 @@ public class when_stages_return_values : given.a_wolverine_attribute_middleware_
         }
         """;
 
-    static readonly string[] _sent = ["FromBefore", "FromEndpointBefore", "FromLoad", "FromMiddlewareBefore"];
+    static readonly string[] _sent = ["FromBefore", "FromEndpointBefore", "FromLoad", "FromValueTask"];
 
     DotNetProjectCompilation _project = null!;
     AdapterContribution _combined = null!;
@@ -94,13 +102,14 @@ public class when_stages_return_values : given.a_wolverine_attribute_middleware_
         _independent = new WolverineScreenplayAdapter().Analyze(new DotNetAnalysisContext([_project]), new DotNetAdapterOptions());
     }
 
-    static IEnumerable<string> Cascaded(AdapterContribution result) => result.Facts.OfType<RelationshipFact>()
-        .Where(_ => _.Definition.Key.Kind is RelationshipKind.Cascades or RelationshipKind.Publishes)
+    static IEnumerable<string> Targets(AdapterContribution result, RelationshipKind kind) => result.Facts.OfType<RelationshipFact>()
+        .Where(_ => _.Definition.Key.Kind == kind)
         .Select(_ => _.Definition.Key.Target.Value.Split('.')[^1])
-        .Distinct(StringComparer.Ordinal)
         .Order(StringComparer.Ordinal);
 
     [Fact] void should_compile() => _project.Compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(_ => _.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
-    [Fact] void should_cascade_only_what_the_combined_adapter_sees_wolverine_send() => Cascaded(_combined).ShouldEqual(_sent);
-    [Fact] void should_cascade_only_what_the_independent_adapter_sees_wolverine_send() => Cascaded(_independent).ShouldEqual(_sent);
+    [Fact] void should_cascade_only_what_the_combined_adapter_sees_wolverine_send() => Targets(_combined, RelationshipKind.Cascades).ShouldEqual(_sent);
+    [Fact] void should_cascade_only_what_the_independent_adapter_sees_wolverine_send() => Targets(_independent, RelationshipKind.Cascades).ShouldEqual(_sent);
+    [Fact] void should_still_read_the_wrapped_middleware_stage_in_the_combined_adapter() => Targets(_combined, RelationshipKind.Publishes).ShouldContainOnly("FromMiddlewarePublish");
+    [Fact] void should_still_read_the_wrapped_middleware_stage_in_the_independent_adapter() => Targets(_independent, RelationshipKind.Publishes).ShouldContainOnly("FromMiddlewarePublish");
 }

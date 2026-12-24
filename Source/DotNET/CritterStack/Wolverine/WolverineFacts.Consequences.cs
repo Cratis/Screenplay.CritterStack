@@ -219,10 +219,7 @@ internal static partial class WolverineFacts
     {
         var emission = EmissionFor(scope, sourceSubject, StageEvidence(scope, entryPoint, stage));
         AddStageOutgoingMessages(emission, stage);
-        if (WolverineCompoundStages.IsValidationMethod(stage.Method))
-        {
-            AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
-        }
+        AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
     }
 
     static Evidence StageEvidence(WolverineFactScope scope, IMethodSymbol entryPoint, WolverineCompoundStage stage) =>
@@ -236,7 +233,7 @@ internal static partial class WolverineFacts
     // Of the values a stage returns, Wolverine sends only the outgoing messages of one that runs before the handler.
     static void AddStageOutgoingMessages(MessageEmission emission, WolverineCompoundStage stage)
     {
-        if (!_messageCapturingStages.Contains(stage.StageKind, StringComparer.Ordinal))
+        if (!CapturesReturnedMessages(stage))
         {
             return;
         }
@@ -246,6 +243,9 @@ internal static partial class WolverineFacts
             AddStageCascade(emission, stage, outgoing.MessageType);
         }
     }
+
+    static bool CapturesReturnedMessages(WolverineCompoundStage stage) =>
+        !stage.DiscardsReturnedMessages && _messageCapturingStages.Contains(stage.StageKind, StringComparer.Ordinal);
 
     // A bus call in a stage is read like one in the entry point body, whose publications are already in the facts.
     static void AddStageBusConsequences(
@@ -335,9 +335,21 @@ internal static partial class WolverineFacts
         INamedTypeSymbol messageType)
     {
         var messageSubject = emission.Subjects.SubjectForType(emission.Project, messageType);
+
+        // The entry point or another stage may already send this message; the model relates the two once.
+        if (CascadeTargets(emission).Contains(messageSubject))
+        {
+            return;
+        }
+
         var relationshipId = $"wolverine:cascades:stage:{emission.SourceSubject.Value}:{stage.Method.MetadataName}:{messageSubject.Value}";
         AddMessageRelationship(emission, messageType, RelationshipKind.Cascades, relationshipId, $"stage:{stage.Method.Name}");
     }
+
+    static IEnumerable<SubjectId> CascadeTargets(MessageEmission emission) => emission.Facts.OfType<RelationshipFact>()
+        .Select(fact => fact.Definition.Key)
+        .Where(key => key.Kind == RelationshipKind.Cascades && key.Source == emission.SourceSubject)
+        .Select(key => key.Target);
 
     static void AddHandlerChainConfigurationDiagnostics(
         WolverineFactScope scope,

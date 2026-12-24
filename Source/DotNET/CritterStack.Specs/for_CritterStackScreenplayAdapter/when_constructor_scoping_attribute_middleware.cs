@@ -39,7 +39,11 @@ public class when_constructor_scoping_attribute_middleware : given.a_wolverine_a
         public static class Shared
         {
             [WolverineBefore(MiddlewareScoping.HttpEndpoints)]
-            public static (Wolverine.HandlerContinuation, Wolverine.OutgoingMessages) HttpPrepare() => (Wolverine.HandlerContinuation.Stop, [new HttpPrepared()]);
+            public static Wolverine.HandlerContinuation HttpPrepare(Wolverine.IMessageBus bus)
+            {
+                bus.PublishAsync(new HttpPrepared());
+                return Wolverine.HandlerContinuation.Stop;
+            }
             [WolverineAfter(MiddlewareScoping.HttpEndpoints)]
             public static System.Threading.Tasks.Task HttpFinish(Wolverine.IMessageBus bus) => bus.PublishAsync(new HttpFinished());
             [WolverineFinally(MiddlewareScoping.HttpEndpoints)]
@@ -47,7 +51,7 @@ public class when_constructor_scoping_attribute_middleware : given.a_wolverine_a
             [WolverineAfterCommit(MiddlewareScoping.HttpEndpoints)]
             public static System.Threading.Tasks.Task HttpSaved(Wolverine.IMessageBus bus) => bus.PublishAsync(new HttpWasSaved());
             [WolverineBefore(MiddlewareScoping.MessageHandlers)]
-            public static Wolverine.OutgoingMessages HandlerPrepare() => [new HandlerPrepared()];
+            public static System.Threading.Tasks.Task HandlerPrepare(Wolverine.IMessageBus bus) => bus.PublishAsync(new HandlerPrepared());
             [WolverineAfter(MiddlewareScoping.MessageHandlers)]
             public static System.Threading.Tasks.Task HandlerFinish(Wolverine.IMessageBus bus) => bus.PublishAsync(new HandlerFinished());
             [WolverineFinally(MiddlewareScoping.MessageHandlers)]
@@ -55,7 +59,7 @@ public class when_constructor_scoping_attribute_middleware : given.a_wolverine_a
             [WolverineAfterCommit(MiddlewareScoping.MessageHandlers)]
             public static System.Threading.Tasks.Task HandlerSaved(Wolverine.IMessageBus bus) => bus.PublishAsync(new HandlerWasSaved());
             [WolverineBefore(MiddlewareScoping.HttpEndpoints, Scoping = MiddlewareScoping.MessageHandlers)]
-            public static Wolverine.OutgoingMessages HandlerOverride() => [new HandlerOverridden()];
+            public static System.Threading.Tasks.Task HandlerOverride(Wolverine.IMessageBus bus) => bus.PublishAsync(new HandlerOverridden());
             [WolverineAfter(MiddlewareScoping.MessageHandlers, Scoping = MiddlewareScoping.HttpEndpoints)]
             public static System.Threading.Tasks.Task HttpOverride(Wolverine.IMessageBus bus) => bus.PublishAsync(new HttpOverridden());
         }

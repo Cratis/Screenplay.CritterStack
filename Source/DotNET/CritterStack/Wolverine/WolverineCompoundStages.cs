@@ -7,7 +7,12 @@ using Microsoft.CodeAnalysis;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
-sealed record WolverineCompoundStage(IMethodSymbol Method, string StageKind, SourceRange? Source = null, bool IsExplicit = false)
+sealed record WolverineCompoundStage(
+    IMethodSymbol Method,
+    string StageKind,
+    SourceRange? Source = null,
+    bool IsExplicit = false,
+    bool DiscardsReturnedMessages = false)
 {
     public const string OnException = "on-exception";
 
@@ -75,6 +80,7 @@ internal static partial class WolverineCompoundStages
         WolverineCompoundStageSource source,
         bool isHttpEndpoint) =>
         ValidationMethodsFor(handler, source.Project)
+            .Where(method => IsInScope(method, isHttpEndpoint))
             .Select(method => new WolverineCompoundStage(method, "before"))
             .Concat(MiddlewareStagesFor(handler, source, isHttpEndpoint, "before", IsValidationMethod))
             .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default);
@@ -91,7 +97,7 @@ internal static partial class WolverineCompoundStages
         WolverineCompoundStageSource source,
         bool isHttpEndpoint) =>
         CandidateMethods(handler.ContainingType, source.Project)
-            .Where(IsLoadMethod)
+            .Where(method => IsLoadMethod(method) && IsInScope(method, isHttpEndpoint))
             .Select(method => new WolverineCompoundStage(method, "load"))
             .Concat(MiddlewareStagesFor(handler, source, isHttpEndpoint, "load", IsLoadMethod))
             .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default);
@@ -113,9 +119,10 @@ internal static partial class WolverineCompoundStages
         foreach (var application in WolverinePolicyDiscovery.MiddlewareFor(handler, project, source.MiddlewareRegistrations, isHttpEndpoint))
         {
             var candidates = CandidatesFor(application.Type, project, isHttpEndpoint).ToArray();
+            var discards = HasFinallyMethod(application.Type, isHttpEndpoint);
             stages.AddRange(candidates
                 .Where(_ => IsCalled(application, _, candidates, handler, project))
-                .Select(_ => _ with { Source = application.Source, IsExplicit = true }));
+                .Select(_ => _ with { Source = application.Source, IsExplicit = true, DiscardsReturnedMessages = discards }));
         }
 
         var seen = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
@@ -138,10 +145,14 @@ internal static partial class WolverineCompoundStages
         string stageKind,
         Func<IMethodSymbol, bool> isStage) =>
         WolverinePolicyDiscovery.MiddlewareFor(handler, source.Project, source.MiddlewareRegistrations, isHttpEndpoint)
-            .SelectMany(application => CandidateMethods(application.Type, source.Project)
-                .Where(isStage)
-                .Select(method => new WolverineCompoundStage(method, stageKind, application.Source))
-                .Where(stage => IsCalled(application, stage, [], handler, source.Project)));
+            .SelectMany(application =>
+            {
+                var discards = HasFinallyMethod(application.Type, isHttpEndpoint);
+                return CandidateMethods(application.Type, source.Project)
+                    .Where(method => isStage(method) && IsInScope(method, isHttpEndpoint))
+                    .Select(method => new WolverineCompoundStage(method, stageKind, application.Source, DiscardsReturnedMessages: discards))
+                    .Where(stage => IsCalled(application, stage, [], handler, source.Project));
+            });
 
     static bool IsLoadMethod(IMethodSymbol method) =>
         _namedStages.Any(stage => string.Equals(stage.StageKind, "load", StringComparison.Ordinal) && stage.Names.Contains(method.Name));
