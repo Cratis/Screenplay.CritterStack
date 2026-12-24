@@ -50,6 +50,7 @@ internal static partial class WolverineFacts
         var returnIdentity = ReturnIdentityOf(messageType, aggregate);
         var inputs = new StateChangeInputs(method, project, isHttpEndpoint);
         var followedAppends = scope.Implementations?.SessionAppends(method, request, project, scope.Diagnostics) ?? [];
+        var returnConsequences = ReturnConsequencesFor(inputs, dcb, aggregateWorkflow, parameterBindings.Count > 0);
         return new StateChangeShape
         {
             Method = method,
@@ -65,16 +66,30 @@ internal static partial class WolverineFacts
             ReturnIdentity = returnIdentity,
             SessionAppends = [.. SessionAppendsOf(inputs, request, dcb), .. followedAppends],
             Yields = YieldsOf(inputs, returnIdentity, yieldsAggregateEvents),
-            ReturnConsequences = ReturnConsequencesFor(inputs, dcb, aggregateWorkflow, parameterBindings.Count > 0),
+            ReturnConsequences = returnConsequences,
+            WritesReturnToStream = yieldsAggregateEvents && WritesReturnToStream(inputs, returnConsequences),
             OutgoingMessages = DiscoverOutgoingMessages(method, project),
             BusConsequences = WolverineBusConsequences.Discover(method, project)
         };
     }
 
     static IReadOnlyList<WolverineProduction> YieldsOf(StateChangeInputs inputs, ISymbol? identity, bool yieldsAggregateEvents) =>
-        yieldsAggregateEvents && !(inputs.IsHttpEndpoint && WolverineReturnConsequences.YieldsResponseBody(inputs.Method))
+        yieldsAggregateEvents && !(inputs.IsHttpEndpoint && WolverineReturnConsequences.YieldsResponseBody(inputs.Method)) &&
+        WolverineEventCollections.SelectedSlot(WolverineReturnTypes.CreatedValues(inputs.Method), inputs.Project) is not null
             ? WolverineProductionLinks.AggregateYields(inputs.Method, identity, inputs.Project)
             : [];
+
+    static bool WritesReturnToStream(StateChangeInputs inputs, IReadOnlyList<WolverineReturnConsequence> consequences) =>
+        WolverineEventCollections.SelectedSlot(WolverineReturnTypes.CreatedValues(inputs.Method), inputs.Project) is { } slot
+            ? consequences[slot].Kind == WolverineReturnConsequenceKind.PersistenceOperation
+            : YieldsTypedAsyncStream(inputs);
+
+    // Wolverine does not select IAsyncEnumerable<T> as a collection, so it appends the enumerable itself.
+    static bool YieldsTypedAsyncStream(StateChangeInputs inputs) =>
+        inputs.Method.ReturnType is INamedTypeSymbol returned &&
+        DotNetSubjectIds.MetadataName(returned.OriginalDefinition) == "System.Collections.Generic.IAsyncEnumerable`1" &&
+        !(inputs.IsHttpEndpoint && WolverineReturnConsequences.YieldsResponseBody(inputs.Method)) &&
+        WolverineProductionLinks.AggregateYields(inputs.Method, null, inputs.Project).Count > 0;
 
     static IPropertySymbol? ReturnIdentityOf(INamedTypeSymbol? messageType, IParameterSymbol? aggregate) =>
         messageType is not null && aggregate?.Type is INamedTypeSymbol identityAggregate
@@ -125,8 +140,43 @@ internal static partial class WolverineFacts
         AddPersistenceBoundReads(scope, commandSubject, shape.Method, shape.Aggregate);
         AddReadModelParameterFacts(scope, commandSubject, shape.Method);
         AddConsistentAggregateDiagnostics(scope, shape);
+        AddUnreadEventCollectionDiagnostic(scope, shape);
         AddEventStreamBindingFacts(scope, new CommandRef(commandSubject, commandName), shape.StreamBindings, isHttpEndpoint);
         AddDcbFacts(scope, commandSubject, commandName, shape.Dcb);
+    }
+
+    static void AddUnreadEventCollectionDiagnostic(WolverineFactScope scope, StateChangeShape shape)
+    {
+        if (!shape.WritesReturnToStream || shape.Yields.Count > 0 || UnreadEventCollectionReason(scope.Project, shape) is not { } reason)
+        {
+            return;
+        }
+
+        var method = shape.Method;
+        scope.Diagnostics.Add(new GenerationDiagnostic
+        {
+            Code = WolverineDiagnosticCodes.EventWriteTargetUnresolved,
+            Severity = GenerationDiagnosticSeverity.Warning,
+            Outcome = GenerationDiagnosticOutcome.Unknown,
+            Message = $"'{DotNetMethodIdentity.DisplayName(method)}' {reason}",
+            Source = CritterStackSource.EvidenceFor(method, scope.Adapter, scope.Project, EvidenceStrength.Exact).Source,
+            Subject = DotNetMethodIdentity.SubjectFor(scope.Project, method)
+        });
+    }
+
+    // The store's own collections are not reported: their readable contents become events elsewhere.
+    static string? UnreadEventCollectionReason(DotNetProjectCompilation project, StateChangeShape shape)
+    {
+        var values = WolverineReturnTypes.CreatedValues(shape.Method);
+        if (WolverineEventCollections.SelectedSlot(values, project) is not { } slot)
+        {
+            var yielded = ((INamedTypeSymbol)shape.Method.ReturnType).TypeArguments[0].Name;
+            return $"yields IAsyncEnumerable<{yielded}>, which Wolverine does not read as a collection of events, so the yielded values are not represented";
+        }
+
+        return WolverineEventCollections.IsStoreCollection(values[slot])
+            ? null
+            : "returns a collection that Wolverine appends to the event stream, but its events could not be read";
     }
 
     static void AddProductionFacts(
@@ -501,6 +551,9 @@ internal static partial class WolverineFacts
         public required IReadOnlyList<WolverineProduction> Yields { get; init; }
 
         public required IReadOnlyList<WolverineReturnConsequence> ReturnConsequences { get; init; }
+
+        /// <summary>Gets whether Wolverine writes the returned value to the event stream, even when its events cannot be read.</summary>
+        public required bool WritesReturnToStream { get; init; }
 
         public required List<WolverineOutgoingMessageConsequence> OutgoingMessages { get; init; }
 

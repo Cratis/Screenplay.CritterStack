@@ -34,7 +34,7 @@ public abstract class a_marten_aggregate_endpoint_workflow : a_marten_aggregate_
         }
         namespace Wolverine.Persistence.EventSourcing
         {
-            public class EventsToAppend : System.Collections.Generic.List<object>;
+            public class EventsToAppend : System.Collections.Generic.List<object>, Wolverine.Configuration.IWolverineReturnType;
         }
         namespace Wolverine.Persistence
         {
