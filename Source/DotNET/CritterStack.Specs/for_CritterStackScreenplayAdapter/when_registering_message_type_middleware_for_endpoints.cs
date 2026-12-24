@@ -25,8 +25,8 @@ public class when_registering_message_type_middleware_for_endpoints : given.a_wo
             public class Service : IAudited;
             public record Notice;
             public record AnyNotice;
-            public sealed class Audit { public static Notice Before(IAudited message) => new(); }
-            public sealed class Everything { public static AnyNotice Before(object message) => new(); }
+            public sealed class Audit { public static Wolverine.OutgoingMessages Before(IAudited message) => [new Notice()]; }
+            public sealed class Everything { public static Wolverine.OutgoingMessages Before(object message) => [new AnyNotice()]; }
             public static class BodyEndpoint { [WolverinePost("/body")] public static void Post(Body body, Marten.IDocumentSession session) => session.Store(body); }
             public static class QueryEndpoint { [WolverinePost("/query")] public static void Post([FromQuery] Query query, Marten.IDocumentSession session) => session.Store(query); }
             public static class ExplicitEndpoint { [WolverinePost("/explicit/{id}")] public static void Post(System.Guid id, [FromBody] Explicit body, Marten.IDocumentSession session) => session.Store(body); }

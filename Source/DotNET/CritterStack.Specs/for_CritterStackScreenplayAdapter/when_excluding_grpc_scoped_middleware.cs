@@ -20,7 +20,7 @@ public class when_excluding_grpc_scoped_middleware : given.a_wolverine_attribute
             public static void Handle(Process message, Marten.IDocumentSession session) =>
                 session.Events.Append(message.Id, new Processed(message.Id));
             [WolverineBefore(MiddlewareScoping.Grpc)]
-            public static GrpcMessage Before() => new();
+            public static Wolverine.OutgoingMessages Before() => [new GrpcMessage()];
         }
         [Middleware(typeof(Shared), Scoping = MiddlewareScoping.Grpc)]
         public static class CreateEndpoint
@@ -29,12 +29,12 @@ public class when_excluding_grpc_scoped_middleware : given.a_wolverine_attribute
             public static void Post(Create message, Marten.IDocumentSession session) =>
                 session.Events.Append(message.Id, new Created(message.Id));
             [WolverineAfter(Scoping = MiddlewareScoping.Grpc)]
-            public static GrpcMessage After() => new();
+            public static System.Threading.Tasks.Task After(Wolverine.IMessageBus bus) => bus.PublishAsync(new GrpcMessage());
         }
         public static class Shared
         {
             [WolverineBefore]
-            public static GrpcMessage Prepare() => new();
+            public static Wolverine.OutgoingMessages Prepare() => [new GrpcMessage()];
         }
         """;
 
@@ -49,5 +49,5 @@ public class when_excluding_grpc_scoped_middleware : given.a_wolverine_attribute
     [Fact] void should_analyze_both_handler_and_endpoint_commands() => _contribution.Facts.OfType<ArtifactFact>().Count(_ => _.Definition.Key.Kind == ArtifactKind.Command).ShouldEqual(2);
     [Fact] void should_recognize_grpc_as_a_resolved_scope() => _contribution.Diagnostics.Where(_ => _.Code == WolverineDiagnosticCodes.HandlerDiscoveryConfigurationUnresolved).ShouldBeEmpty();
     [Fact] void should_exclude_grpc_middleware_from_both_chains() => _contribution.Diagnostics.Where(_ => _.Code == WolverineDiagnosticCodes.CompoundStageOmitted).ShouldBeEmpty();
-    [Fact] void should_not_cascade_grpc_middleware_messages() => _contribution.Facts.OfType<RelationshipFact>().Where(_ => _.Definition.Key.Kind == RelationshipKind.Cascades).ShouldBeEmpty();
+    [Fact] void should_not_cascade_grpc_middleware_messages() => _contribution.Facts.OfType<RelationshipFact>().Where(_ => _.Definition.Key.Kind is RelationshipKind.Cascades or RelationshipKind.Publishes).ShouldBeEmpty();
 }

@@ -58,7 +58,20 @@ internal static partial class WolverineCompoundStages
     internal static bool IsValidationMethod(IMethodSymbol method) => _validationMethodNames.Contains(method.Name);
 
     // Wolverine selects by convention and scope on public methods, including inherited instance methods.
-    static IEnumerable<WolverineCompoundStage> SelectedStages(INamedTypeSymbol type)
+    static IEnumerable<WolverineCompoundStage> SelectedStages(INamedTypeSymbol type) =>
+        PublicMethods(type)
+            .Select(method => (Method: method, Kind: SelectedStageKind(method)))
+            .Where(_ => _.Kind is not null)
+            .Select(_ => new WolverineCompoundStage(_.Method, _.Kind!));
+
+    // Wolverine wraps the before methods of middleware with any finally method in try/finally, and then
+    // does not capture the outgoing messages they return.
+    static bool HasFinallyMethod(INamedTypeSymbol type, bool isHttpEndpoint) =>
+        PublicMethods(type).Any(method => IsInScope(method, isHttpEndpoint) &&
+            (_finallyMethodNames.Contains(method.Name) ||
+             StageAttributes(method).Any(attribute => HasStageAttribute(attribute, WellKnownTypes.WolverineFinallyAttribute))));
+
+    static IEnumerable<IMethodSymbol> PublicMethods(INamedTypeSymbol type)
     {
         var overridden = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
         for (var current = type; current is not null; current = current.BaseType)
@@ -67,10 +80,7 @@ internal static partial class WolverineCompoundStages
             var declaredHere = SymbolEqualityComparer.Default.Equals(current, type);
             foreach (var method in methods.Where(method => IsStageCandidate(method, declaredHere) && !overridden.Contains(method)))
             {
-                if (SelectedStageKind(method) is { } kind)
-                {
-                    yield return new(method, kind);
-                }
+                yield return method;
             }
 
             overridden.UnionWith(methods.Select(method => method.OverriddenMethod).OfType<IMethodSymbol>());
@@ -84,7 +94,7 @@ internal static partial class WolverineCompoundStages
     static string? SelectedStageKind(IMethodSymbol method)
     {
         var attributes = StageAttributes(method).ToArray();
-        if (!AppliesToHandler(attributes.FirstOrDefault()))
+        if (!IsInScope(method, isHttpEndpoint: false))
         {
             return null;
         }
@@ -99,7 +109,8 @@ internal static partial class WolverineCompoundStages
             _nonFailureStageAttributes.FirstOrDefault(stage => attributes.Any(attribute => HasStageAttribute(attribute, stage.Name))).Kind;
     }
 
-    static bool AppliesToHandler(AttributeData? attribute) => attribute is null || WolverinePolicyDiscovery.AppliesTo(attribute, isHttpEndpoint: false);
+    static bool IsInScope(IMethodSymbol method, bool isHttpEndpoint) =>
+        StageAttributes(method).FirstOrDefault() is not { } attribute || WolverinePolicyDiscovery.AppliesTo(attribute, isHttpEndpoint);
 
     static bool HasStageAttribute(AttributeData attribute, string name) =>
         attribute.AttributeClass is { } type && DotNetSymbols.IsOrInheritsFrom(type, name);

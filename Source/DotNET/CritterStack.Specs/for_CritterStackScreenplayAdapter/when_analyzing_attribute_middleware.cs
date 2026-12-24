@@ -15,7 +15,7 @@ public class when_analyzing_attribute_middleware : given.a_wolverine_attribute_m
         public static class ProcessHandler
         {
             [WolverineBefore]
-            public static System.Threading.Tasks.Task<Prepared> Prepare(Process message) => System.Threading.Tasks.Task.FromResult(new Prepared(message.Id));
+            public static System.Threading.Tasks.Task<Wolverine.OutgoingMessages> Prepare(Process message) => System.Threading.Tasks.Task.FromResult<Wolverine.OutgoingMessages>([new Prepared(message.Id)]);
             public static void Handle(Process message) { }
             [WolverineAfter]
             public static void Finish(Process message) { }

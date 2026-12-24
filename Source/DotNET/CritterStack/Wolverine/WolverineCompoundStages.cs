@@ -7,7 +7,12 @@ using Microsoft.CodeAnalysis;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
-sealed record WolverineCompoundStage(IMethodSymbol Method, string StageKind, SourceRange? Source = null, bool IsExplicit = false)
+sealed record WolverineCompoundStage(
+    IMethodSymbol Method,
+    string StageKind,
+    SourceRange? Source = null,
+    bool IsExplicit = false,
+    bool DiscardsReturnedMessages = false)
 {
     public const string OnException = "on-exception";
 
@@ -73,19 +78,29 @@ internal static partial class WolverineCompoundStages
     public static IEnumerable<WolverineCompoundStage> ValidationStagesFor(
         IMethodSymbol handler,
         WolverineCompoundStageSource source,
-        bool isHttpEndpoint)
-    {
-        var project = source.Project;
-        var middleware = WolverinePolicyDiscovery.MiddlewareFor(handler, project, source.MiddlewareRegistrations, isHttpEndpoint)
-            .SelectMany(application => CandidateMethods(application.Type, project)
-                .Where(IsValidationMethod)
-                .Select(method => new WolverineCompoundStage(method, "before", application.Source))
-                .Where(stage => IsCalled(application, stage, [], handler, project)));
-        return ValidationMethodsFor(handler, project)
+        bool isHttpEndpoint) =>
+        ValidationMethodsFor(handler, source.Project)
+            .Where(method => IsInScope(method, isHttpEndpoint))
             .Select(method => new WolverineCompoundStage(method, "before"))
-            .Concat(middleware)
+            .Concat(MiddlewareStagesFor(handler, source, isHttpEndpoint, "before", IsValidationMethod))
             .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default);
-    }
+
+    /// <summary>
+    /// Gets the load methods Wolverine runs for an entry point, whether or not the entry point uses what they return.
+    /// </summary>
+    /// <param name="handler">The entry point method.</param>
+    /// <param name="source">The project and middleware registrations.</param>
+    /// <param name="isHttpEndpoint">Whether the entry point is an HTTP endpoint.</param>
+    /// <returns>The load methods, carrying the registration source of middleware.</returns>
+    public static IEnumerable<WolverineCompoundStage> LoadStagesFor(
+        IMethodSymbol handler,
+        WolverineCompoundStageSource source,
+        bool isHttpEndpoint) =>
+        CandidateMethods(handler.ContainingType, source.Project)
+            .Where(method => IsLoadMethod(method) && IsInScope(method, isHttpEndpoint))
+            .Select(method => new WolverineCompoundStage(method, "load"))
+            .Concat(MiddlewareStagesFor(handler, source, isHttpEndpoint, "load", IsLoadMethod))
+            .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default);
 
     public static IReadOnlyList<WolverineCompoundStage> StagesFor(
         IMethodSymbol handler,
@@ -104,9 +119,10 @@ internal static partial class WolverineCompoundStages
         foreach (var application in WolverinePolicyDiscovery.MiddlewareFor(handler, project, source.MiddlewareRegistrations, isHttpEndpoint))
         {
             var candidates = CandidatesFor(application.Type, project, isHttpEndpoint).ToArray();
+            var discards = HasFinallyMethod(application.Type, isHttpEndpoint);
             stages.AddRange(candidates
                 .Where(_ => IsCalled(application, _, candidates, handler, project))
-                .Select(_ => _ with { Source = application.Source, IsExplicit = true }));
+                .Select(_ => _ with { Source = application.Source, IsExplicit = true, DiscardsReturnedMessages = discards }));
         }
 
         var seen = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
@@ -121,6 +137,25 @@ internal static partial class WolverineCompoundStages
     /// <returns>The exception parameter, or null when the method does not accept an exception.</returns>
     public static IParameterSymbol? ExceptionParameter(IMethodSymbol method) =>
         method.Parameters.FirstOrDefault(_ => IsException(_.Type));
+
+    static IEnumerable<WolverineCompoundStage> MiddlewareStagesFor(
+        IMethodSymbol handler,
+        WolverineCompoundStageSource source,
+        bool isHttpEndpoint,
+        string stageKind,
+        Func<IMethodSymbol, bool> isStage) =>
+        WolverinePolicyDiscovery.MiddlewareFor(handler, source.Project, source.MiddlewareRegistrations, isHttpEndpoint)
+            .SelectMany(application =>
+            {
+                var discards = HasFinallyMethod(application.Type, isHttpEndpoint);
+                return CandidateMethods(application.Type, source.Project)
+                    .Where(method => isStage(method) && IsInScope(method, isHttpEndpoint))
+                    .Select(method => new WolverineCompoundStage(method, stageKind, application.Source, DiscardsReturnedMessages: discards))
+                    .Where(stage => IsCalled(application, stage, [], handler, source.Project));
+            });
+
+    static bool IsLoadMethod(IMethodSymbol method) =>
+        _namedStages.Any(stage => string.Equals(stage.StageKind, "load", StringComparison.Ordinal) && stage.Names.Contains(method.Name));
 
     // Under a message type policy Wolverine calls a method only when the message can be its first parameter. Failure
     // stages are exempt. With before methods, finally methods follow a matching one and are otherwise skipped.

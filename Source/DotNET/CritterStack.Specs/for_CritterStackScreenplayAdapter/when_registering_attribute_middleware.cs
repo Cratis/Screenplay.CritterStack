@@ -20,7 +20,7 @@ public class when_registering_attribute_middleware : given.a_wolverine_attribute
         public static class Registered { public static void Before(Process message) { } }
         public class Generic { public static void Before(Process message) { } }
         public static class HttpRegistered { public static void Before(Create message) { } }
-        public static class Filtered { public static FilteredMessage Before(Process message) => new(message.Id); }
+        public static class Filtered { public static Wolverine.OutgoingMessages Before(Process message) => [new FilteredMessage(message.Id)]; }
         public static class Configuration
         {
             public static void Configure(Wolverine.WolverineOptions options, Wolverine.Http.WolverineHttpOptions http)

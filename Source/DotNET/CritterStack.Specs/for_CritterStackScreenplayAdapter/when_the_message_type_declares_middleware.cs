@@ -11,8 +11,8 @@ public class when_the_message_type_declares_middleware : given.a_wolverine_attri
         using Wolverine.Attributes;
         public record OwnNotice;
         public record InheritedNotice;
-        public sealed class Own { public static OwnNotice Before() => new(); }
-        public sealed class Inherited { public static InheritedNotice Before() => new(); }
+        public sealed class Own { public static Wolverine.OutgoingMessages Before() => [new OwnNotice()]; }
+        public sealed class Inherited { public static Wolverine.OutgoingMessages Before() => [new InheritedNotice()]; }
         [Middleware(typeof(Own))] public record Command;
         [Middleware(typeof(Inherited))] public record Base;
         public record Derived : Base;

@@ -16,24 +16,26 @@ public class when_registering_message_type_middleware : given.a_wolverine_attrib
         public record CommandNotice;
         public record MarkedNotice;
         public record NeverNotice;
+        public record LaterNotice;
         public record Enveloped;
         public record EnvelopedNotice;
         [Wolverine.Attributes.WolverineMessageWrapper] public class Wrapper<T>;
         public static class WrappedHandler { public static void Handle(Wrapper<Enveloped> message) { } }
-        public static class EnvelopedAudit { public static EnvelopedNotice Before(Enveloped message) => new(); }
+        public static class EnvelopedAudit { public static Wolverine.OutgoingMessages Before(Enveloped message) => [new EnvelopedNotice()]; }
         public sealed class UnmatchedBeforeAudit
         {
             public static void Before(Marked message) { }
-            public static NeverNotice Finally(Command message) => new();
+            public static System.Threading.Tasks.Task Finally(Command message, Wolverine.IMessageBus bus) => bus.PublishAsync(new NeverNotice());
         }
         public static class SpecialHandler { public static void Handle(Special message) { } }
         public static class MarkedHandler { public static void Handle(Marked message) { } }
         public static class OtherHandler { public static void Handle(Other message) { } }
-        public static class CommandAudit { public static CommandNotice Before(Command message) => new(); }
+        public static class CommandAudit { public static Wolverine.OutgoingMessages Before(Command message) => [new CommandNotice()]; }
         public sealed class MarkedAudit
         {
-            public static MarkedNotice Before(IAudited message) => new();
-            public static NeverNotice After() => new();
+            public static Wolverine.OutgoingMessages Before(IAudited message) => [new MarkedNotice()];
+            static Wolverine.IMessageBus Bus => null!;
+            public static System.Threading.Tasks.Task After() => Bus.PublishAsync(new LaterNotice());
         }
         public static class Configuration
         {
@@ -59,7 +61,7 @@ public class when_registering_message_type_middleware : given.a_wolverine_attrib
 
     [Fact]
     void should_cascade_only_from_middleware_matching_each_message() => _result.Facts.OfType<RelationshipFact>()
-        .Where(_ => _.Definition.Key.Kind == RelationshipKind.Cascades)
+        .Where(_ => _.Definition.Key.Kind is RelationshipKind.Cascades or RelationshipKind.Publishes)
         .Select(_ => _.Definition.Key.Target.Value.Split('.')[^1])
         .Order(StringComparer.Ordinal)
         .ShouldContainOnly("CommandNotice", "EnvelopedNotice", "MarkedNotice");

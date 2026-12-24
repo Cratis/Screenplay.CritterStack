@@ -16,12 +16,13 @@ public class when_message_type_middleware_validates_before_finally : given.a_wol
         public sealed class Audit
         {
             public static void Validate(Command message) { }
-            public static FinallyNotice Finally() => new();
+            static Wolverine.IMessageBus Bus => null!;
+            public static System.Threading.Tasks.Task Finally() => Bus.PublishAsync(new FinallyNotice());
         }
         public sealed class UnmatchedAudit
         {
             public static void Validate(Other message) { }
-            public static NeverNotice Finally(Command message) => new();
+            public static System.Threading.Tasks.Task Finally(Command message, Wolverine.IMessageBus bus) => bus.PublishAsync(new NeverNotice());
         }
         public static class Configuration
         {
@@ -42,7 +43,7 @@ public class when_message_type_middleware_validates_before_finally : given.a_wol
 
     [Fact]
     void should_run_finally_only_after_a_matching_validation() => _result.Facts.OfType<RelationshipFact>()
-        .Where(_ => _.Definition.Key.Kind == RelationshipKind.Cascades)
+        .Where(_ => _.Definition.Key.Kind is RelationshipKind.Cascades or RelationshipKind.Publishes)
         .Select(_ => _.Definition.Key.Target.Value.Split('.')[^1])
         .ShouldContainOnly("FinallyNotice");
 }
