@@ -21,7 +21,7 @@ public class when_an_aggregate_endpoint_returns_an_event_collection_with_other_v
 
         // The response body: nothing is stored.
         { "System.Collections.Generic.List<object>", "[]", "", [], 0 },
-        { "System.Collections.Generic.List<ShipmentLine>", "[]", "", [], 0 },
+        { "System.Collections.Generic.List<ItemPacked>", "[]", "", [], 0 },
         { "System.Collections.Generic.IEnumerable<OrderShipped>", "[]", "", [], 0 }
     };
 

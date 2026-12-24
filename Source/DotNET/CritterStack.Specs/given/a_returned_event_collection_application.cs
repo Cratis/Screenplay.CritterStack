@@ -13,8 +13,8 @@ public abstract class a_returned_event_collection_application : a_marten_aggrega
         public sealed record ShipOrder(System.Guid OrderId);
         public sealed record OrderPacked(System.Guid Id);
         public sealed record OrderShipped(System.Guid Id);
-        public sealed record ShipmentLine(System.Guid Id);
-        public sealed class ShipmentLines : System.Collections.Generic.List<object>;
+        public sealed record ItemPacked(System.Guid Id);
+        public sealed class PackedItems : System.Collections.Generic.List<object>;
         public sealed class Shipment : Wolverine.Saga
         {
             public System.Guid Id { get; set; }

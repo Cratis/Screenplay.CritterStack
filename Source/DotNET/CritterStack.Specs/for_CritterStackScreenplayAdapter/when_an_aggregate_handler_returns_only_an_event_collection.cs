@@ -11,9 +11,9 @@ public class when_an_aggregate_handler_returns_only_an_event_collection : a_retu
     {
         { "Wolverine.Marten.Events", "[]", 0 },
         { "Wolverine.Persistence.EventSourcing.EventsToAppend", "[]", 0 },
-        { "System.Collections.Generic.List<ShipmentLine>", "[]", 1 },
+        { "System.Collections.Generic.List<ItemPacked>", "[]", 1 },
         { "System.Collections.Generic.List<object>", "[]", 1 },
-        { "ShipmentLines", "[]", 1 },
+        { "PackedItems", "[]", 1 },
         { "System.Collections.Generic.IEnumerable<object>", "[]", 1 },
         { "object[]", "[]", 1 },
         { "System.Collections.Generic.IAsyncEnumerable<object>", "null!", 1 }

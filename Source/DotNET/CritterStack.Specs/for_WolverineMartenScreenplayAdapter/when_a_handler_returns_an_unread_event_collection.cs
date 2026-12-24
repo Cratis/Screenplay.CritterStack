@@ -9,8 +9,8 @@ public class when_a_handler_returns_an_unread_event_collection : a_returned_even
 {
     [Theory]
     [InlineData("Wolverine.Marten.Events")]
-    [InlineData("System.Collections.Generic.List<ShipmentLine>")]
-    [InlineData("ShipmentLines")]
+    [InlineData("System.Collections.Generic.List<ItemPacked>")]
+    [InlineData("PackedItems")]
     void should_report_the_handler_and_emit_no_event(string collection)
     {
         var project = EndpointProject(Types + Handler($"({collection}, OrderShipped)", "([], new(command.OrderId))"));
@@ -23,7 +23,7 @@ public class when_a_handler_returns_an_unread_event_collection : a_returned_even
 
     [Theory]
     [InlineData("Wolverine.Marten.Events")]
-    [InlineData("System.Collections.Generic.List<ShipmentLine>")]
+    [InlineData("System.Collections.Generic.List<ItemPacked>")]
     [InlineData("object[]")]
     void should_report_a_sole_collection_and_emit_nothing_for_it(string collection)
     {

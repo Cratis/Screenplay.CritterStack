@@ -11,8 +11,8 @@ public class when_an_aggregate_handler_returns_an_event_collection_with_other_va
     {
         { "Wolverine.Marten.Events", "[new OrderPacked(command.OrderId)]", ["OrderPacked"], 0 },
         { "Wolverine.Persistence.EventSourcing.EventsToAppend", "[new OrderPacked(command.OrderId)]", ["OrderPacked"], 0 },
-        { "System.Collections.Generic.List<ShipmentLine>", "[]", [], 1 },
-        { "ShipmentLines", "[]", [], 1 },
+        { "System.Collections.Generic.List<ItemPacked>", "[]", [], 1 },
+        { "PackedItems", "[]", [], 1 },
         { "System.Collections.Generic.IEnumerable<object>", "[new OrderPacked(command.OrderId)]", [], 1 }
     };
 

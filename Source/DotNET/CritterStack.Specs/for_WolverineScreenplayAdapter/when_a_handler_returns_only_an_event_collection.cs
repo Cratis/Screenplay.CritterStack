@@ -9,8 +9,8 @@ public class when_a_handler_returns_only_an_event_collection : a_returned_event_
 {
     [Theory]
     [InlineData("Wolverine.Marten.AggregateHandler", "Wolverine.Marten.Events", "[]")]
-    [InlineData("Wolverine.Marten.AggregateHandler", "System.Collections.Generic.List<ShipmentLine>", "[]")]
-    [InlineData("Wolverine.Persistence.EventSourcing.DeciderFunction", "System.Collections.Generic.List<ShipmentLine>", "[]")]
+    [InlineData("Wolverine.Marten.AggregateHandler", "System.Collections.Generic.List<ItemPacked>", "[]")]
+    [InlineData("Wolverine.Persistence.EventSourcing.DeciderFunction", "System.Collections.Generic.List<ItemPacked>", "[]")]
     [InlineData("Wolverine.Persistence.EventSourcing.DeciderFunction", "object[]", "[]")]
     void should_report_the_handler_and_emit_nothing_for_it(string attribute, string collection, string contents)
     {
