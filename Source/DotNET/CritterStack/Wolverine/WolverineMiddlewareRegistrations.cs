@@ -26,11 +26,15 @@ sealed class WolverineMiddlewareRegistrations(IEnumerable<WolverineMiddlewareReg
     public IEnumerable<WolverineMiddlewareRegistration> Unresolved => _registrations.Where(_ => !_.IsResolved);
 
     public IEnumerable<WolverineMiddlewareApplication> ApplicationsFor(bool isHttpEndpoint, Func<ITypeSymbol, bool> handlesMessagesOf) =>
-        _registrations.Where(_ => _.IsResolved && _.IsHttpEndpoint == isHttpEndpoint && AppliesTo(_, handlesMessagesOf))
+        _registrations.Where(_ => _.IsResolved && RegistrationCovers(_, isHttpEndpoint) && AppliesTo(_, handlesMessagesOf))
             .Select(_ => new WolverineMiddlewareApplication(_.Type!, _.Source, _.MessageScope is not null));
 
     public bool HasUnresolvedForHandler(Func<ITypeSymbol, bool> handlesMessagesOf) =>
         Unresolved.Any(_ => !_.IsHttpEndpoint && AppliesTo(_, handlesMessagesOf));
+
+    // A message type registration covers every chain with a matching input type, HTTP endpoints included.
+    static bool RegistrationCovers(WolverineMiddlewareRegistration registration, bool isHttpEndpoint) =>
+        registration.MessageScope is not null || registration.IsHttpEndpoint == isHttpEndpoint;
 
     static bool AppliesTo(WolverineMiddlewareRegistration registration, Func<ITypeSymbol, bool> handlesMessagesOf) =>
         registration.MessageScope is null || handlesMessagesOf(registration.MessageScope);
