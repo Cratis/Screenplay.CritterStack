@@ -15,6 +15,12 @@ public class a_wolverine_attribute_middleware_application : Specification
             {
                 void AddMiddleware(System.Type middlewareType, System.Func<object, bool>? filter = null);
                 void AddMiddleware<T>(System.Func<object, bool>? filter = null);
+                MessageTypePolicies<T> ForMessagesOfType<T>();
+            }
+            public class MessageTypePolicies<T>
+            {
+                public MessageTypePolicies<T> AddMiddleware(System.Type middlewareType) => this;
+                public MessageTypePolicies<T> AddMiddleware<TMiddleware>() => this;
             }
             public interface IMessageBus
             {
@@ -22,6 +28,15 @@ public class a_wolverine_attribute_middleware_application : Specification
                 System.Threading.Tasks.Task PublishAsync(object message);
             }
             public class OutgoingMessages : System.Collections.Generic.List<object>, Configuration.IWolverineReturnType;
+        }
+        namespace Wolverine.Runtime
+        {
+            public class MessageBus : Wolverine.IMessageBus
+            {
+                public System.Threading.Tasks.Task SendAsync(object message) => null!;
+                public System.Threading.Tasks.Task PublishAsync(object message) => null!;
+            }
+            public class MessageContext : MessageBus;
         }
         namespace Wolverine.Configuration { public interface IWolverineReturnType; }
         namespace Wolverine.Attributes
@@ -62,6 +77,8 @@ public class a_wolverine_attribute_middleware_application : Specification
             {
                 public MiddlewareScoping Scoping { get; set; }
             }
+            [System.AttributeUsage(System.AttributeTargets.Class)]
+            public class WolverineMessageWrapperAttribute : System.Attribute;
             [System.AttributeUsage(System.AttributeTargets.Method)]
             public class AlwaysPublishResponseAttribute : System.Attribute;
             [System.AttributeUsage(System.AttributeTargets.Class)]

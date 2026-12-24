@@ -107,6 +107,11 @@ static class WellKnownTypes
     public const string WolverineCommandBus = "Wolverine.ICommandBus";
     public const string WolverineDestinationEndpoint = "Wolverine.IDestinationEndpoint";
     public const string WolverineMessageBusExtensions = "Wolverine.MessageBusExtensions";
+    public const string WolverineRuntimeMessageBus = "Wolverine.Runtime.MessageBus";
+    public const string WolverineRuntimeMessageContext = "Wolverine.Runtime.MessageContext";
+    public const string WolverineMessageTypePolicies = "Wolverine.MessageTypePolicies`1";
+    public const string WolverineMiddlewareScoping = "Wolverine.Attributes.MiddlewareScoping";
+    public const string WolverineMessageWrapperAttribute = "Wolverine.Attributes.WolverineMessageWrapperAttribute";
     public const string WolverineDeliveryOptions = "Wolverine.DeliveryOptions";
     public const string WolverineHandlerAttribute = "Wolverine.Attributes.WolverineHandlerAttribute";
     public const string WolverineLegacyHandlerAttribute = "Wolverine.WolverineHandlerAttribute";

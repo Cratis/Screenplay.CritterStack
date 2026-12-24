@@ -19,6 +19,11 @@ public class when_an_unmatched_stage_has_an_unproved_effect : a_marten_aggregate
             public interface IPolicies
             {
                 void AddMiddleware<T>(System.Func<object, bool>? filter = null);
+                MessageTypePolicies<T> ForMessagesOfType<T>();
+            }
+            public class MessageTypePolicies<T>
+            {
+                public MessageTypePolicies<T> AddMiddleware<TMiddleware>() => this;
             }
             public sealed partial class WolverineOptions { public IPolicies Policies => null!; }
         }
@@ -47,6 +52,10 @@ public class when_an_unmatched_stage_has_an_unproved_effect : a_marten_aggregate
 
     const string AuthoredAudit = "public sealed class Audit { public static void Before() { } }";
 
+    const string ArchivingAudit = "public sealed class Audit { public static void Before(OpenAccount command, Marten.IDocumentSession session) => " + Archive + " }";
+
+    const string DerivedAttribute = "public sealed class AuditedAttribute : Wolverine.Attributes.MiddlewareAttribute { public AuditedAttribute() : base(typeof(Audit)) { } }";
+
     static readonly (string Scenario, string Stage, string HandlerBase, string ExtraTypes, string Attribute)[] _cases =
     [
         ("session-only validation", $"public static void Validate(Marten.IDocumentSession session) => {Archive}", "", "", ""),
@@ -65,7 +74,16 @@ public class when_an_unmatched_stage_has_an_unproved_effect : a_marten_aggregate
         ("conditional middleware", "", "", $"{AuthoredAudit} public static class Setup {{ public static void Configure(Wolverine.WolverineOptions options, bool audit) {{ if (audit) options.Policies.AddMiddleware<Audit>(); }} }}", ""),
         ("filtered middleware", "", "", $"{AuthoredAudit} public static class Setup {{ public static void Configure(Wolverine.WolverineOptions options) => options.Policies.AddMiddleware<Audit>(_ => true); }}", ""),
         ("registered middleware from a referenced assembly", "", "", "public static class Setup { public static void Configure(Wolverine.WolverineOptions options) => options.Policies.AddMiddleware<External.Audit>(); }", ""),
-        ("attributed middleware from a referenced assembly", "", "", "", "[Wolverine.Attributes.Middleware(typeof(External.Audit))]")
+        ("attributed middleware from a referenced assembly", "", "", "", "[Wolverine.Attributes.Middleware(typeof(External.Audit))]"),
+        ("middleware for the message type", "", "", $"{ArchivingAudit} public static class Setup {{ public static void Configure(Wolverine.WolverineOptions options) => options.Policies.ForMessagesOfType<OpenAccount>().AddMiddleware<Audit>(); }}", ""),
+        ("conditional middleware for the message type", "", "", $"{AuthoredAudit} public static class Setup {{ public static void Configure(Wolverine.WolverineOptions options, bool audit) {{ if (audit) options.Policies.ForMessagesOfType<OpenAccount>().AddMiddleware<Audit>(); }} }}", ""),
+        ("unreadable middleware for a base message type", "", "", "public static class Setup { public static void Configure(Wolverine.WolverineOptions options) => options.Policies.ForMessagesOfType<object>().AddMiddleware<External.Audit>(); }", ""),
+        ("attribute on a base class", "", ": StageBase", $"{ArchivingAudit} [Wolverine.Attributes.Middleware(typeof(Audit))] public abstract class StageBase;", ""),
+        ("derived attribute", "", "", $"{ArchivingAudit} {DerivedAttribute}", "[Audited]"),
+        ("derived attribute choosing types at runtime", "", "", $"{AuthoredAudit} public sealed class AuditedAttribute(params System.Type[] types) : Wolverine.Attributes.MiddlewareAttribute(types);", "[Audited(typeof(Audit))]"),
+        ("derived attribute chaining to another constructor", "", "", $"{AuthoredAudit} public sealed class Other; public sealed class AuditedAttribute : Wolverine.Attributes.MiddlewareAttribute {{ public AuditedAttribute() : this(typeof(Audit)) {{ }} AuditedAttribute(System.Type type) : base(type, typeof(Other)) {{ }} }}", "[Audited]"),
+        ("derived attribute with an unrelated enum argument", "", "", $"{AuthoredAudit} public enum Level {{ Min, Low, Max }} public sealed class AuditedAttribute(Level level) : Wolverine.Attributes.MiddlewareAttribute(typeof(Audit));", "[Audited(Level.Max)]"),
+        ("middleware for an open message type", "", "", $"{AuthoredAudit} public static class Setup {{ public static void Configure<T>(Wolverine.WolverineOptions options) => options.Policies.ForMessagesOfType<T>().AddMiddleware<Audit>(); }}", "")
     ];
 
     (string Scenario, DotNetProjectCompilation Project)[] _projects = null!;

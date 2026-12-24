@@ -79,12 +79,15 @@ internal static partial class WolverinePolicyDiscovery
         ISymbol owner,
         List<GenerationDiagnostic> diagnostics)
     {
-        foreach (var attribute in MiddlewareAttributes(owner))
+        foreach (var (attribute, declaredOn) in MiddlewareAttributes(owner))
         {
-            if (!HasResolvedMiddlewareTypes(attribute, project))
+            // An authored declaring symbol is visited itself, so only report what nothing else will.
+            var declaredHere = SymbolEqualityComparer.Default.Equals(declaredOn, owner);
+            if ((declaredHere || !IsAuthored(declaredOn as INamedTypeSymbol ?? declaredOn.ContainingType, project)) &&
+                !HasResolvedMiddlewareTypes(attribute, project))
             {
                 diagnostics.Add(Unresolved(
-                    AttributeSource(attribute, project),
+                    declaredHere ? AttributeSource(attribute, project) : null,
                     subject,
                     "Middleware attribute scope or type cannot be resolved as authored source"));
             }
@@ -101,33 +104,6 @@ internal static partial class WolverinePolicyDiscovery
         Subject = subject
     };
 
-    static IEnumerable<AttributeData> MiddlewareAttributes(ISymbol owner) => owner.GetAttributes().Where(_ =>
-        _.AttributeClass is { } type && DotNetSubjectIds.MetadataName(type) == WellKnownTypes.WolverineMiddlewareAttribute);
-
-    static IEnumerable<TypedConstant> MiddlewareValues(AttributeData attribute) =>
-        attribute.ConstructorArguments.SelectMany(ValuesOf);
-
-    static IEnumerable<TypedConstant> ValuesOf(TypedConstant value)
-    {
-        if (value.Kind != TypedConstantKind.Array)
-        {
-            return [value];
-        }
-
-        return value.IsNull ? [] : value.Values;
-    }
-
-    static IEnumerable<INamedTypeSymbol> MiddlewareTypes(AttributeData attribute) =>
-        MiddlewareValues(attribute).Select(_ => _.Value).OfType<INamedTypeSymbol>();
-
-    static bool HasResolvedMiddlewareTypes(AttributeData attribute, DotNetProjectCompilation project)
-    {
-        var values = MiddlewareValues(attribute).ToArray();
-        var scoping = attribute.NamedArguments.FirstOrDefault(_ => _.Key == "Scoping").Value.Value;
-        return scoping is null or 0 or 1 or 2 or 3 && values.Length > 0 &&
-            values.All(_ => _.Value is INamedTypeSymbol type && IsMiddlewareType(type, project));
-    }
-
     static bool IsMiddlewareType(INamedTypeSymbol type, DotNetProjectCompilation project) =>
         !type.IsUnboundGenericType && IsAuthored(type, project);
 
@@ -135,4 +111,4 @@ internal static partial class WolverinePolicyDiscovery
         type.DeclaringSyntaxReferences.Any(_ => project.AuthoredSyntaxTrees.Contains(_.SyntaxTree) && !DotNetGeneratedSource.IsGenerated(_.SyntaxTree));
 }
 
-sealed record WolverineMiddlewareApplication(INamedTypeSymbol Type, SourceRange? Source);
+sealed record WolverineMiddlewareApplication(INamedTypeSymbol Type, SourceRange? Source, bool MatchByMessageType = false);

@@ -16,7 +16,9 @@ static class WolverineBusConsequences
         WellKnownTypes.WolverineMessageBus,
         WellKnownTypes.WolverineCommandBus,
         WellKnownTypes.WolverineDestinationEndpoint,
-        WellKnownTypes.WolverineMessageBusExtensions
+        WellKnownTypes.WolverineMessageBusExtensions,
+        WellKnownTypes.WolverineRuntimeMessageBus,
+        WellKnownTypes.WolverineRuntimeMessageContext
     ];
 
     public static IReadOnlyList<WolverineBusConsequence> Discover(

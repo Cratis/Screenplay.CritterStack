@@ -36,8 +36,13 @@ internal static partial class WolverineCompoundStages
     {
         var matched = matchedStages.Select(stage => stage.Method).ToHashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
         var middleware = WolverinePolicyDiscovery.MiddlewareFor(handler, scope.Project, scope.MiddlewareRegistrations, isHttpEndpoint: false);
-        var selected = middleware.Select(application => application.Type).Prepend(handler.ContainingType)
-            .SelectMany(SelectedStages).Where(stage => !SymbolEqualityComparer.Default.Equals(stage.Method, handler))
+        var selected = SelectedStages(handler.ContainingType)
+            .Concat(middleware.SelectMany(application =>
+            {
+                var candidates = SelectedStages(application.Type).ToArray();
+                return candidates.Where(stage => IsCalled(application, stage, candidates, handler, scope.Project));
+            }))
+            .Where(stage => !SymbolEqualityComparer.Default.Equals(stage.Method, handler))
             .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default).ToArray();
         var handlerInputs = handler.Parameters.Select(parameter => parameter.Type).Append(requestType);
         foreach (var stage in selected.Where(stage => !matched.Contains(stage.Method)))
