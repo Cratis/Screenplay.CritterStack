@@ -8,7 +8,7 @@ using Cratis.Screenplay.Generation.DotNet;
 namespace Cratis.CritterStack.Screenplay;
 
 /// <summary>
-/// Analyzes authored Wolverine message handlers using the Marten aggregate workflow.
+/// Analyzes authored Wolverine message handlers and HTTP command endpoints using the Marten aggregate workflow.
 /// Register alongside <see cref="MartenScreenplayAdapter"/> and <see cref="WolverineScreenplayAdapter"/>.
 /// </summary>
 public sealed class WolverineMartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter, IDotNetScreenplayAdapter
