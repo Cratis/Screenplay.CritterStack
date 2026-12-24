@@ -66,6 +66,7 @@ internal static partial class WolverineCompoundStages
             !SymbolEqualityComparer.Default.Equals(_, handler) &&
             (string.Equals(_.Name, "Validate", StringComparison.Ordinal) ||
              string.Equals(_.Name, "ValidateAsync", StringComparison.Ordinal)) &&
+            IsInScope(_, WolverineFacts.IsHttpEndpoint(handler)) &&
             MatchesValidationParameters(handler, _))];
 
     /// <summary>
@@ -80,7 +81,6 @@ internal static partial class WolverineCompoundStages
         WolverineCompoundStageSource source,
         bool isHttpEndpoint) =>
         ValidationMethodsFor(handler, source.Project)
-            .Where(method => IsInScope(method, isHttpEndpoint))
             .Select(method => new WolverineCompoundStage(method, "before"))
             .Concat(MiddlewareStagesFor(handler, source, isHttpEndpoint, "before", IsValidationMethod))
             .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default);
@@ -102,6 +102,21 @@ internal static partial class WolverineCompoundStages
             .Concat(MiddlewareStagesFor(handler, source, isHttpEndpoint, "load", IsLoadMethod))
             .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default);
 
+    /// <summary>
+    /// Gets the before methods Wolverine runs from the entry point's own type, whether or not they take the message.
+    /// </summary>
+    /// <param name="handler">The entry point method.</param>
+    /// <param name="project">The project that declares the entry point.</param>
+    /// <param name="isHttpEndpoint">Whether the entry point is an HTTP endpoint.</param>
+    /// <returns>The before methods as before stages.</returns>
+    public static IEnumerable<WolverineCompoundStage> OwnBeforeStagesFor(
+        IMethodSymbol handler,
+        DotNetProjectCompilation project,
+        bool isHttpEndpoint) =>
+        CandidatesFor(handler.ContainingType, project, isHttpEndpoint)
+            .Where(stage => string.Equals(stage.StageKind, "before", StringComparison.Ordinal) &&
+                !SymbolEqualityComparer.Default.Equals(stage.Method, handler));
+
     public static IReadOnlyList<WolverineCompoundStage> StagesFor(
         IMethodSymbol handler,
         ITypeSymbol requestType,
@@ -118,8 +133,8 @@ internal static partial class WolverineCompoundStages
         var stages = CandidatesFor(handler.ContainingType, project, isHttpEndpoint).ToList();
         foreach (var application in WolverinePolicyDiscovery.MiddlewareFor(handler, project, source.MiddlewareRegistrations, isHttpEndpoint))
         {
-            var candidates = CandidatesFor(application.Type, project, isHttpEndpoint).ToArray();
-            var discards = HasFinallyMethod(application.Type, isHttpEndpoint);
+            var candidates = CandidatesFor(application.Type, project, ScopeFor(application, isHttpEndpoint)).ToArray();
+            var discards = HasFinallyMethod(application, isHttpEndpoint);
             stages.AddRange(candidates
                 .Where(_ => IsCalled(application, _, candidates, handler, project))
                 .Select(_ => _ with { Source = application.Source, IsExplicit = true, DiscardsReturnedMessages = discards }));
@@ -147,9 +162,9 @@ internal static partial class WolverineCompoundStages
         WolverinePolicyDiscovery.MiddlewareFor(handler, source.Project, source.MiddlewareRegistrations, isHttpEndpoint)
             .SelectMany(application =>
             {
-                var discards = HasFinallyMethod(application.Type, isHttpEndpoint);
+                var discards = HasFinallyMethod(application, isHttpEndpoint);
                 return CandidateMethods(application.Type, source.Project)
-                    .Where(method => isStage(method) && IsInScope(method, isHttpEndpoint))
+                    .Where(method => isStage(method) && IsInScope(method, ScopeFor(application, isHttpEndpoint)))
                     .Select(method => new WolverineCompoundStage(method, stageKind, application.Source, DiscardsReturnedMessages: discards))
                     .Where(stage => IsCalled(application, stage, [], handler, source.Project));
             });
@@ -188,15 +203,15 @@ internal static partial class WolverineCompoundStages
     static IEnumerable<WolverineCompoundStage> CandidatesFor(
         INamedTypeSymbol type,
         DotNetProjectCompilation project,
-        bool isHttpEndpoint) =>
+        bool? isHttpEndpoint) =>
         CandidateMethods(type, project)
             .Where(_ => !_handlerMethodNames.Contains(_.Name) && _.Name is not "Validate" and not "ValidateAsync")
             .Select(_ => StageFor(_, project, isHttpEndpoint))
             .OfType<WolverineCompoundStage>();
 
-    static WolverineCompoundStage? StageFor(IMethodSymbol method, DotNetProjectCompilation project, bool isHttpEndpoint)
+    static WolverineCompoundStage? StageFor(IMethodSymbol method, DotNetProjectCompilation project, bool? isHttpEndpoint)
     {
-        if (_onExceptionMethodNames.Contains(method.Name) && ExceptionParameter(method) is not null)
+        if (_onExceptionMethodNames.Contains(method.Name) && ExceptionParameter(method) is not null && IsInScope(method, isHttpEndpoint))
         {
             return new(method, WolverineCompoundStage.OnException);
         }
@@ -224,7 +239,7 @@ internal static partial class WolverineCompoundStages
         IMethodSymbol method,
         AttributeData attribute,
         DotNetProjectCompilation project,
-        bool isHttpEndpoint) => WolverinePolicyDiscovery.AppliesTo(attribute, isHttpEndpoint)
+        bool? isHttpEndpoint) => MatchesScope(attribute, isHttpEndpoint)
             ? new(method, AttributeStageKind(attribute)!, WolverinePolicyDiscovery.AttributeSource(attribute, project), IsExplicit: true)
             : null;
 

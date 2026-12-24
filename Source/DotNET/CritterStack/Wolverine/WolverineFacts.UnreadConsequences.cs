@@ -59,6 +59,26 @@ internal static partial class WolverineFacts
         var unread = new WolverineUnreadScope(scope.Project, scope.Adapter, scope.Diagnostics, subject);
         AddUnreadEntryPointDiagnostics(unread, method);
         AddUnreadStageDiagnostics(unread, method, stages);
+        AddUnselectedStageOutgoingDiagnostics(scope, unread, method, stages);
+    }
+
+    // Wolverine also captures from before and load methods that are not among the stages read for facts.
+    static void AddUnselectedStageOutgoingDiagnostics(
+        WolverineFactScope scope,
+        WolverineUnreadScope unread,
+        IMethodSymbol entryPoint,
+        IReadOnlyList<WolverineCompoundStage> stages)
+    {
+        var read = stages.Select(stage => stage.Method)
+            .Concat(WolverineCompoundStages.ValidationMethodsFor(entryPoint, scope.Project))
+            .ToHashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+        var unselected = UnmatchedBeforeStagesFor(scope, entryPoint)
+            .Concat(WolverineCompoundStages.OwnBeforeStagesFor(entryPoint, scope.Project, IsHttpEndpoint(entryPoint)))
+            .Where(stage => CapturesReturnedMessages(stage) && !read.Contains(stage.Method));
+        foreach (var stage in unselected)
+        {
+            AddUnreadOutgoingMessagesDiagnostic(unread, stage.Method);
+        }
     }
 
     // Wolverine does not run a stage's side effects, and only captures the messages of stages that run before the handler.

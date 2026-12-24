@@ -122,18 +122,20 @@ internal static partial class WolverineFacts
 
             if (consequence.Delayed)
             {
-                diagnostics.Add(new GenerationDiagnostic
-                {
-                    Code = WolverineDiagnosticCodes.DelayedMessageOmitted,
-                    Severity = GenerationDiagnosticSeverity.Warning,
-                    Outcome = GenerationDiagnosticOutcome.Unsupported,
-                    Message = $"Handler '{method.ContainingType.Name}.{method.Name}' dispatches '{consequence.MessageType.Name}' after a delay, which the current Screenplay language cannot represent",
-                    Source = emission.Evidence.Source,
-                    Subject = emission.SourceSubject
-                });
+                diagnostics.Add(DelayedDispatchDiagnostic(emission, method, consequence.MessageType));
             }
         }
     }
+
+    static GenerationDiagnostic DelayedDispatchDiagnostic(MessageEmission emission, IMethodSymbol method, INamedTypeSymbol messageType) => new()
+    {
+        Code = WolverineDiagnosticCodes.DelayedMessageOmitted,
+        Severity = GenerationDiagnosticSeverity.Warning,
+        Outcome = GenerationDiagnosticOutcome.Unsupported,
+        Message = $"Handler '{method.ContainingType.Name}.{method.Name}' dispatches '{messageType.Name}' after a delay, which the current Screenplay language cannot represent",
+        Source = emission.Evidence.Source,
+        Subject = emission.SourceSubject
+    };
 
     static void AddReturnConsequences(
         MessageEmission emission,
@@ -220,7 +222,7 @@ internal static partial class WolverineFacts
         WolverineCompoundStage stage)
     {
         var emission = EmissionFor(scope, sourceSubject, StageEvidence(scope, entryPoint, stage));
-        AddStageOutgoingMessages(emission, stage);
+        AddStageOutgoingMessages(emission, stage, scope.Diagnostics);
         AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
     }
 
@@ -233,7 +235,7 @@ internal static partial class WolverineFacts
             $"Wolverine compound handler {stage.StageKind} stage for '{DotNetMethodIdentity.DisplayName(entryPoint)}'");
 
     // Of the values a stage returns, Wolverine sends only the outgoing messages of one that runs before the handler.
-    static void AddStageOutgoingMessages(MessageEmission emission, WolverineCompoundStage stage)
+    static void AddStageOutgoingMessages(MessageEmission emission, WolverineCompoundStage stage, List<GenerationDiagnostic> diagnostics)
     {
         if (!CapturesReturnedMessages(stage))
         {
@@ -243,6 +245,10 @@ internal static partial class WolverineFacts
         foreach (var outgoing in DiscoverOutgoingMessages(stage.Method, emission.Project))
         {
             AddStageCascade(emission, stage, outgoing.MessageType);
+            if (outgoing.Delayed)
+            {
+                diagnostics.Add(DelayedDispatchDiagnostic(emission, stage.Method, outgoing.MessageType));
+            }
         }
     }
 
@@ -310,7 +316,7 @@ internal static partial class WolverineFacts
             $"Wolverine compound handler {stage.StageKind} stage for '{entryPointName}'");
         var emission = EmissionFor(scope, sourceSubject, evidence);
 
-        AddStageOutgoingMessages(emission, stage);
+        AddStageOutgoingMessages(emission, stage, scope.Diagnostics);
 
         AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
         var canShortCircuit = WolverineReturnConsequences.Classify(
