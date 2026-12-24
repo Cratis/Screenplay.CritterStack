@@ -110,10 +110,11 @@ public class when_analyzing_unproved_endpoints : a_marten_aggregate_endpoint_wor
         (name, omissions.Length).ShouldEqual((name, 1));
         omissions[0].Source!.FileIdentity.ShouldNotBeNull();
         omissions[0].Message.Contains("HTTP queries", StringComparison.Ordinal).ShouldEqual(name == "query");
+        string[] expectedCommands = name == "non-default store" ? [] : ["ConfirmOrder"];
         result.Facts.OfType<ArtifactDeclarationFact>()
             .Where(fact => fact.Definition.Artifact.Kind == ArtifactKind.Command)
             .Select(fact => fact.Definition.Name).ToArray()
-            .ShouldEqual(name == "non-default store" ? [] : new[] { "ConfirmOrder" });
+            .ShouldEqual(expectedCommands);
         result.Facts.OfType<ArtifactDeclarationFact>().Any(fact => fact.Definition.Name == "OrderShipped").ShouldBeFalse();
 
         var independent = new WolverineScreenplayAdapter().Analyze(new([project]), new());
