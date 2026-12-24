@@ -112,10 +112,14 @@ internal static partial class WolverineCompoundStages
             return true;
         }
 
-        var befores = IsFinally(stage.Method) ? candidates.Where(_ => _beforeStageKinds.Contains(_.StageKind)).ToArray() : [];
-        return befores.Length > 0 ? befores.Any(TakesMessage) : TakesMessage(stage);
+        // Validate is not a compound stage here, but Wolverine counts it as a before method.
+        var befores = IsFinally(stage.Method)
+            ? candidates.Where(_ => _beforeStageKinds.Contains(_.StageKind)).Select(_ => _.Method)
+                .Concat(CandidateMethods(application.Type, project).Where(IsValidationMethod)).ToArray()
+            : [];
+        return befores.Length > 0 ? befores.Any(TakesMessage) : TakesMessage(stage.Method);
 
-        bool TakesMessage(WolverineCompoundStage candidate) => candidate.Method.Parameters is [var first, ..] &&
+        bool TakesMessage(IMethodSymbol candidate) => candidate.Parameters is [var first, ..] &&
             WolverinePolicyDiscovery.HandlesMessagesOf(handler, WolverinePolicyDiscovery.MessageTypeOf(first.Type), project);
     }
 
