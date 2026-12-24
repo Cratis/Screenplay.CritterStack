@@ -8,6 +8,8 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
+    internal static bool IsHttpEndpoint(IMethodSymbol method) => EndpointFor(method) is not null;
+
     // The chain's input type: a message handler's first parameter, or an HTTP endpoint's request body, else its complex query type.
     internal static ITypeSymbol? InputTypeOf(IMethodSymbol method, DotNetProjectCompilation project)
     {

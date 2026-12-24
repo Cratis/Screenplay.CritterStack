@@ -206,7 +206,7 @@ internal static partial class WolverineFacts
         WolverineCompoundStages.ValidationStagesFor(
             entryPoint,
             new(scope.Project, scope.MiddlewareRegistrations),
-            isHttpEndpoint: EndpointFor(entryPoint) is not null);
+            isHttpEndpoint: IsHttpEndpoint(entryPoint));
 
     // A bus call in a stage is read like one in the entry point body, whose publications are already in the facts.
     static void AddStageBusConsequences(
