@@ -44,7 +44,6 @@ public sealed class WolverineMartenScreenplayAdapter : IDescribedDotNetScreenpla
             GenerationFactCapability.TypeUseBindingPolicy,
             GenerationFactCapability.TypeUseTargetOmitted,
             GenerationFactCapability.EntryPoint,
-            GenerationFactCapability.EntryPointInputTransfer,
             GenerationFactCapability.MixedSlicePlacementFallback
         ]
     };
