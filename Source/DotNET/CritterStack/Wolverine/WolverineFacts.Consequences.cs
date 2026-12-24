@@ -196,19 +196,65 @@ internal static partial class WolverineFacts
         IMethodSymbol entryPoint,
         IReadOnlyList<WolverineCompoundStage> stages)
     {
-        var entryPointName = DotNetMethodIdentity.DisplayName(entryPoint);
         foreach (var stage in stages)
         {
-            AddCompoundStage(scope, sourceSubject, entryPointName, stage);
+            AddCompoundStage(scope, sourceSubject, entryPoint, stage);
         }
+    }
+
+    static IEnumerable<WolverineCompoundStage> ValidationStagesFor(WolverineFactScope scope, IMethodSymbol entryPoint) =>
+        WolverineCompoundStages.ValidationStagesFor(
+            entryPoint,
+            new(scope.Project, scope.MiddlewareRegistrations),
+            isHttpEndpoint: EndpointFor(entryPoint) is not null);
+
+    // A bus call in a stage is read like one in the entry point body, whose publications are already in the facts.
+    static void AddStageBusConsequences(
+        WolverineFactScope scope,
+        SubjectId sourceSubject,
+        IMethodSymbol entryPoint,
+        WolverineCompoundStage stage)
+    {
+        var consequences = WolverineBusConsequences.Discover(stage.Method, scope.Project)
+            .Distinct()
+            .Where(_ => !IsAlreadyPublished(scope, sourceSubject, _))
+            .ToArray();
+        if (consequences.Length == 0)
+        {
+            return;
+        }
+
+        var evidence = MethodEvidence(
+            stage.Method,
+            scope.Project,
+            scope.Adapter,
+            EvidenceStrength.Exact,
+            $"Wolverine compound handler {stage.StageKind} stage for '{DotNetMethodIdentity.DisplayName(entryPoint)}'");
+        AddDirectBusConsequences(EmissionFor(scope, sourceSubject, evidence), entryPoint, scope.Diagnostics, consequences);
+    }
+
+    static bool IsAlreadyPublished(WolverineFactScope scope, SubjectId sourceSubject, WolverineBusConsequence consequence)
+    {
+        if (consequence.MessageType is not INamedTypeSymbol messageType)
+        {
+            return false;
+        }
+
+        var messageSubject = scope.Subjects.SubjectForType(scope.Project, messageType);
+        return scope.Facts.OfType<RelationshipFact>().Any(_ =>
+            _.Definition.Key.Kind == RelationshipKind.Publishes &&
+            _.Definition.Key.Source == sourceSubject &&
+            _.Definition.Key.Target == messageSubject &&
+            _.Definition.Key.Discriminator == consequence.Discriminator);
     }
 
     static void AddCompoundStage(
         WolverineFactScope scope,
         SubjectId sourceSubject,
-        string entryPointName,
+        IMethodSymbol entryPoint,
         WolverineCompoundStage stage)
     {
+        var entryPointName = DotNetMethodIdentity.DisplayName(entryPoint);
         if (stage.IsFailurePath)
         {
             AddFailureStage(scope, sourceSubject, entryPointName, stage);
@@ -241,6 +287,7 @@ internal static partial class WolverineFacts
             AddStageCascade(emission, stage, outgoing.MessageType, returnSlot: null);
         }
 
+        AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
         var canShortCircuit = consequences.Any(_ => IsCompoundStageControl(_.Type));
         scope.Diagnostics.Add(new()
         {

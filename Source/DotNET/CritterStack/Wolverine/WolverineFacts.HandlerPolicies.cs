@@ -23,11 +23,20 @@ internal static partial class WolverineFacts
         IMethodSymbol entryPoint,
         IReadOnlyList<WolverineCompoundStage> stages)
     {
-        foreach (var stage in stages)
+        var validations = ValidationStagesFor(scope, entryPoint).ToArray();
+        foreach (var stage in stages.Concat(validations))
         {
             var firstFact = scope.Facts.Count;
             var firstDiagnostic = scope.Diagnostics.Count;
-            AddCompoundStageConsequences(scope, sourceSubject, entryPoint, [stage]);
+            if (validations.Contains(stage))
+            {
+                AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
+            }
+            else
+            {
+                AddCompoundStageConsequences(scope, sourceSubject, entryPoint, [stage]);
+            }
+
             if (stage.Source is not { } source)
             {
                 continue;
