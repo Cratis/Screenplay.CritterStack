@@ -8,6 +8,10 @@ public abstract class a_wolverine_event_sourcing_comparison : a_wolverine_persis
 {
     protected const string EventFramework =
         """
+        namespace Wolverine.Http
+        {
+            public sealed class EmptyResponseAttribute : System.Attribute;
+        }
         namespace Wolverine.Persistence.EventSourcing
         {
             public class DeciderFunctionAttribute : System.Attribute;
@@ -106,8 +110,10 @@ public abstract class a_wolverine_event_sourcing_comparison : a_wolverine_persis
             public static class AccountEndpoints
             {
                 [WolverinePost("/account/{accountId}/balance")]
+                [EmptyResponse]
                 public static BalanceUpdated Post(UpdateBalance command, [WriteModel] Account account) => new(account.Id);
                 [WolverinePut("/account/{id}/name")]
+                [EmptyResponse]
                 public static Renamed Put(Rename command, System.Guid id, [WriteModel] Account account) => new(command.Name);
             }
         }

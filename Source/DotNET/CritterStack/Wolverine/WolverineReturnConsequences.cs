@@ -61,7 +61,7 @@ static class WolverineReturnConsequences
             isHttpEndpoint,
             aggregateWorkflow,
             hasEventStream,
-            DotNetSymbols.HasAttribute(method, WellKnownTypes.WolverineEmptyResponseAttribute));
+            HasEmptyResponse(method));
         return [.. WolverineReturnTypes.CreatedValues(method).Select((type, slot) =>
             MartenOperation(method, project, type, slot) ?? Classify(type, slot, context))];
     }
@@ -167,17 +167,35 @@ static class WolverineReturnConsequences
             return WolverineReturnConsequenceKind.HttpResponse;
         }
 
-        if (IsAggregateEvent(named, context))
-        {
-            return WolverineReturnConsequenceKind.PersistedEvent;
-        }
-
+        // Wolverine writes an endpoint's first value as the response body instead of running its return action.
         if (IsHttpBody(slot, context))
         {
             return WolverineReturnConsequenceKind.HttpResponse;
         }
 
+        if (IsAggregateEvent(named, context))
+        {
+            return WolverineReturnConsequenceKind.PersistedEvent;
+        }
+
         return IsPayload(named) ? WolverineReturnConsequenceKind.Cascade : WolverineReturnConsequenceKind.Unknown;
+    }
+
+    // Wolverine reads the attribute by reflection, which also finds it on overridden methods and base classes.
+    static bool HasEmptyResponse(IMethodSymbol method) =>
+        SelfAndAncestors(method, _ => _.OverriddenMethod).Any(IsMarkedEmptyResponse) ||
+        SelfAndAncestors(method.ContainingType, _ => _.BaseType).Any(IsMarkedEmptyResponse);
+
+    static bool IsMarkedEmptyResponse(ISymbol symbol) =>
+        DotNetSymbols.HasAttributeAssignableTo(symbol, WellKnownTypes.WolverineEmptyResponseAttribute);
+
+    static IEnumerable<T> SelfAndAncestors<T>(T symbol, Func<T, T?> ancestor)
+        where T : class, ISymbol
+    {
+        for (var current = symbol; current is not null; current = ancestor(current))
+        {
+            yield return current;
+        }
     }
 
     static bool IsAggregateEvent(INamedTypeSymbol named, WolverineReturnContext context) =>

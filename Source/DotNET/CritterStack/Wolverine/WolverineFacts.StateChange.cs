@@ -60,7 +60,7 @@ internal static partial class WolverineFacts
             StreamBindings = streamBindings,
             AppendDiscovery = WolverineEventStreams.Appends(method, project, streamBindings),
             Aggregate = aggregate,
-            ReturnEvents = ReturnEvents(method, dcb, yieldsAggregateEvents, project),
+            ReturnEvents = ReturnEvents(inputs, dcb, yieldsAggregateEvents),
             BodyEvents = BodyEventsOf(inputs, dcb),
             ReturnIdentity = returnIdentity,
             SessionAppends = [.. SessionAppendsOf(inputs, request, dcb), .. followedAppends],
@@ -98,17 +98,16 @@ internal static partial class WolverineFacts
             dcb is null && hasParameterBindings);
 
     static IReadOnlyList<ITypeSymbol> ReturnEvents(
-        IMethodSymbol method,
+        StateChangeInputs inputs,
         WolverineDcbDiscovery? dcb,
-        bool yieldsAggregateEvents,
-        DotNetProjectCompilation project)
+        bool yieldsAggregateEvents)
     {
         if (dcb is not null)
         {
             return dcb.EventTypes;
         }
 
-        return yieldsAggregateEvents ? [.. AggregateReturnEvents(method, project)] : [];
+        return yieldsAggregateEvents ? [.. AggregateReturnEvents(inputs)] : [];
     }
 
     static void AddStateReadFacts(
@@ -418,13 +417,11 @@ internal static partial class WolverineFacts
         method.ContainingType.Name.EndsWith("AggregateHandler", StringComparison.Ordinal) ||
         method.Parameters.Any(IsAggregateParameter);
 
-    static IEnumerable<ITypeSymbol> AggregateReturnEvents(
-        IMethodSymbol method,
-        DotNetProjectCompilation project) =>
+    static IEnumerable<ITypeSymbol> AggregateReturnEvents(StateChangeInputs inputs) =>
         WolverineReturnConsequences.Classify(
-                method,
-                project,
-                isHttpEndpoint: false,
+                inputs.Method,
+                inputs.Project,
+                inputs.IsHttpEndpoint,
                 aggregateWorkflow: true,
                 hasEventStream: false)
             .Where(_ => _.Kind == WolverineReturnConsequenceKind.PersistedEvent)
