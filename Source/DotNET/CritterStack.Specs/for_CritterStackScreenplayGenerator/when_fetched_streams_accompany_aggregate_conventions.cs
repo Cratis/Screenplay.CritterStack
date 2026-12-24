@@ -26,6 +26,7 @@ public class when_fetched_streams_accompany_aggregate_conventions : given.a_wolv
         namespace Wolverine.Http
         {
             public class WolverinePostAttribute(string route) : Attribute;
+            public class EmptyResponseAttribute : Attribute;
         }
         namespace Mixed
         {
@@ -50,7 +51,7 @@ public class when_fetched_streams_accompany_aggregate_conventions : given.a_wolv
             public record HttpChanged;
             public static class HttpEndpoints
             {
-                [Wolverine.Http.WolverinePost("/change")]
+                [Wolverine.Http.EmptyResponse, Wolverine.Http.WolverinePost("/change")]
                 public static async Task<HttpChanged> Post(HttpChange command, [Wolverine.Marten.WriteAggregate] Account account, Marten.IDocumentSession session)
                 {
                     var streams = await session.Events.FetchManyForWriting<Other>([command.OtherId]);

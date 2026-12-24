@@ -119,6 +119,7 @@ static class WellKnownTypes
     public const string WolverineLegacyIgnoreAttribute = "Wolverine.WolverineIgnoreAttribute";
     public const string WolverineHttpMethodAttribute = "Wolverine.Http.WolverineHttpMethodAttribute";
     public const string WolverineEmptyResponseAttribute = "Wolverine.Http.EmptyResponseAttribute";
+    public const string WolverineStreamResponseAttribute = "Wolverine.Http.StreamResponseAttribute";
     public const string WolverineDeduplicatedWithResponseAttribute = "Wolverine.Http.DeduplicatedWithResponseAttribute";
     public const string WolverineAggregateHandlerAttribute = "Wolverine.Persistence.EventSourcing.DeciderFunctionAttribute";
     public const string WolverineDcbModelAttribute = "Wolverine.Persistence.EventSourcing.DcbModelAttribute";

@@ -61,9 +61,30 @@ static class WolverineReturnConsequences
             isHttpEndpoint,
             aggregateWorkflow,
             hasEventStream,
-            DotNetSymbols.HasAttribute(method, WellKnownTypes.WolverineEmptyResponseAttribute));
+            HasEmptyResponse(method));
         return [.. WolverineReturnTypes.CreatedValues(method).Select((type, slot) =>
             MartenOperation(method, project, type, slot) ?? Classify(type, slot, context))];
+    }
+
+    /// <summary>
+    /// Determines whether an HTTP endpoint writes the sequence it yields as the response body instead of running its return action.
+    /// </summary>
+    /// <param name="method">The endpoint method.</param>
+    /// <returns><see langword="true"/> when the yielded values are the response body.</returns>
+    public static bool YieldsResponseBody(IMethodSymbol method)
+    {
+        if (HasEmptyResponse(method) || method.ReturnType is not INamedTypeSymbol returned)
+        {
+            return false;
+        }
+
+        if (IsAsyncEnumerable(returned) &&
+            SelfAndAncestors(method, _ => _.OverriddenMethod).Any(_ => DotNetSymbols.HasAttribute(_, WellKnownTypes.WolverineStreamResponseAttribute)))
+        {
+            return true;
+        }
+
+        return !IsEnumerableOfObject(returned) && !IsCastableToAsyncEnumerableOfObject(returned);
     }
 
     public static bool IsTimeoutMessage(INamedTypeSymbol type) =>
@@ -167,18 +188,47 @@ static class WolverineReturnConsequences
             return WolverineReturnConsequenceKind.HttpResponse;
         }
 
-        if (IsAggregateEvent(named, context))
-        {
-            return WolverineReturnConsequenceKind.PersistedEvent;
-        }
-
+        // Wolverine writes an endpoint's first value as the response body instead of running its return action.
         if (IsHttpBody(slot, context))
         {
             return WolverineReturnConsequenceKind.HttpResponse;
         }
 
+        if (IsAggregateEvent(named, context))
+        {
+            return WolverineReturnConsequenceKind.PersistedEvent;
+        }
+
         return IsPayload(named) ? WolverineReturnConsequenceKind.Cascade : WolverineReturnConsequenceKind.Unknown;
     }
+
+    // Wolverine reads the attribute by reflection, which also finds it on overridden methods and base classes.
+    static bool HasEmptyResponse(IMethodSymbol method) =>
+        SelfAndAncestors(method, _ => _.OverriddenMethod).Any(IsMarkedEmptyResponse) ||
+        SelfAndAncestors(method.ContainingType, _ => _.BaseType).Any(IsMarkedEmptyResponse);
+
+    static bool IsMarkedEmptyResponse(ISymbol symbol) =>
+        DotNetSymbols.HasAttributeAssignableTo(symbol, WellKnownTypes.WolverineEmptyResponseAttribute);
+
+    static IEnumerable<T> SelfAndAncestors<T>(T symbol, Func<T, T?> ancestor)
+        where T : class, ISymbol
+    {
+        for (var current = symbol; current is not null; current = ancestor(current))
+        {
+            yield return current;
+        }
+    }
+
+    static bool IsEnumerableOfObject(INamedTypeSymbol type) =>
+        type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T &&
+        type.TypeArguments[0].SpecialType == SpecialType.System_Object;
+
+    static bool IsAsyncEnumerable(INamedTypeSymbol type) =>
+        DotNetSubjectIds.MetadataName(type.OriginalDefinition) == "System.Collections.Generic.IAsyncEnumerable`1";
+
+    // IAsyncEnumerable<T> is covariant, so any reference type T makes it an IAsyncEnumerable<object>.
+    static bool IsCastableToAsyncEnumerableOfObject(INamedTypeSymbol type) =>
+        type.AllInterfaces.Append(type).Any(_ => IsAsyncEnumerable(_) && _.TypeArguments[0].IsReferenceType);
 
     static bool IsAggregateEvent(INamedTypeSymbol named, WolverineReturnContext context) =>
         context.AggregateWorkflow && !context.HasEventStream && IsPayload(named);
