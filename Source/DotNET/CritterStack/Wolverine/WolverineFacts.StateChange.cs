@@ -82,12 +82,14 @@ internal static partial class WolverineFacts
     static bool WritesReturnToStream(StateChangeInputs inputs, IReadOnlyList<WolverineReturnConsequence> consequences) =>
         WolverineEventCollections.SelectedSlot(WolverineReturnTypes.CreatedValues(inputs.Method), inputs.Project) is { } slot
             ? consequences[slot].Kind == WolverineReturnConsequenceKind.PersistenceOperation
-            : YieldsTypedAsyncStream(inputs);
+            : consequences.Any(IsAppendedStoreCollection) || YieldsUnselectedSequence(inputs);
 
-    // Wolverine does not select IAsyncEnumerable<T> as a collection, so it appends the enumerable itself.
-    static bool YieldsTypedAsyncStream(StateChangeInputs inputs) =>
-        inputs.Method.ReturnType is INamedTypeSymbol returned &&
-        DotNetSubjectIds.MetadataName(returned.OriginalDefinition) == "System.Collections.Generic.IAsyncEnumerable`1" &&
+    static bool IsAppendedStoreCollection(WolverineReturnConsequence consequence) =>
+        consequence.Kind == WolverineReturnConsequenceKind.PersistenceOperation &&
+        WolverineEventCollections.IsStoreCollection(consequence.Type);
+
+    // Wolverine does not select an iterator's sequence of this type as a collection, so it appends the sequence itself.
+    static bool YieldsUnselectedSequence(StateChangeInputs inputs) =>
         !(inputs.IsHttpEndpoint && WolverineReturnConsequences.YieldsResponseBody(inputs.Method)) &&
         WolverineProductionLinks.AggregateYields(inputs.Method, null, inputs.Project).Count > 0;
 
@@ -170,13 +172,24 @@ internal static partial class WolverineFacts
         var values = WolverineReturnTypes.CreatedValues(shape.Method);
         if (WolverineEventCollections.SelectedSlot(values, project) is not { } slot)
         {
-            var yielded = ((INamedTypeSymbol)shape.Method.ReturnType).TypeArguments[0].Name;
-            return $"yields IAsyncEnumerable<{yielded}>, which Wolverine does not read as a collection of events, so the yielded values are not represented";
+            return UnselectedCollectionReason(shape.Method, values);
         }
 
         return WolverineEventCollections.IsStoreCollection(values[slot])
             ? null
             : "returns a collection that Wolverine appends to the event stream, but its events could not be read";
+    }
+
+    static string UnselectedCollectionReason(IMethodSymbol method, IReadOnlyList<ITypeSymbol> values)
+    {
+        if (values.FirstOrDefault(WolverineEventCollections.IsStoreCollection) is { } subclass)
+        {
+            return $"returns {subclass.Name}, which Wolverine does not read as a collection of events, so its values are not represented";
+        }
+
+        var returned = (INamedTypeSymbol)method.ReturnType;
+        var item = returned.TypeArguments is [var argument] ? $"<{argument.Name}>" : string.Empty;
+        return $"yields {returned.Name}{item}, which Wolverine does not read as a collection of events, so the yielded values are not represented";
     }
 
     static void AddProductionFacts(

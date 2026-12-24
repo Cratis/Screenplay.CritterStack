@@ -18,12 +18,12 @@ static class WolverineEventCollections
     /// <returns>The position, or <see langword="null"/> when no returned value is such a collection.</returns>
     public static int? SelectedSlot(IReadOnlyList<ITypeSymbol> values, DotNetProjectCompilation project) =>
         FirstSlot(values, IsAsyncStreamOfObject) ??
-        FirstSlot(values, type => IsAssignableTo(type, WellKnownTypes.WolverineEvents)) ??
-        FirstSlot(values, type => IsAssignableTo(type, WellKnownTypes.WolverineEventsToAppend)) ??
+        FirstSlot(values, type => IsExactly(type, WellKnownTypes.WolverineEvents)) ??
+        FirstSlot(values, type => IsExactly(type, WellKnownTypes.WolverineEventsToAppend)) ??
         FirstSlot(values, type => IsSequenceOfObjects(type, project));
 
     /// <summary>
-    /// Determines whether a type is the store's <c>Events</c> or <c>EventsToAppend</c> collection.
+    /// Determines whether a type is, or derives from, the store's <c>Events</c> or <c>EventsToAppend</c> collection.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <returns><see langword="true"/> when it is one of those collections.</returns>
@@ -45,6 +45,10 @@ static class WolverineEventCollections
 
     static bool IsAssignableTo(ITypeSymbol type, string metadataName) =>
         type is INamedTypeSymbol named && WolverineReturnTypes.IsAssignableTo(named, metadataName);
+
+    // Wolverine selects the store's collections by their exact type, so a subclass of one is not selected.
+    static bool IsExactly(ITypeSymbol type, string metadataName) =>
+        type is INamedTypeSymbol named && DotNetSubjectIds.MetadataName(named.OriginalDefinition) == metadataName;
 
     static bool IsAsyncStreamOfObject(ITypeSymbol type) =>
         type is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Object }] } stream &&

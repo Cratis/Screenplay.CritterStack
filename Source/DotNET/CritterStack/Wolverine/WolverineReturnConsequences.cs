@@ -34,6 +34,7 @@ sealed record WolverineReturnContext(
     bool AggregateWorkflow,
     bool HasEventStream,
     bool EmptyResponse,
+    bool StreamResponse,
     int? CollectionSlot);
 
 static class WolverineReturnConsequences
@@ -64,6 +65,7 @@ static class WolverineReturnConsequences
             aggregateWorkflow,
             hasEventStream,
             HasEmptyResponse(method),
+            HasStreamResponse(method),
             aggregateWorkflow && !hasEventStream ? WolverineEventCollections.SelectedSlot(values, project) : null);
         return [.. values.Select((type, slot) =>
             MartenOperation(method, project, type, slot) ?? Classify(type, slot, context))];
@@ -81,8 +83,7 @@ static class WolverineReturnConsequences
             return false;
         }
 
-        if (IsAsyncEnumerable(returned) &&
-            SelfAndAncestors(method, _ => _.OverriddenMethod).Any(_ => DotNetSymbols.HasAttribute(_, WellKnownTypes.WolverineStreamResponseAttribute)))
+        if (IsStreamedResponse(returned, HasStreamResponse(method)))
         {
             return true;
         }
@@ -131,6 +132,11 @@ static class WolverineReturnConsequences
         if (slot == context.CollectionSlot)
         {
             return new(slot, type, CollectionKind(type, slot, context));
+        }
+
+        if (IsAppendedAsOneValue(type, context))
+        {
+            return new(slot, type, WolverineReturnConsequenceKind.PersistenceOperation);
         }
 
         if (type is not INamedTypeSymbol named)
@@ -227,6 +233,19 @@ static class WolverineReturnConsequences
         }
     }
 
+    static bool HasStreamResponse(IMethodSymbol method) =>
+        SelfAndAncestors(method, _ => _.OverriddenMethod)
+            .Any(_ => DotNetSymbols.HasAttribute(_, WellKnownTypes.WolverineStreamResponseAttribute));
+
+    // [StreamResponse] makes an IAsyncEnumerable<T> the response body, even of a type Wolverine otherwise appends.
+    static bool IsStreamedResponse(ITypeSymbol type, bool streamResponse) =>
+        streamResponse && type is INamedTypeSymbol named && IsAsyncEnumerable(named);
+
+    // A subclass of a store collection is never selected, so without a selected one Wolverine appends the value itself.
+    static bool IsAppendedAsOneValue(ITypeSymbol type, WolverineReturnContext context) =>
+        context.AggregateWorkflow && !context.HasEventStream && context.CollectionSlot is null &&
+        WolverineEventCollections.IsStoreCollection(type);
+
     static bool IsEnumerableOfObject(INamedTypeSymbol type) =>
         type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T &&
         type.TypeArguments[0].SpecialType == SpecialType.System_Object;
@@ -245,7 +264,7 @@ static class WolverineReturnConsequences
         context.IsHttpEndpoint && slot == 0 && !context.EmptyResponse;
 
     static WolverineReturnConsequenceKind CollectionKind(ITypeSymbol type, int slot, WolverineReturnContext context) =>
-        IsHttpBody(slot, context) && IsResponseBodyCollection(type)
+        IsHttpBody(slot, context) && (IsStreamedResponse(type, context.StreamResponse) || IsResponseBodyCollection(type))
             ? WolverineReturnConsequenceKind.HttpResponse
             : WolverineReturnConsequenceKind.PersistenceOperation;
 
