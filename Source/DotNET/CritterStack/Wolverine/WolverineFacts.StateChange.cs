@@ -64,12 +64,17 @@ internal static partial class WolverineFacts
             BodyEvents = BodyEventsOf(inputs, dcb),
             ReturnIdentity = returnIdentity,
             SessionAppends = [.. SessionAppendsOf(inputs, request, dcb), .. followedAppends],
-            Yields = yieldsAggregateEvents ? WolverineProductionLinks.AggregateYields(method, returnIdentity, project) : [],
+            Yields = YieldsOf(inputs, returnIdentity, yieldsAggregateEvents),
             ReturnConsequences = ReturnConsequencesFor(inputs, dcb, aggregateWorkflow, parameterBindings.Count > 0),
             OutgoingMessages = DiscoverOutgoingMessages(method, project),
             BusConsequences = WolverineBusConsequences.Discover(method, project)
         };
     }
+
+    static IReadOnlyList<WolverineProduction> YieldsOf(StateChangeInputs inputs, ISymbol? identity, bool yieldsAggregateEvents) =>
+        yieldsAggregateEvents && !(inputs.IsHttpEndpoint && WolverineReturnConsequences.YieldsResponseBody(inputs.Method))
+            ? WolverineProductionLinks.AggregateYields(inputs.Method, identity, inputs.Project)
+            : [];
 
     static IPropertySymbol? ReturnIdentityOf(INamedTypeSymbol? messageType, IParameterSymbol? aggregate) =>
         messageType is not null && aggregate?.Type is INamedTypeSymbol identityAggregate

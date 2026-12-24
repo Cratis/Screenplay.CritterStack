@@ -11,6 +11,8 @@ public abstract class a_wolverine_response_body_application : a_marten_aggregate
         {
             [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method)]
             public sealed class EmptyResponseAttribute : System.Attribute;
+            [System.AttributeUsage(System.AttributeTargets.Method)]
+            public sealed class StreamResponseAttribute : System.Attribute;
         }
         namespace Wolverine.Configuration
         {
@@ -115,5 +117,107 @@ public abstract class a_wolverine_response_body_application : a_marten_aggregate
         }
         """;
 
+    const string Sequences = """
+        public sealed record Account(System.Guid Id);
+        public sealed record Listing(System.Guid AccountId);
+        public sealed record Silenced(System.Guid AccountId);
+        public sealed record Appending(System.Guid AccountId);
+        public sealed record Streaming(System.Guid AccountId);
+        public sealed record Flowing(System.Guid AccountId);
+        public sealed record Typed(System.Guid AccountId);
+        public sealed record Valued(System.Guid AccountId);
+        public sealed record Queued(System.Guid AccountId);
+        public sealed record Returning(System.Guid AccountId);
+        public sealed record ListingDone(System.Guid Id);
+        public sealed record SilencedDone(System.Guid Id);
+        public sealed record AppendingDone(System.Guid Id);
+        public sealed record StreamingDone(System.Guid Id);
+        public sealed record FlowingDone(System.Guid Id);
+        public sealed record TypedDone(System.Guid Id);
+        public readonly record struct ValuedDone(System.Guid Id);
+        public sealed record QueuedDone(System.Guid Id);
+        public sealed record Returned(System.Guid AccountId);
+        public sealed record ReturnedDone(System.Guid Id);
+        public sealed record Collected(System.Guid AccountId);
+        public sealed record CollectedDone(System.Guid Id);
+
+        public static class ListingEndpoint
+        {
+            [Wolverine.Http.WolverinePost("/listing")]
+            public static System.Collections.Generic.IEnumerable<ListingDone> Post(Listing command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account)
+            {
+                yield return new ListingDone(account.Id);
+            }
+        }
+        public static class SilencedEndpoint
+        {
+            [Wolverine.Http.EmptyResponse, Wolverine.Http.WolverinePost("/silenced")]
+            public static System.Collections.Generic.IEnumerable<SilencedDone> Post(Silenced command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account)
+            {
+                yield return new SilencedDone(account.Id);
+            }
+        }
+        public static class AppendingEndpoint
+        {
+            [Wolverine.Http.WolverinePost("/appending")]
+            public static System.Collections.Generic.IEnumerable<object> Post(Appending command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account)
+            {
+                yield return new AppendingDone(account.Id);
+            }
+        }
+        public static class StreamingEndpoint
+        {
+            [Wolverine.Http.StreamResponse, Wolverine.Http.WolverinePost("/streaming")]
+            public static async System.Collections.Generic.IAsyncEnumerable<object> Post(Streaming command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account)
+            {
+                yield return new StreamingDone(account.Id);
+            }
+        }
+        public static class FlowingEndpoint
+        {
+            [Wolverine.Http.WolverinePost("/flowing")]
+            public static async System.Collections.Generic.IAsyncEnumerable<object> Post(Flowing command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account)
+            {
+                yield return new FlowingDone(account.Id);
+            }
+        }
+        public static class TypedEndpoint
+        {
+            [Wolverine.Http.WolverinePost("/typed")]
+            public static async System.Collections.Generic.IAsyncEnumerable<TypedDone> Post(Typed command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account)
+            {
+                yield return new TypedDone(account.Id);
+            }
+        }
+        public static class ValuedEndpoint
+        {
+            [Wolverine.Http.WolverinePost("/valued")]
+            public static async System.Collections.Generic.IAsyncEnumerable<ValuedDone> Post(Valued command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account)
+            {
+                yield return new ValuedDone(account.Id);
+            }
+        }
+        public static class QueuedHandler
+        {
+            public static System.Collections.Generic.IEnumerable<QueuedDone> Handle(Queued command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account)
+            {
+                yield return new QueuedDone(account.Id);
+            }
+        }
+        public static class ReturnedEndpoint
+        {
+            [Wolverine.Http.WolverinePost("/returned")]
+            public static ReturnedDone Post(Returned command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account) => new(account.Id);
+        }
+        public static class CollectedEndpoint
+        {
+            [Wolverine.Http.WolverinePost("/collected")]
+            public static (Wolverine.Marten.Events, CollectedDone) Post(Collected command, [Wolverine.Persistence.EventSourcing.WriteModel] Account account) =>
+                (new(), new(account.Id));
+        }
+        """;
+
     protected static DotNetProjectCompilation ResponseBodyProject() => AggregateProject(Application, ResponseFramework);
+
+    protected static DotNetProjectCompilation ResponseSequenceProject() => AggregateProject(Sequences, ResponseFramework);
 }
