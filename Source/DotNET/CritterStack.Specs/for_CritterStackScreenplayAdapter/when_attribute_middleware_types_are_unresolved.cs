@@ -13,7 +13,7 @@ public class when_attribute_middleware_types_are_unresolved : given.a_wolverine_
         [Wolverine.Attributes.Middleware(null)]
         [Wolverine.Attributes.Middleware(typeof(Shared), null)]
         public static class ProcessHandler { public static void Handle(Process message) { } }
-        public static class Shared { public static NotProven Before(Process message) => new(message.Id); }
+        public static class Shared { public static Wolverine.OutgoingMessages Before(Process message) => [new NotProven(message.Id)]; }
         """;
 
     DotNetProjectCompilation _project = null!;

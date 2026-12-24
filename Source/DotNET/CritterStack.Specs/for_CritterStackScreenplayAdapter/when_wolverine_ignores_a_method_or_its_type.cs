@@ -6,9 +6,9 @@ namespace Cratis.CritterStack.Screenplay.for_CritterStackScreenplayAdapter;
 public class when_wolverine_ignores_a_method_or_its_type : given.an_unread_consequence_application
 {
     const string Handler = "public Changed Handle(Change command) => new(command.Id);";
-    const string Stage = "public Changed Before(Change command) => new(command.Id); public void Handle(Change command) { }";
+    const string Stage = "public Wolverine.OutgoingMessages Before(Change command) => [new Changed(command.Id)]; public void Handle(Change command) { }";
     const string OverriddenHandler = "public override Changed Handle(Change command) => new(command.Id);";
-    const string OverriddenStage = "public override Changed Before(Change command) => new(command.Id); public void Handle(Change command) { }";
+    const string OverriddenStage = "public override Wolverine.OutgoingMessages Before(Change command) => [new Changed(command.Id)]; public void Handle(Change command) { }";
     const string SagaMember = "public abstract Changed Handle(Continue command);";
     const string Role = "public static ChangeSaga Start(Change command) => new() { Id = command.Id };";
 
@@ -19,11 +19,11 @@ public class when_wolverine_ignores_a_method_or_its_type : given.an_unread_conse
         Case("Handler", "", "", Handler),
         Case("Stage", "", "", Stage),
         Case("OverriddenHandler", "", "public abstract Changed Handle(Change command);", OverriddenHandler),
-        Case("OverriddenStage", "", "public abstract Changed Before(Change command);", OverriddenStage),
+        Case("OverriddenStage", "", "public abstract Wolverine.OutgoingMessages Before(Change command);", OverriddenStage),
         Case("IgnoredHandler", "", "[Wolverine.WolverineIgnore] public abstract Changed Handle(Change command);", OverriddenHandler),
-        Case("IgnoredOverriddenStage", "", "[Wolverine.WolverineIgnore] public abstract Changed Before(Change command);", OverriddenStage),
-        Case("DerivedIgnore", "", "[Skip] public abstract Changed Before(Change command);", OverriddenStage),
-        Case("NotInheritedIgnore", "[SkipHere]", "[SkipHere] public abstract Changed Before(Change command);", OverriddenStage),
+        Case("IgnoredOverriddenStage", "", "[Wolverine.WolverineIgnore] public abstract Wolverine.OutgoingMessages Before(Change command);", OverriddenStage),
+        Case("DerivedIgnore", "", "[Skip] public abstract Wolverine.OutgoingMessages Before(Change command);", OverriddenStage),
+        Case("NotInheritedIgnore", "[SkipHere]", "[SkipHere] public abstract Wolverine.OutgoingMessages Before(Change command);", OverriddenStage),
         Case("IgnoredStage", "", "", $"[Wolverine.WolverineIgnore] {Stage}"),
         Case("IgnoredBase", "[Wolverine.WolverineIgnore]", "", Handler),
         Case("ExplicitIgnoredBase", "[Wolverine.WolverineIgnore]", "", Handler, "Changes"),

@@ -268,27 +268,24 @@ internal static partial class WolverineFacts
             EvidenceStrength.Exact,
             $"Wolverine compound handler {stage.StageKind} stage for '{entryPointName}'");
         var emission = EmissionFor(scope, sourceSubject, evidence);
-        var consequences = WolverineReturnConsequences.Classify(
-            stage.Method,
-            scope.Project,
-            isHttpEndpoint: false,
-            aggregateWorkflow: false,
-            hasEventStream: false);
-        if (!string.Equals(stage.StageKind, "load", StringComparison.Ordinal))
+
+        // Of the values a stage returns, Wolverine sends only the outgoing messages of one that runs before the handler.
+        if (_messageCapturingStages.Contains(stage.StageKind, StringComparer.Ordinal))
         {
-            foreach (var consequence in consequences.Where(_ => IsCompoundStageMessage(_, scope.Project)))
+            foreach (var outgoing in DiscoverOutgoingMessages(stage.Method, scope.Project))
             {
-                AddStageCascade(emission, stage, (INamedTypeSymbol)consequence.Type, consequence.Slot);
+                AddStageCascade(emission, stage, outgoing.MessageType);
             }
         }
 
-        foreach (var outgoing in DiscoverOutgoingMessages(stage.Method, scope.Project))
-        {
-            AddStageCascade(emission, stage, outgoing.MessageType, returnSlot: null);
-        }
-
         AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
-        var canShortCircuit = consequences.Any(_ => IsCompoundStageControl(_.Type));
+        var canShortCircuit = WolverineReturnConsequences.Classify(
+                stage.Method,
+                scope.Project,
+                isHttpEndpoint: false,
+                aggregateWorkflow: false,
+                hasEventStream: false)
+            .Any(_ => IsCompoundStageControl(_.Type));
         scope.Diagnostics.Add(new()
         {
             Code = WolverineDiagnosticCodes.CompoundStageOmitted,
@@ -303,14 +300,10 @@ internal static partial class WolverineFacts
     static void AddStageCascade(
         MessageEmission emission,
         WolverineCompoundStage stage,
-        INamedTypeSymbol messageType,
-        int? returnSlot)
+        INamedTypeSymbol messageType)
     {
         var messageSubject = emission.Subjects.SubjectForType(emission.Project, messageType);
-        var source = emission.SourceSubject.Value;
-        var relationshipId = returnSlot is null
-            ? $"wolverine:cascades:stage:{source}:{stage.Method.MetadataName}:{messageSubject.Value}"
-            : $"wolverine:cascades:stage:return:{source}:{stage.Method.MetadataName}:{returnSlot}:{messageSubject.Value}";
+        var relationshipId = $"wolverine:cascades:stage:{emission.SourceSubject.Value}:{stage.Method.MetadataName}:{messageSubject.Value}";
         AddMessageRelationship(emission, messageType, RelationshipKind.Cascades, relationshipId, $"stage:{stage.Method.Name}");
     }
 

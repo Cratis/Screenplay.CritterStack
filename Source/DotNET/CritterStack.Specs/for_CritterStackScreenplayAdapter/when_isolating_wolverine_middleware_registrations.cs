@@ -30,16 +30,16 @@ public class when_isolating_wolverine_middleware_registrations : given.a_wolveri
         }
         public static class HandlerFirst
         {
-            public static System.Threading.Tasks.Task<HandlerNotice> BeforeAsync() => System.Threading.Tasks.Task.FromResult(new HandlerNotice());
+            public static System.Threading.Tasks.Task<Wolverine.OutgoingMessages> BeforeAsync() => System.Threading.Tasks.Task.FromResult<Wolverine.OutgoingMessages>([new HandlerNotice()]);
         }
-        public class HandlerSecond { public static OtherNotice After() => new(); }
-        public static class HttpMiddleware { public static HttpNotice Before() => new(); }
+        public class HandlerSecond { public static System.Threading.Tasks.Task After(Wolverine.IMessageBus bus) => bus.PublishAsync(new OtherNotice()); }
+        public static class HttpMiddleware { public static Wolverine.OutgoingMessages Before() => [new HttpNotice()]; }
         public static class Replacement
         {
             [Wolverine.Attributes.WolverineBefore]
-            public static HandlerNotice ReplacementPrepare() => new();
+            public static Wolverine.OutgoingMessages ReplacementPrepare() => [new HandlerNotice()];
         }
-        public static class Filtered { public static FilteredNotice Before() => new(); }
+        public static class Filtered { public static Wolverine.OutgoingMessages Before() => [new FilteredNotice()]; }
         public static class Configuration
         {
             public static void Configure(Wolverine.WolverineOptions options, Wolverine.Http.WolverineHttpOptions http)
@@ -110,7 +110,7 @@ public class when_isolating_wolverine_middleware_registrations : given.a_wolveri
 
     static IReadOnlyList<GenerationDiagnostic> Stages(AdapterContribution contribution) => [.. contribution.Diagnostics.Where(_ => _.Code == WolverineDiagnosticCodes.CompoundStageOmitted)];
     static IReadOnlyList<GenerationDiagnostic> Unresolved(AdapterContribution contribution) => [.. contribution.Diagnostics.Where(_ => _.Code == WolverineDiagnosticCodes.HandlerDiscoveryConfigurationUnresolved)];
-    static IReadOnlyList<RelationshipFact> Cascades(AdapterContribution contribution) => [.. contribution.Facts.OfType<RelationshipFact>().Where(_ => _.Definition.Key.Kind == RelationshipKind.Cascades)];
+    static IReadOnlyList<RelationshipFact> Cascades(AdapterContribution contribution) => [.. contribution.Facts.OfType<RelationshipFact>().Where(_ => _.Definition.Key.Kind is RelationshipKind.Cascades or RelationshipKind.Publishes)];
     static string Diagnostics(AdapterContribution contribution) => string.Join('\n', contribution.Diagnostics.Select(_ => $"{_.Code}|{_.Severity}|{_.Outcome}|{_.Subject}|{_.Source}|{_.Message}"));
     static IReadOnlyList<string> FactSignatures(AdapterContribution contribution) => [.. contribution.Facts.Select(_ => $"{_.GetType().FullName}|{System.Text.Json.JsonSerializer.Serialize(_, _.GetType())}")];
 }
