@@ -38,6 +38,10 @@ internal static partial class WolverineCompoundStages
         "FinallyAsync"
     ];
 
+    static readonly HashSet<string> _finallyMethodNames = ["Finally", "FinallyAsync"];
+
+    static readonly HashSet<string> _beforeStageKinds = ["before", "load"];
+
     static readonly HashSet<string> _afterCommitMethodNames = ["AfterCommit", "AfterCommitAsync"];
 
     static readonly HashSet<string> _onExceptionMethodNames = ["OnException", "OnExceptionAsync"];
@@ -75,7 +79,9 @@ internal static partial class WolverineCompoundStages
         var stages = CandidatesFor(handler.ContainingType, project, isHttpEndpoint).ToList();
         foreach (var application in WolverinePolicyDiscovery.MiddlewareFor(handler, project, source.MiddlewareRegistrations, isHttpEndpoint))
         {
-            stages.AddRange(CandidatesFor(application.Type, project, isHttpEndpoint)
+            var candidates = CandidatesFor(application.Type, project, isHttpEndpoint).ToArray();
+            stages.AddRange(candidates
+                .Where(_ => IsCalled(application, _, candidates, handler, project))
                 .Select(_ => _ with { Source = application.Source, IsExplicit = true }));
         }
 
@@ -91,6 +97,25 @@ internal static partial class WolverineCompoundStages
     /// <returns>The exception parameter, or null when the method does not accept an exception.</returns>
     public static IParameterSymbol? ExceptionParameter(IMethodSymbol method) =>
         method.Parameters.FirstOrDefault(_ => IsException(_.Type));
+
+    // Under a message type policy Wolverine calls a method only when the message can be its first parameter. Failure
+    // stages are exempt, and a matching before method brings every finally method with it.
+    static bool IsCalled(
+        WolverineMiddlewareApplication application,
+        WolverineCompoundStage stage,
+        IEnumerable<WolverineCompoundStage> candidates,
+        IMethodSymbol handler,
+        DotNetProjectCompilation project)
+    {
+        return !application.MatchByMessageType || stage.IsFailurePath || TakesMessage(stage) ||
+            (IsFinally(stage.Method) && candidates.Any(_ => _beforeStageKinds.Contains(_.StageKind) && TakesMessage(_)));
+
+        bool TakesMessage(WolverineCompoundStage candidate) => candidate.Method.Parameters is [var first, ..] &&
+            WolverinePolicyDiscovery.HandlesMessagesOf(handler, WolverinePolicyDiscovery.MessageTypeOf(first.Type), project);
+    }
+
+    static bool IsFinally(IMethodSymbol method) => _finallyMethodNames.Contains(method.Name) ||
+        DotNetSymbols.HasAttributeAssignableTo(method, WellKnownTypes.WolverineFinallyAttribute);
 
     static IEnumerable<WolverineCompoundStage> CandidatesFor(
         INamedTypeSymbol type,

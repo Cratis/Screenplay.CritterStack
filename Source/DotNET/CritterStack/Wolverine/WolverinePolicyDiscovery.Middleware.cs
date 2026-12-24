@@ -3,6 +3,7 @@
 
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -17,16 +18,16 @@ internal static partial class WolverinePolicyDiscovery
         bool isHttpEndpoint)
     {
         var applications = new List<WolverineMiddlewareApplication>();
-        foreach (var attribute in MiddlewareAttributes(handler.ContainingType).Concat(MiddlewareAttributes(handler)))
+        foreach (var (attribute, _) in HandlerMiddlewareAttributes(handler))
         {
             if (AppliesTo(attribute, isHttpEndpoint) && HasResolvedMiddlewareTypes(attribute, project))
             {
-                applications.AddRange(MiddlewareTypes(attribute).Where(_ => IsAuthored(_, project))
+                applications.AddRange(MiddlewareTypes(attribute, project).Where(_ => IsAuthored(_, project))
                     .Select(_ => new WolverineMiddlewareApplication(_, AttributeSource(attribute, project))));
             }
         }
 
-        applications.AddRange(registrations.ApplicationsFor(isHttpEndpoint));
+        applications.AddRange(registrations.ApplicationsFor(isHttpEndpoint, scope => HandlesMessagesOf(handler, scope, project)));
         return applications;
     }
 
@@ -35,9 +36,27 @@ internal static partial class WolverinePolicyDiscovery
         IMethodSymbol handler,
         DotNetProjectCompilation project,
         WolverineMiddlewareRegistrations registrations) =>
-        registrations.Unresolved.Any(registration => !registration.IsHttpEndpoint) ||
-        MiddlewareAttributes(handler.ContainingType).Concat(MiddlewareAttributes(handler))
-            .Any(attribute => AppliesTo(attribute, isHttpEndpoint: false) && !HasResolvedMiddlewareTypes(attribute, project));
+        registrations.HasUnresolvedForHandler(scope => HandlesMessagesOf(handler, scope, project)) ||
+        HandlerMiddlewareAttributes(handler)
+            .Any(_ => AppliesTo(_.Attribute, isHttpEndpoint: false) && !HasResolvedMiddlewareTypes(_.Attribute, project));
+
+    // Wolverine's message type is the handler's first parameter, and a policy matches it by assignability.
+    public static bool HandlesMessagesOf(IMethodSymbol handler, ITypeSymbol messageType, DotNetProjectCompilation project)
+    {
+        if (handler.Parameters.Length == 0 || project.Compilation is not CSharpCompilation compilation)
+        {
+            return false;
+        }
+
+        var conversion = compilation.ClassifyConversion(MessageTypeOf(handler.Parameters[0].Type), messageType);
+        return conversion.IsIdentity || (conversion.IsImplicit && (conversion.IsReference || conversion.IsBoxing));
+    }
+
+    public static ITypeSymbol MessageTypeOf(ITypeSymbol parameterType) =>
+        parameterType is INamedTypeSymbol { TypeArguments: [var message, ..] } wrapper &&
+        DotNetSymbols.HasAttributeAssignableTo(wrapper.OriginalDefinition, WellKnownTypes.WolverineMessageWrapperAttribute)
+            ? message
+            : parameterType;
 
     public static bool AppliesTo(AttributeData attribute, bool isHttpEndpoint)
     {
@@ -83,7 +102,7 @@ internal static partial class WolverinePolicyDiscovery
             return null;
         }
 
-        if (!IsMiddlewareRegistration(method, project, out var isHttpEndpoint))
+        if (!IsMiddlewareRegistration(method, project, out var isHttpEndpoint, out var messageScope))
         {
             return null;
         }
@@ -94,12 +113,14 @@ internal static partial class WolverinePolicyDiscovery
         }
 
         var type = MiddlewareType(invocation, method, model);
+        var hasUnknownScope = messageScope is not null && HasTypeParameter(messageScope);
         return new(
             type,
             owner,
             isHttpEndpoint,
-            IsResolvedMiddleware(type, invocation, model, project),
-            CritterStackSource.RangeForProject(invocation.GetLocation(), project));
+            !hasUnknownScope && IsResolvedMiddleware(type, invocation, model, project),
+            CritterStackSource.RangeForProject(invocation.GetLocation(), project),
+            hasUnknownScope ? null : messageScope);
     }
 
     static bool IsResolvedMiddleware(
@@ -110,9 +131,15 @@ internal static partial class WolverinePolicyDiscovery
         type is not null && IsMiddlewareType(type, project) &&
         !HasRuntimeFilter(invocation, model) && !IsConditional(invocation);
 
-    static bool IsMiddlewareRegistration(IMethodSymbol method, DotNetProjectCompilation project, out bool isHttpEndpoint)
+    static bool IsMiddlewareRegistration(
+        IMethodSymbol method,
+        DotNetProjectCompilation project,
+        out bool isHttpEndpoint,
+        out ITypeSymbol? messageScope)
     {
-        isHttpEndpoint = DotNetSubjectIds.MetadataName(method.ContainingType) == WellKnownTypes.WolverineHttpOptions;
+        var declaringType = DotNetSubjectIds.MetadataName(method.ContainingType.OriginalDefinition);
+        isHttpEndpoint = declaringType == WellKnownTypes.WolverineHttpOptions;
+        messageScope = declaringType == WellKnownTypes.WolverineMessageTypePolicies ? method.ContainingType.TypeArguments[0] : null;
         if (method.Name != "AddMiddleware")
         {
             return false;
@@ -120,8 +147,16 @@ internal static partial class WolverinePolicyDiscovery
 
         var policies = project.Compilation.GetTypeByMetadataName(WellKnownTypes.WolverineOptions)?.GetMembers("Policies")
             .OfType<IPropertySymbol>().FirstOrDefault()?.Type;
-        return isHttpEndpoint || SymbolEqualityComparer.Default.Equals(method.ContainingType, policies);
+        return isHttpEndpoint || messageScope is not null || SymbolEqualityComparer.Default.Equals(method.ContainingType, policies);
     }
+
+    static bool HasTypeParameter(ITypeSymbol type) => type switch
+    {
+        ITypeParameterSymbol => true,
+        IArrayTypeSymbol array => HasTypeParameter(array.ElementType),
+        INamedTypeSymbol named => named.TypeArguments.Any(HasTypeParameter),
+        _ => false
+    };
 
     static INamedTypeSymbol? MiddlewareType(InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel model)
     {
