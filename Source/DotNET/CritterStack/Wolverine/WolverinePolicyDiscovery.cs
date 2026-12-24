@@ -111,4 +111,4 @@ internal static partial class WolverinePolicyDiscovery
         type.DeclaringSyntaxReferences.Any(_ => project.AuthoredSyntaxTrees.Contains(_.SyntaxTree) && !DotNetGeneratedSource.IsGenerated(_.SyntaxTree));
 }
 
-sealed record WolverineMiddlewareApplication(INamedTypeSymbol Type, SourceRange? Source, bool MatchByMessageType = false);
+sealed record WolverineMiddlewareApplication(INamedTypeSymbol Type, SourceRange? Source, bool MatchByMessageType = false, bool IsRegistered = false);

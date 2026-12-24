@@ -119,7 +119,7 @@ internal static partial class WolverineCompoundStages
         foreach (var application in WolverinePolicyDiscovery.MiddlewareFor(handler, project, source.MiddlewareRegistrations, isHttpEndpoint))
         {
             var candidates = CandidatesFor(application.Type, project, isHttpEndpoint).ToArray();
-            var discards = HasFinallyMethod(application.Type, isHttpEndpoint);
+            var discards = HasFinallyMethod(application, isHttpEndpoint);
             stages.AddRange(candidates
                 .Where(_ => IsCalled(application, _, candidates, handler, project))
                 .Select(_ => _ with { Source = application.Source, IsExplicit = true, DiscardsReturnedMessages = discards }));
@@ -147,7 +147,7 @@ internal static partial class WolverineCompoundStages
         WolverinePolicyDiscovery.MiddlewareFor(handler, source.Project, source.MiddlewareRegistrations, isHttpEndpoint)
             .SelectMany(application =>
             {
-                var discards = HasFinallyMethod(application.Type, isHttpEndpoint);
+                var discards = HasFinallyMethod(application, isHttpEndpoint);
                 return CandidateMethods(application.Type, source.Project)
                     .Where(method => isStage(method) && IsInScope(method, isHttpEndpoint))
                     .Select(method => new WolverineCompoundStage(method, stageKind, application.Source, DiscardsReturnedMessages: discards))

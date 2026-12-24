@@ -66,9 +66,9 @@ internal static partial class WolverineCompoundStages
             .Select(_ => new WolverineCompoundStage(_.Method, _.Kind!));
 
     // Wolverine wraps the before methods of middleware with any finally method in try/finally, and then
-    // does not capture the outgoing messages they return.
-    static bool HasFinallyMethod(INamedTypeSymbol type, bool isHttpEndpoint) =>
-        PublicMethods(type).Any(method => IsInScope(method, isHttpEndpoint) &&
+    // does not capture the outgoing messages they return. It ignores method scoping on registered middleware.
+    static bool HasFinallyMethod(WolverineMiddlewareApplication application, bool isHttpEndpoint) =>
+        PublicMethods(application.Type).Any(method => (application.IsRegistered || IsInScope(method, isHttpEndpoint)) &&
             (_finallyMethodNames.Contains(method.Name) ||
              StageAttributes(method).Any(attribute => HasStageAttribute(attribute, WellKnownTypes.WolverineFinallyAttribute))));
 

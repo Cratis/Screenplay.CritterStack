@@ -27,7 +27,7 @@ sealed class WolverineMiddlewareRegistrations(IEnumerable<WolverineMiddlewareReg
 
     public IEnumerable<WolverineMiddlewareApplication> ApplicationsFor(bool isHttpEndpoint, Func<ITypeSymbol, bool> handlesMessagesOf) =>
         _registrations.Where(_ => _.IsResolved && RegistrationCovers(_, isHttpEndpoint) && AppliesTo(_, handlesMessagesOf))
-            .Select(_ => new WolverineMiddlewareApplication(_.Type!, _.Source, _.MessageScope is not null));
+            .Select(_ => new WolverineMiddlewareApplication(_.Type!, _.Source, _.MessageScope is not null, IsRegistered: true));
 
     public bool HasUnresolvedFor(bool isHttpEndpoint, Func<ITypeSymbol, bool> handlesMessagesOf) =>
         Unresolved.Any(_ => RegistrationCovers(_, isHttpEndpoint) && AppliesTo(_, handlesMessagesOf));
