@@ -15,7 +15,7 @@ public class when_inheriting_attribute_middleware : given.a_wolverine_attribute_
         public record Unreadable;
         public record Replaced;
         public record ShadowedNotice;
-        public static class ShadowedAudit { public static ShadowedNotice Before() => new(); }
+        public static class ShadowedAudit { public static Wolverine.OutgoingMessages Before() => [new ShadowedNotice()]; }
         [System.AttributeUsage(System.AttributeTargets.Class)]
         public class SingleAttribute() : MiddlewareAttribute(typeof(ShadowedAudit));
         [Single]
@@ -27,10 +27,10 @@ public class when_inheriting_attribute_middleware : given.a_wolverine_attribute_
         public record DerivedNotice;
         public record OverrideNotice;
         public record IgnoredNotice;
-        public static class BaseAudit { public static BaseNotice Before() => new(); }
-        public static class DerivedAudit { public static DerivedNotice Before() => new(); }
-        public static class OverrideAudit { public static OverrideNotice Before() => new(); }
-        public static class IgnoredAudit { public static IgnoredNotice Before() => new(); }
+        public static class BaseAudit { public static Wolverine.OutgoingMessages Before() => [new BaseNotice()]; }
+        public static class DerivedAudit { public static Wolverine.OutgoingMessages Before() => [new DerivedNotice()]; }
+        public static class OverrideAudit { public static Wolverine.OutgoingMessages Before() => [new OverrideNotice()]; }
+        public static class IgnoredAudit { public static Wolverine.OutgoingMessages Before() => [new IgnoredNotice()]; }
 
         public class AuditedAttribute() : MiddlewareAttribute(typeof(DerivedAudit));
         public class ChosenAttribute : MiddlewareAttribute

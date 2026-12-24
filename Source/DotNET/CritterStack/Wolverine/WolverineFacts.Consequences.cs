@@ -10,6 +10,8 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
+    const string DelayedCascade = "delayed";
+
     static void AddDirectBusConsequences(
         MessageEmission emission,
         IMethodSymbol method,
@@ -116,7 +118,7 @@ internal static partial class WolverineFacts
                 consequence.MessageType,
                 RelationshipKind.Cascades,
                 $"wolverine:cascades:{emission.SourceSubject.Value}:{messageSubject.Value}",
-                consequence.Delayed ? "delayed" : "immediate");
+                consequence.Delayed ? DelayedCascade : "immediate");
 
             if (consequence.Delayed)
             {
@@ -202,11 +204,50 @@ internal static partial class WolverineFacts
         }
     }
 
-    static IEnumerable<WolverineCompoundStage> ValidationStagesFor(WolverineFactScope scope, IMethodSymbol entryPoint) =>
-        WolverineCompoundStages.ValidationStagesFor(
-            entryPoint,
-            new(scope.Project, scope.MiddlewareRegistrations),
-            isHttpEndpoint: IsHttpEndpoint(entryPoint));
+    // Validation and load methods Wolverine runs although the shared stage matcher does not select them.
+    static IEnumerable<WolverineCompoundStage> UnmatchedBeforeStagesFor(WolverineFactScope scope, IMethodSymbol entryPoint)
+    {
+        var source = new WolverineCompoundStageSource(scope.Project, scope.MiddlewareRegistrations);
+        var isHttpEndpoint = IsHttpEndpoint(entryPoint);
+        return WolverineCompoundStages.ValidationStagesFor(entryPoint, source, isHttpEndpoint)
+            .Concat(WolverineCompoundStages.LoadStagesFor(entryPoint, source, isHttpEndpoint));
+    }
+
+    static void AddUnmatchedBeforeStageConsequences(
+        WolverineFactScope scope,
+        SubjectId sourceSubject,
+        IMethodSymbol entryPoint,
+        WolverineCompoundStage stage)
+    {
+        var emission = EmissionFor(scope, sourceSubject, StageEvidence(scope, entryPoint, stage));
+        AddStageOutgoingMessages(emission, stage);
+        AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
+    }
+
+    static Evidence StageEvidence(WolverineFactScope scope, IMethodSymbol entryPoint, WolverineCompoundStage stage) =>
+        MethodEvidence(
+            stage.Method,
+            scope.Project,
+            scope.Adapter,
+            EvidenceStrength.Exact,
+            $"Wolverine compound handler {stage.StageKind} stage for '{DotNetMethodIdentity.DisplayName(entryPoint)}'");
+
+    // Of the values a stage returns, Wolverine sends only the outgoing messages of one that runs before the handler.
+    static void AddStageOutgoingMessages(MessageEmission emission, WolverineCompoundStage stage)
+    {
+        if (!CapturesReturnedMessages(stage))
+        {
+            return;
+        }
+
+        foreach (var outgoing in DiscoverOutgoingMessages(stage.Method, emission.Project))
+        {
+            AddStageCascade(emission, stage, outgoing.MessageType);
+        }
+    }
+
+    static bool CapturesReturnedMessages(WolverineCompoundStage stage) =>
+        !stage.DiscardsReturnedMessages && _messageCapturingStages.Contains(stage.StageKind, StringComparer.Ordinal);
 
     // A bus call in a stage is read like one in the entry point body, whose publications are already in the facts.
     static void AddStageBusConsequences(
@@ -268,27 +309,17 @@ internal static partial class WolverineFacts
             EvidenceStrength.Exact,
             $"Wolverine compound handler {stage.StageKind} stage for '{entryPointName}'");
         var emission = EmissionFor(scope, sourceSubject, evidence);
-        var consequences = WolverineReturnConsequences.Classify(
-            stage.Method,
-            scope.Project,
-            isHttpEndpoint: false,
-            aggregateWorkflow: false,
-            hasEventStream: false);
-        if (!string.Equals(stage.StageKind, "load", StringComparison.Ordinal))
-        {
-            foreach (var consequence in consequences.Where(_ => IsCompoundStageMessage(_, scope.Project)))
-            {
-                AddStageCascade(emission, stage, (INamedTypeSymbol)consequence.Type, consequence.Slot);
-            }
-        }
 
-        foreach (var outgoing in DiscoverOutgoingMessages(stage.Method, scope.Project))
-        {
-            AddStageCascade(emission, stage, outgoing.MessageType, returnSlot: null);
-        }
+        AddStageOutgoingMessages(emission, stage);
 
         AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
-        var canShortCircuit = consequences.Any(_ => IsCompoundStageControl(_.Type));
+        var canShortCircuit = WolverineReturnConsequences.Classify(
+                stage.Method,
+                scope.Project,
+                isHttpEndpoint: false,
+                aggregateWorkflow: false,
+                hasEventStream: false)
+            .Any(_ => IsCompoundStageControl(_.Type));
         scope.Diagnostics.Add(new()
         {
             Code = WolverineDiagnosticCodes.CompoundStageOmitted,
@@ -303,16 +334,24 @@ internal static partial class WolverineFacts
     static void AddStageCascade(
         MessageEmission emission,
         WolverineCompoundStage stage,
-        INamedTypeSymbol messageType,
-        int? returnSlot)
+        INamedTypeSymbol messageType)
     {
         var messageSubject = emission.Subjects.SubjectForType(emission.Project, messageType);
-        var source = emission.SourceSubject.Value;
-        var relationshipId = returnSlot is null
-            ? $"wolverine:cascades:stage:{source}:{stage.Method.MetadataName}:{messageSubject.Value}"
-            : $"wolverine:cascades:stage:return:{source}:{stage.Method.MetadataName}:{returnSlot}:{messageSubject.Value}";
+
+        // The entry point or another stage may already send this message now; the model relates the two once.
+        if (UndelayedCascadeTargets(emission).Contains(messageSubject))
+        {
+            return;
+        }
+
+        var relationshipId = $"wolverine:cascades:stage:{emission.SourceSubject.Value}:{stage.Method.MetadataName}:{messageSubject.Value}";
         AddMessageRelationship(emission, messageType, RelationshipKind.Cascades, relationshipId, $"stage:{stage.Method.Name}");
     }
+
+    static IEnumerable<SubjectId> UndelayedCascadeTargets(MessageEmission emission) => emission.Facts.OfType<RelationshipFact>()
+        .Select(fact => fact.Definition.Key)
+        .Where(key => key.Kind == RelationshipKind.Cascades && key.Source == emission.SourceSubject && key.Discriminator != DelayedCascade)
+        .Select(key => key.Target);
 
     static void AddHandlerChainConfigurationDiagnostics(
         WolverineFactScope scope,

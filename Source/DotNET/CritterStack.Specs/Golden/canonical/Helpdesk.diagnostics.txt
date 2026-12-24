@@ -4,7 +4,6 @@ GEN0004 Warning Unsupported | Helpdesk.Api/CategoriseIncident.cs | The recognize
 GEN0004 Warning Unsupported | Helpdesk.Api/LogIncident.cs | The recognized Aggregate artifact 'Incident' cannot yet be represented by the Screenplay lowerer and was omitted
 GEN0004 Warning Unsupported | Helpdesk.Api/LogIncident.cs | The recognized Document artifact 'Customer' cannot yet be represented by the Screenplay lowerer and was omitted
 GEN0004 Warning Unsupported | Helpdesk.Api/LogIncident.cs | The recognized Handler artifact 'LogIncidentEndpoint.ValidateCustomer(LogIncident, Marten.IDocumentSession)' cannot yet be represented by the Screenplay lowerer and was omitted
-GEN0004 Warning Unsupported | Helpdesk.Api/LogIncident.cs | The recognized Message artifact 'ProblemDetails' cannot yet be represented by the Screenplay lowerer and was omitted
 GEN0004 Warning Unsupported | Helpdesk.Api/Program.cs | The recognized Aggregate artifact 'IncidentDetails' cannot yet be represented by the Screenplay lowerer and was omitted
 GEN0004 Warning Unsupported | Helpdesk.Api/TryAssignPriorityHandler.cs | The recognized Handler artifact 'TryAssignPriorityHandler.LoadAsync(IncidentDetails, Marten.IDocumentSession)' cannot yet be represented by the Screenplay lowerer and was omitted
 GEN0004 Warning Unsupported | Helpdesk.Api/TryAssignPriorityHandler.cs | The recognized Reaction artifact 'TryAssignPriority' cannot yet be represented by the Screenplay lowerer and was omitted

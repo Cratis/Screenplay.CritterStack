@@ -13,8 +13,16 @@ public class when_constructor_scoping_attribute_middleware : given.a_wolverine_a
         public record Create(System.Guid Id);
         public record Processed(System.Guid Id);
         public record Created(System.Guid Id);
-        public record HttpMessage;
-        public record HandlerMessage;
+        public record HttpPrepared;
+        public record HttpFinished;
+        public record HttpCleaned;
+        public record HttpWasSaved;
+        public record HttpOverridden;
+        public record HandlerPrepared;
+        public record HandlerFinished;
+        public record HandlerCleaned;
+        public record HandlerWasSaved;
+        public record HandlerOverridden;
         [Middleware(typeof(Shared))]
         public static class ProcessHandler
         {
@@ -31,25 +39,29 @@ public class when_constructor_scoping_attribute_middleware : given.a_wolverine_a
         public static class Shared
         {
             [WolverineBefore(MiddlewareScoping.HttpEndpoints)]
-            public static (Wolverine.HandlerContinuation, HttpMessage) HttpPrepare() => (Wolverine.HandlerContinuation.Stop, new());
+            public static Wolverine.HandlerContinuation HttpPrepare(Wolverine.IMessageBus bus)
+            {
+                bus.PublishAsync(new HttpPrepared());
+                return Wolverine.HandlerContinuation.Stop;
+            }
             [WolverineAfter(MiddlewareScoping.HttpEndpoints)]
-            public static HttpMessage HttpFinish() => new();
+            public static System.Threading.Tasks.Task HttpFinish(Wolverine.IMessageBus bus) => bus.PublishAsync(new HttpFinished());
             [WolverineFinally(MiddlewareScoping.HttpEndpoints)]
-            public static HttpMessage HttpClean() => new();
+            public static System.Threading.Tasks.Task HttpClean(Wolverine.IMessageBus bus) => bus.PublishAsync(new HttpCleaned());
             [WolverineAfterCommit(MiddlewareScoping.HttpEndpoints)]
-            public static HttpMessage HttpSaved() => new();
+            public static System.Threading.Tasks.Task HttpSaved(Wolverine.IMessageBus bus) => bus.PublishAsync(new HttpWasSaved());
             [WolverineBefore(MiddlewareScoping.MessageHandlers)]
-            public static HandlerMessage HandlerPrepare() => new();
+            public static System.Threading.Tasks.Task HandlerPrepare(Wolverine.IMessageBus bus) => bus.PublishAsync(new HandlerPrepared());
             [WolverineAfter(MiddlewareScoping.MessageHandlers)]
-            public static HandlerMessage HandlerFinish() => new();
+            public static System.Threading.Tasks.Task HandlerFinish(Wolverine.IMessageBus bus) => bus.PublishAsync(new HandlerFinished());
             [WolverineFinally(MiddlewareScoping.MessageHandlers)]
-            public static HandlerMessage HandlerClean() => new();
+            public static System.Threading.Tasks.Task HandlerClean(Wolverine.IMessageBus bus) => bus.PublishAsync(new HandlerCleaned());
             [WolverineAfterCommit(MiddlewareScoping.MessageHandlers)]
-            public static HandlerMessage HandlerSaved() => new();
+            public static System.Threading.Tasks.Task HandlerSaved(Wolverine.IMessageBus bus) => bus.PublishAsync(new HandlerWasSaved());
             [WolverineBefore(MiddlewareScoping.HttpEndpoints, Scoping = MiddlewareScoping.MessageHandlers)]
-            public static HandlerMessage HandlerOverride() => new();
+            public static System.Threading.Tasks.Task HandlerOverride(Wolverine.IMessageBus bus) => bus.PublishAsync(new HandlerOverridden());
             [WolverineAfter(MiddlewareScoping.MessageHandlers, Scoping = MiddlewareScoping.HttpEndpoints)]
-            public static HttpMessage HttpOverride() => new();
+            public static System.Threading.Tasks.Task HttpOverride(Wolverine.IMessageBus bus) => bus.PublishAsync(new HttpOverridden());
         }
         """;
 
@@ -73,8 +85,8 @@ public class when_constructor_scoping_attribute_middleware : given.a_wolverine_a
             ["alias"] = CreateProject("using Scope = Wolverine.Attributes.MiddlewareScoping;\n" + Source.Replace("MiddlewareScoping.", "Scope.", StringComparison.Ordinal)),
             ["named-alias"] = CreateProject("using Scope = Wolverine.Attributes.MiddlewareScoping;\n" + named.Replace("MiddlewareScoping.", "Scope.", StringComparison.Ordinal)),
             ["async"] = CreateProject(Source.Replace(
-                "public static HttpMessage HttpFinish() => new();",
-                "public static System.Threading.Tasks.Task<HttpMessage> HttpFinishAsync() => System.Threading.Tasks.Task.FromResult(new HttpMessage());",
+                "public static System.Threading.Tasks.Task HttpFinish(Wolverine.IMessageBus bus)",
+                "public static System.Threading.Tasks.Task HttpFinishAsync(Wolverine.IMessageBus bus)",
                 StringComparison.Ordinal))
         };
     }
@@ -96,8 +108,8 @@ public class when_constructor_scoping_attribute_middleware : given.a_wolverine_a
     [Fact] void should_scope_after_commit_to_message_handlers() => Stage("HandlerSaved").Subject.Value.ShouldContain("/ConstructorMiddleware.Process");
     [Fact] void should_allow_named_scoping_to_override_http_constructor_scoping() => Stage("HandlerOverride").Subject.Value.ShouldContain("/ConstructorMiddleware.Process");
     [Fact] void should_allow_named_scoping_to_override_handler_constructor_scoping() => Stage("HttpOverride").Subject.Value.ShouldContain("/ConstructorMiddleware.Create");
-    [Fact] void should_not_cascade_http_middleware_messages_from_handlers() => CascadesFor("Process").ShouldEachConformTo(_ => _.Definition.Key.Target.Value.EndsWith("/ConstructorMiddleware.HandlerMessage", StringComparison.Ordinal));
-    [Fact] void should_not_cascade_handler_middleware_messages_from_endpoints() => CascadesFor("Create").ShouldEachConformTo(_ => _.Definition.Key.Target.Value.EndsWith("/ConstructorMiddleware.HttpMessage", StringComparison.Ordinal));
+    [Fact] void should_not_cascade_http_middleware_messages_from_handlers() => CascadesFor("Process").ShouldEachConformTo(_ => _.Definition.Key.Target.Value.Contains("/ConstructorMiddleware.Handler", StringComparison.Ordinal));
+    [Fact] void should_not_cascade_handler_middleware_messages_from_endpoints() => CascadesFor("Create").ShouldEachConformTo(_ => _.Definition.Key.Target.Value.Contains("/ConstructorMiddleware.Http", StringComparison.Ordinal));
     [Fact] void should_keep_each_permitted_handler_cascade() => CascadesFor("Process").Count.ShouldEqual(5);
     [Fact] void should_keep_each_permitted_endpoint_cascade() => CascadesFor("Create").Count.ShouldEqual(5);
     [Fact] void should_not_suppress_handler_production_for_http_only_short_circuit_control() => ProductionsFor("Processed").Single().Definition.Key.Discriminator.ShouldNotEqual("imperative");
@@ -114,7 +126,7 @@ public class when_constructor_scoping_attribute_middleware : given.a_wolverine_a
     [Fact] void should_resolve_aliased_named_scopes() => StagesFor("named-alias").Count.ShouldEqual(10);
     [Fact] void should_keep_aliased_named_http_scope() => StagesFor("named-alias").Where(_ => _.Message.Contains("'Http", StringComparison.Ordinal)).ShouldEachConformTo(_ => _.Subject.Value.EndsWith("/ConstructorMiddleware.Create", StringComparison.Ordinal));
     [Fact] void should_keep_async_constructor_attribute_stages() => StagesFor("async").Single(_ => _.Message.Contains("'HttpFinishAsync'", StringComparison.Ordinal)).Subject.Value.ShouldContain("/ConstructorMiddleware.Create");
-    [Fact] void should_keep_async_constructor_attribute_cascades() => _results["async"].Facts.OfType<RelationshipFact>().Count(_ => _.Definition.Key.Kind == RelationshipKind.Cascades && _.Definition.Key.Source.Value.EndsWith("/ConstructorMiddleware.Create", StringComparison.Ordinal)).ShouldEqual(5);
+    [Fact] void should_keep_async_constructor_attribute_cascades() => _results["async"].Facts.OfType<RelationshipFact>().Count(_ => _.Definition.Key.Kind is RelationshipKind.Cascades or RelationshipKind.Publishes && _.Definition.Key.Source.Value.EndsWith("/ConstructorMiddleware.Create", StringComparison.Ordinal)).ShouldEqual(5);
 
     static string Anywhere(string source) => source
         .Replace("MiddlewareScoping.HttpEndpoints", "MiddlewareScoping.Anywhere", StringComparison.Ordinal)
@@ -122,6 +134,6 @@ public class when_constructor_scoping_attribute_middleware : given.a_wolverine_a
 
     IReadOnlyList<GenerationDiagnostic> StagesFor(string variant) => [.. _results[variant].Diagnostics.Where(_ => _.Code == WolverineDiagnosticCodes.CompoundStageOmitted)];
     GenerationDiagnostic Stage(string method) => _contribution.Diagnostics.Single(_ => _.Code == WolverineDiagnosticCodes.CompoundStageOmitted && _.Message.Contains($"'{method}'", StringComparison.Ordinal));
-    IReadOnlyList<RelationshipFact> CascadesFor(string command) => [.. _contribution.Facts.OfType<RelationshipFact>().Where(_ => _.Definition.Key.Kind == RelationshipKind.Cascades && _.Definition.Key.Source.Value.EndsWith($"/ConstructorMiddleware.{command}", StringComparison.Ordinal))];
+    IReadOnlyList<RelationshipFact> CascadesFor(string command) => [.. _contribution.Facts.OfType<RelationshipFact>().Where(_ => _.Definition.Key.Kind is RelationshipKind.Cascades or RelationshipKind.Publishes && _.Definition.Key.Source.Value.EndsWith($"/ConstructorMiddleware.{command}", StringComparison.Ordinal))];
     IReadOnlyList<RelationshipFact> ProductionsFor(string message) => [.. _contribution.Facts.OfType<RelationshipFact>().Where(_ => _.Definition.Key.Kind == RelationshipKind.Produces && _.Definition.Key.Target.Value.EndsWith($"/ConstructorMiddleware.{message}", StringComparison.Ordinal))];
 }
