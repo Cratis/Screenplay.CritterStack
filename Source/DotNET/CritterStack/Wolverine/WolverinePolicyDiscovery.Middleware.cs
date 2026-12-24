@@ -31,14 +31,15 @@ internal static partial class WolverinePolicyDiscovery
         return applications;
     }
 
-    // MiddlewareFor drops unresolved middleware, which may still run on a message handler unless it is limited to other chains.
-    public static bool HasUnresolvedHandlerMiddleware(
+    // MiddlewareFor drops unresolved middleware, which may still run on an entry point unless it is limited to other chains.
+    public static bool HasUnresolvedMiddleware(
         IMethodSymbol handler,
         DotNetProjectCompilation project,
-        WolverineMiddlewareRegistrations registrations) =>
-        registrations.HasUnresolvedForHandler(scope => HandlesMessagesOf(handler, scope, project)) ||
+        WolverineMiddlewareRegistrations registrations,
+        bool isHttpEndpoint) =>
+        registrations.HasUnresolvedFor(isHttpEndpoint, scope => HandlesMessagesOf(handler, scope, project)) ||
         HandlerMiddlewareAttributes(handler)
-            .Any(_ => AppliesTo(_.Attribute, isHttpEndpoint: false) && !HasResolvedMiddlewareTypes(_.Attribute, project));
+            .Any(_ => AppliesTo(_.Attribute, isHttpEndpoint) && !HasResolvedMiddlewareTypes(_.Attribute, project));
 
     // A policy matches the chain's input type by assignability.
     public static bool HandlesMessagesOf(IMethodSymbol handler, ITypeSymbol messageType, DotNetProjectCompilation project)
