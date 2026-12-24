@@ -35,6 +35,14 @@ public class when_a_wolverine_endpoint_yields_its_response_body : given.a_wolver
 
     [Fact] void should_not_treat_first_events_as_the_response_body() => Omitted("CollectedEndpoint").ShouldBeTrue();
 
+    [Theory]
+    [InlineData("Listing")]
+    [InlineData("Streaming")]
+    [InlineData("Valued")]
+    [InlineData("Returned")]
+    void should_still_report_the_command_with_the_combined_adapter(string command) => _combined.Graph.Artifacts.Any(artifact =>
+        artifact.Key.Kind == ArtifactKind.Command && artifact.Variants[0].Definition.Name == command).ShouldBeTrue();
+
     bool Omitted(string endpoint) => _independent.Diagnostics.Any(diagnostic =>
         diagnostic.Code == WolverineDiagnosticCodes.NativeEntryPointOmitted && diagnostic.Message.Contains($"'{endpoint}.Post'", StringComparison.Ordinal));
 
