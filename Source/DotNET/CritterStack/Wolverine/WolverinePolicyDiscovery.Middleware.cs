@@ -40,15 +40,15 @@ internal static partial class WolverinePolicyDiscovery
         HandlerMiddlewareAttributes(handler)
             .Any(_ => AppliesTo(_.Attribute, isHttpEndpoint: false) && !HasResolvedMiddlewareTypes(_.Attribute, project));
 
-    // Wolverine's message type is the handler's first parameter, and a policy matches it by assignability.
+    // A policy matches the chain's input type by assignability.
     public static bool HandlesMessagesOf(IMethodSymbol handler, ITypeSymbol messageType, DotNetProjectCompilation project)
     {
-        if (handler.Parameters.Length == 0 || project.Compilation is not CSharpCompilation compilation)
+        if (WolverineFacts.InputTypeOf(handler, project) is not { } inputType || project.Compilation is not CSharpCompilation compilation)
         {
             return false;
         }
 
-        var conversion = compilation.ClassifyConversion(MessageTypeOf(handler.Parameters[0].Type), messageType);
+        var conversion = compilation.ClassifyConversion(inputType, messageType);
         return conversion.IsIdentity || (conversion.IsImplicit && (conversion.IsReference || conversion.IsBoxing));
     }
 

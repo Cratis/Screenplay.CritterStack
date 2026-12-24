@@ -11,7 +11,15 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 internal static partial class WolverinePolicyDiscovery
 {
     static IEnumerable<(AttributeData Attribute, ISymbol DeclaredOn)> HandlerMiddlewareAttributes(IMethodSymbol handler) =>
-        MiddlewareAttributes(handler.ContainingType).Concat(MiddlewareAttributes(handler));
+        MessageTypeMiddlewareAttributes(handler)
+            .Concat(MiddlewareAttributes(handler.ContainingType))
+            .Concat(MiddlewareAttributes(handler));
+
+    // A handler chain also reads the attributes of its message type; an HTTP chain does not read its request type's.
+    static IEnumerable<(AttributeData Attribute, ISymbol DeclaredOn)> MessageTypeMiddlewareAttributes(IMethodSymbol handler) =>
+        !WolverineFacts.IsHttpEndpoint(handler) && handler.Parameters is [var message, ..]
+            ? MiddlewareAttributes(MessageTypeOf(message.Type))
+            : [];
 
     // Wolverine reads these with GetCustomAttributes, which includes derived attributes, base classes and overridden methods.
     static IEnumerable<(AttributeData Attribute, ISymbol DeclaredOn)> MiddlewareAttributes(ISymbol owner)

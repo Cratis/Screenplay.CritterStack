@@ -83,7 +83,7 @@ internal static partial class WolverineFacts
             OutgoingMessages = automationOutgoingMessages,
             BusConsequences = busConsequences
         };
-        if (!HasReadModelHandlerConsequences(scope, method, HasAutomationConsequences(automation)))
+        if (!HasReadModelHandlerConsequences(scope, method, HasAutomationConsequences(automation) || ValidationPublishes(scope, method)))
         {
             var handlerSubject = MethodSubject(scope.Project, method, "handler");
             AddHandlerChainConfigurationDiagnostics(scope, handlerSubject, method);
@@ -93,6 +93,9 @@ internal static partial class WolverineFacts
 
         AnalyzeAutomation(scope, automation, validationAuthorization);
     }
+
+    static bool ValidationPublishes(WolverineFactScope scope, IMethodSymbol method) =>
+        ValidationStagesFor(scope, method).Any(_ => WolverineBusConsequences.Discover(_.Method, scope.Project).Count > 0);
 
     static bool HasAutomationConsequences(AutomationHandler handler) =>
         handler.Batched ||

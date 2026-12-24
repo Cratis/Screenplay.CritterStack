@@ -63,6 +63,30 @@ internal static partial class WolverineCompoundStages
              string.Equals(_.Name, "ValidateAsync", StringComparison.Ordinal)) &&
             MatchesValidationParameters(handler, _))];
 
+    /// <summary>
+    /// Gets the validation methods Wolverine runs for an entry point, from its own type and its middleware.
+    /// </summary>
+    /// <param name="handler">The entry point method.</param>
+    /// <param name="source">The project and middleware registrations.</param>
+    /// <param name="isHttpEndpoint">Whether the entry point is an HTTP endpoint.</param>
+    /// <returns>The validation methods as before stages, carrying the registration source of middleware.</returns>
+    public static IEnumerable<WolverineCompoundStage> ValidationStagesFor(
+        IMethodSymbol handler,
+        WolverineCompoundStageSource source,
+        bool isHttpEndpoint)
+    {
+        var project = source.Project;
+        var middleware = WolverinePolicyDiscovery.MiddlewareFor(handler, project, source.MiddlewareRegistrations, isHttpEndpoint)
+            .SelectMany(application => CandidateMethods(application.Type, project)
+                .Where(IsValidationMethod)
+                .Select(method => new WolverineCompoundStage(method, "before", application.Source))
+                .Where(stage => IsCalled(application, stage, [], handler, project)));
+        return ValidationMethodsFor(handler, project)
+            .Select(method => new WolverineCompoundStage(method, "before"))
+            .Concat(middleware)
+            .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default);
+    }
+
     public static IReadOnlyList<WolverineCompoundStage> StagesFor(
         IMethodSymbol handler,
         ITypeSymbol requestType,
@@ -112,10 +136,14 @@ internal static partial class WolverineCompoundStages
             return true;
         }
 
-        var befores = IsFinally(stage.Method) ? candidates.Where(_ => _beforeStageKinds.Contains(_.StageKind)).ToArray() : [];
-        return befores.Length > 0 ? befores.Any(TakesMessage) : TakesMessage(stage);
+        // Validate is not a compound stage here, but Wolverine counts it as a before method.
+        var befores = IsFinally(stage.Method)
+            ? candidates.Where(_ => _beforeStageKinds.Contains(_.StageKind)).Select(_ => _.Method)
+                .Concat(CandidateMethods(application.Type, project).Where(IsValidationMethod)).ToArray()
+            : [];
+        return befores.Length > 0 ? befores.Any(TakesMessage) : TakesMessage(stage.Method);
 
-        bool TakesMessage(WolverineCompoundStage candidate) => candidate.Method.Parameters is [var first, ..] &&
+        bool TakesMessage(IMethodSymbol candidate) => candidate.Parameters is [var first, ..] &&
             WolverinePolicyDiscovery.HandlesMessagesOf(handler, WolverinePolicyDiscovery.MessageTypeOf(first.Type), project);
     }
 
