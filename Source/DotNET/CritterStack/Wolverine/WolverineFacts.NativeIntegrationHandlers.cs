@@ -58,13 +58,16 @@ internal static partial class WolverineFacts
         }
     }
 
+    static bool HasUnprovedPipeline(WolverineFactScope scope, IMethodSymbol method, INamedTypeSymbol requestType) =>
+        HasUnprovedIntegrationStages(scope, method, requestType) ||
+        WolverinePolicyDiscovery.HasUnresolvedHandlerMiddleware(method, scope.Project, scope.MiddlewareRegistrations);
+
     static bool UsesDefaultMartenStore(WolverineFactScope scope, IMethodSymbol method, BackendOwnership defaultOwnership) =>
         defaultOwnership.CanEmit && (scope.Resolver?.ForMethod(scope.Project, method) ?? BackendOwnership.Legacy) == defaultOwnership;
 
     static bool HasIntegrationAggregateProof(WolverineFactScope scope, StateChangeShape shape, IParameterSymbol request, INamedTypeSymbol requestType)
     {
-        if (HasUnprovedAggregateEffects(scope, shape) || HasUnprovedIntegrationStages(scope, shape.Method, requestType) ||
-            WolverinePolicyDiscovery.HasUnresolvedHandlerMiddleware(shape.Method, scope.Project, scope.MiddlewareRegistrations))
+        if (HasUnprovedAggregateEffects(scope, shape) || HasUnprovedPipeline(scope, shape.Method, requestType))
         {
             return false;
         }
