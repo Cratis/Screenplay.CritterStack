@@ -70,6 +70,7 @@ internal static partial class WolverineFacts
             {
                 var defaultOwnership = stores.HasExplicitScopes ? stores.Default() : BackendOwnership.Legacy;
                 EmitIntegrationHandlers(scope, discovery.Policy, validation, defaultOwnership);
+                EmitIntegrationEndpoints(scope, context, discovery.Policy, validation, defaultOwnership);
             }
         }
 
@@ -135,6 +136,22 @@ internal static partial class WolverineFacts
             return;
         }
 
+        EmitEndpointCommand(owned, scope, context, command, stages, validation, supported, deletesDocuments, handledCommands);
+    }
+
+    // Emits a described endpoint. The legacy scope described it; the owned scope is used as soon as it has persistence effects.
+    static void EmitEndpointCommand(
+        WolverineFactScope owned,
+        WolverineFactScope scope,
+        DotNetAnalysisContext context,
+        EndpointCommand command,
+        IReadOnlyList<WolverineCompoundStage> stages,
+        WolverineValidationAuthorizationDiscoveryResult validation,
+        bool supported,
+        bool deletesDocuments,
+        HashSet<ArtifactKey> handledCommands)
+    {
+        var endpoint = command.Endpoint;
         if (deletesDocuments || !HasNoPersistenceEffects(command.Shape, scope.Project))
         {
             scope = owned;
@@ -214,7 +231,8 @@ internal static partial class WolverineFacts
     static GenerationDiagnostic NativeHttpCommandOmitted(WolverineFactScope scope, HttpEndpoint endpoint, string reason) => NativeOmitted(
         $"HTTP {endpoint.Verb} endpoint '{endpoint.Method.ContainingType.Name}.{endpoint.Method.Name}' {reason}",
         MethodEvidence(endpoint.Method, scope.Project, scope.Adapter, EvidenceStrength.Exact, "Wolverine HTTP endpoint").Source,
-        MethodSubject(scope.Project, endpoint.Method, "command"));
+        MethodSubject(scope.Project, endpoint.Method, "command"),
+        HasMartenAggregateWorkflow(endpoint.Method, scope.Project));
 
     static ArtifactDeclarationFact NativeCommandDeclaration(WolverineFactScope scope, ArtifactKey key, string name, Evidence evidence) => new()
     {

@@ -138,18 +138,32 @@ internal static partial class WolverineFacts
         (IsReadModelParameter(parameter, project) && parameter.Type is not INamedTypeSymbol { TypeKind: not TypeKind.Error });
 
     static bool IsSupportedMartenAggregateAttribute(ISymbol symbol, AttributeData attribute, DotNetProjectCompilation project) =>
-        symbol is IParameterSymbol
+        symbol is IParameterSymbol parameter
             ? IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
-              IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project)
+              IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project) ||
+              (parameter.ContainingSymbol is IMethodSymbol method && IsHttpEndpoint(method) &&
+                  IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineHttpAggregateAttribute, project))
             : IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project);
 
-    static void ReportUnprovedIntegrationHandler(WolverineFactScope scope, IMethodSymbol method) => scope.Diagnostics.Add(new()
+    static void ReportUnprovedIntegrationHandler(WolverineFactScope scope, IMethodSymbol method) => ReportIntegrationOmission(
+        scope,
+        method,
+        $"Message handler '{DotNetMethodIdentity.DisplayName(method)}' is not emitted because the Wolverine-Marten adapter could not prove its complete aggregate workflow",
+        "handler",
+        "Wolverine-Marten message handler");
+
+    static void ReportIntegrationOmission(
+        WolverineFactScope scope,
+        IMethodSymbol method,
+        string message,
+        string subjectKind,
+        string explanation) => scope.Diagnostics.Add(new()
     {
         Code = WolverineDiagnosticCodes.IntegrationEntryPointOmitted,
         Severity = GenerationDiagnosticSeverity.Warning,
         Outcome = GenerationDiagnosticOutcome.Unsupported,
-        Message = $"Message handler '{DotNetMethodIdentity.DisplayName(method)}' is not emitted because the Wolverine-Marten adapter could not prove its complete aggregate workflow",
-        Source = MethodEvidence(method, scope.Project, scope.Adapter, EvidenceStrength.Exact, "Wolverine-Marten message handler").Source,
-        Subject = MethodSubject(scope.Project, method, "handler")
+        Message = message,
+        Source = MethodEvidence(method, scope.Project, scope.Adapter, EvidenceStrength.Exact, explanation).Source,
+        Subject = MethodSubject(scope.Project, method, subjectKind)
     });
 }
