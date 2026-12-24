@@ -190,8 +190,7 @@ internal static partial class WolverineFacts
             }
 
             if (WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineOutgoingMessages) ||
-                named.AllInterfaces.Any(_ => DotNetSubjectIds.MetadataName(_) is
-                    WellKnownTypes.WolverineReturnType or WellKnownTypes.WolverineLegacyReturnType))
+                named.AllInterfaces.Any(IsReturnTypeContract))
             {
                 return false;
             }
@@ -203,6 +202,10 @@ internal static partial class WolverineFacts
             (type is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Object }] } stream &&
                 DotNetSubjectIds.MetadataName(stream.OriginalDefinition) == "System.Collections.Generic.IAsyncEnumerable`1");
     }
+
+    static bool IsReturnTypeContract(INamedTypeSymbol type) =>
+        string.Equals(DotNetSubjectIds.MetadataName(type), WellKnownTypes.WolverineReturnType, StringComparison.Ordinal) ||
+        string.Equals(DotNetSubjectIds.MetadataName(type), WellKnownTypes.WolverineLegacyReturnType, StringComparison.Ordinal);
 
     static bool HasExactDeciderState(
         IParameterSymbol aggregate,
