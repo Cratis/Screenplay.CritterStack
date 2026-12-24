@@ -42,7 +42,7 @@ public class when_an_unselected_stage_returns_unread_messages : given.an_unread_
 
     static (string Path, string Source) Case(string name, string signature, string value, string middlewareStage = "", string finallyMethod = "")
     {
-        var builder = """
+        const string Builder = """
             static Wolverine.OutgoingMessages Build()
             {
                 var messages = new Wolverine.OutgoingMessages();
@@ -50,11 +50,11 @@ public class when_an_unselected_stage_returns_unread_messages : given.an_unread_
                 return messages;
             }
             """;
-        var stage = middlewareStage.Length == 0 ? $"{signature} => {value};\n{builder}" : string.Empty;
+        var stage = middlewareStage.Length == 0 ? $"{signature} => {value};\n{Builder}" : string.Empty;
         var attribute = middlewareStage.Length == 0 ? string.Empty : "[Wolverine.Attributes.Middleware(typeof(Audit))]";
         var middleware = middlewareStage.Length == 0
             ? string.Empty
-            : $"public sealed class Audit {{ public static Wolverine.OutgoingMessages {middlewareStage}() => {value}; {finallyMethod} {builder} }}";
+            : $"public sealed class Audit {{ public static Wolverine.OutgoingMessages {middlewareStage}() => {value}; {finallyMethod} {Builder} }}";
         return (
             $"Unread/{name}.cs",
             $$"""
