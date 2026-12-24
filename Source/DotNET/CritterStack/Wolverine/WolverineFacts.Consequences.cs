@@ -10,6 +10,8 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
+    const string DelayedCascade = "delayed";
+
     static void AddDirectBusConsequences(
         MessageEmission emission,
         IMethodSymbol method,
@@ -116,7 +118,7 @@ internal static partial class WolverineFacts
                 consequence.MessageType,
                 RelationshipKind.Cascades,
                 $"wolverine:cascades:{emission.SourceSubject.Value}:{messageSubject.Value}",
-                consequence.Delayed ? "delayed" : "immediate");
+                consequence.Delayed ? DelayedCascade : "immediate");
 
             if (consequence.Delayed)
             {
@@ -336,8 +338,8 @@ internal static partial class WolverineFacts
     {
         var messageSubject = emission.Subjects.SubjectForType(emission.Project, messageType);
 
-        // The entry point or another stage may already send this message; the model relates the two once.
-        if (CascadeTargets(emission).Contains(messageSubject))
+        // The entry point or another stage may already send this message now; the model relates the two once.
+        if (UndelayedCascadeTargets(emission).Contains(messageSubject))
         {
             return;
         }
@@ -346,9 +348,9 @@ internal static partial class WolverineFacts
         AddMessageRelationship(emission, messageType, RelationshipKind.Cascades, relationshipId, $"stage:{stage.Method.Name}");
     }
 
-    static IEnumerable<SubjectId> CascadeTargets(MessageEmission emission) => emission.Facts.OfType<RelationshipFact>()
+    static IEnumerable<SubjectId> UndelayedCascadeTargets(MessageEmission emission) => emission.Facts.OfType<RelationshipFact>()
         .Select(fact => fact.Definition.Key)
-        .Where(key => key.Kind == RelationshipKind.Cascades && key.Source == emission.SourceSubject)
+        .Where(key => key.Kind == RelationshipKind.Cascades && key.Source == emission.SourceSubject && key.Discriminator != DelayedCascade)
         .Select(key => key.Target);
 
     static void AddHandlerChainConfigurationDiagnostics(
