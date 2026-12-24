@@ -40,7 +40,7 @@ internal static partial class WolverineCompoundStages
         var selected = SelectedStages(handler.ContainingType, isHttpEndpoint)
             .Concat(middleware.SelectMany(application =>
             {
-                var candidates = SelectedStages(application.Type, isHttpEndpoint).ToArray();
+                var candidates = SelectedStages(application.Type, ScopeFor(application, isHttpEndpoint)).ToArray();
                 return candidates.Where(stage => IsCalled(application, stage, candidates, handler, scope.Project));
             }))
             .Where(stage => !SymbolEqualityComparer.Default.Equals(stage.Method, handler))
@@ -59,7 +59,7 @@ internal static partial class WolverineCompoundStages
     internal static bool IsValidationMethod(IMethodSymbol method) => _validationMethodNames.Contains(method.Name);
 
     // Wolverine selects by convention and scope on public methods, including inherited instance methods.
-    static IEnumerable<WolverineCompoundStage> SelectedStages(INamedTypeSymbol type, bool isHttpEndpoint) =>
+    static IEnumerable<WolverineCompoundStage> SelectedStages(INamedTypeSymbol type, bool? isHttpEndpoint) =>
         PublicMethods(type)
             .Select(method => (Method: method, Kind: SelectedStageKind(method, isHttpEndpoint)))
             .Where(_ => _.Kind is not null)
@@ -67,8 +67,8 @@ internal static partial class WolverineCompoundStages
 
     // Wolverine wraps the before methods of middleware with any finally method in try/finally, and then
     // does not capture the outgoing messages they return.
-    static bool HasFinallyMethod(INamedTypeSymbol type, bool isHttpEndpoint) =>
-        PublicMethods(type).Any(method => IsInScope(method, isHttpEndpoint) &&
+    static bool HasFinallyMethod(WolverineMiddlewareApplication application, bool isHttpEndpoint) =>
+        PublicMethods(application.Type).Any(method => IsInScope(method, ScopeFor(application, isHttpEndpoint)) &&
             (_finallyMethodNames.Contains(method.Name) ||
              StageAttributes(method).Any(attribute => HasStageAttribute(attribute, WellKnownTypes.WolverineFinallyAttribute))));
 
@@ -92,7 +92,7 @@ internal static partial class WolverineCompoundStages
         method is { DeclaredAccessibility: Accessibility.Public, MethodKind: MethodKind.Ordinary } &&
         (declaredHere || !method.IsStatic) && !WolverineFacts.IsIgnoredMethod(method);
 
-    static string? SelectedStageKind(IMethodSymbol method, bool isHttpEndpoint)
+    static string? SelectedStageKind(IMethodSymbol method, bool? isHttpEndpoint)
     {
         var attributes = StageAttributes(method).ToArray();
         if (!IsInScope(method, isHttpEndpoint))
@@ -110,8 +110,16 @@ internal static partial class WolverineCompoundStages
             _nonFailureStageAttributes.FirstOrDefault(stage => attributes.Any(attribute => HasStageAttribute(attribute, stage.Name))).Kind;
     }
 
-    static bool IsInScope(IMethodSymbol method, bool isHttpEndpoint) =>
-        StageAttributes(method).FirstOrDefault() is not { } attribute || WolverinePolicyDiscovery.AppliesTo(attribute, isHttpEndpoint);
+    // Wolverine builds registered middleware without a chain, so MiddlewareScoping on its methods is ignored.
+    // A null chain kind stands for that. [Middleware] and an entry point's own methods keep their scope.
+    static bool? ScopeFor(WolverineMiddlewareApplication application, bool isHttpEndpoint) =>
+        application.IsRegistered ? null : isHttpEndpoint;
+
+    static bool MatchesScope(AttributeData attribute, bool? isHttpEndpoint) =>
+        isHttpEndpoint is not { } chain || WolverinePolicyDiscovery.AppliesTo(attribute, chain);
+
+    static bool IsInScope(IMethodSymbol method, bool? isHttpEndpoint) =>
+        StageAttributes(method).FirstOrDefault() is not { } attribute || MatchesScope(attribute, isHttpEndpoint);
 
     static bool HasStageAttribute(AttributeData attribute, string name) =>
         attribute.AttributeClass is { } type && DotNetSymbols.IsOrInheritsFrom(type, name);
