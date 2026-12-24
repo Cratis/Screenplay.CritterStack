@@ -30,6 +30,15 @@ internal static partial class WolverinePolicyDiscovery
         return applications;
     }
 
+    // MiddlewareFor drops unresolved middleware, which may still run on a message handler unless it is limited to other chains.
+    public static bool HasUnresolvedHandlerMiddleware(
+        IMethodSymbol handler,
+        DotNetProjectCompilation project,
+        WolverineMiddlewareRegistrations registrations) =>
+        registrations.Unresolved.Any(registration => !registration.IsHttpEndpoint) ||
+        MiddlewareAttributes(handler.ContainingType).Concat(MiddlewareAttributes(handler))
+            .Any(attribute => AppliesTo(attribute, isHttpEndpoint: false) && !HasResolvedMiddlewareTypes(attribute, project));
+
     public static bool AppliesTo(AttributeData attribute, bool isHttpEndpoint)
     {
         var namedScoping = attribute.NamedArguments.FirstOrDefault(_ => _.Key == "Scoping");

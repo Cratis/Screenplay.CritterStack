@@ -206,4 +206,9 @@ public static class WolverineDiagnosticCodes
     /// A Wolverine handler, endpoint or saga role is inherited from a base class and is not represented.
     /// </summary>
     public const string InheritedHandlerOmitted = "WOLVERINE0039";
+
+    /// <summary>
+    /// A Wolverine-Marten aggregate handler could not be represented in full.
+    /// </summary>
+    public const string IntegrationEntryPointOmitted = "WOLVERINE0040";
 }

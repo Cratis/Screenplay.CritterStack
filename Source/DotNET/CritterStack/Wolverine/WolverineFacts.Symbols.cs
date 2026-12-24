@@ -31,14 +31,16 @@ internal static partial class WolverineFacts
         return false;
     }
 
-    static bool IsIgnored(ISymbol symbol) =>
-        symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type));
-
-    static bool PassesOnIgnore(ISymbol symbol) =>
-        symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type) && IsInheritedAttribute(type));
+    internal static string NativeEffectId(AdapterIdentity adapter, string id)
+    {
+        const string legacyPrefix = "wolverine:";
+        return adapter.Id == WolverineMartenScreenplayAdapter.AdapterId && id.StartsWith(legacyPrefix, StringComparison.Ordinal)
+            ? $"{adapter.Id}:{id[legacyPrefix.Length..]}"
+            : id;
+    }
 
     // An attribute is inherited unless the closest usage declaration says otherwise.
-    static bool IsInheritedAttribute(INamedTypeSymbol type)
+    internal static bool IsInheritedAttribute(INamedTypeSymbol type)
     {
         for (var current = type; current is not null; current = current.BaseType)
         {
@@ -50,6 +52,12 @@ internal static partial class WolverineFacts
 
         return true;
     }
+
+    static bool IsIgnored(ISymbol symbol) =>
+        symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type));
+
+    static bool PassesOnIgnore(ISymbol symbol) =>
+        symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type) && IsInheritedAttribute(type));
 
     static bool IsPublicSourceType(INamedTypeSymbol type, DotNetProjectCompilation project) =>
         type.DeclaredAccessibility == Accessibility.Public && type.Locations.Any(_ => IsAuthoredSourceLocation(_, project));
@@ -152,7 +160,7 @@ internal static partial class WolverineFacts
 
     static RelationshipFact Relationship(WolverineRelationshipFact relationship) => new()
     {
-        Id = new FactId { Value = BackendOccurrenceKeys.RelationshipId(relationship.Id, relationship.SourceScope, relationship.TargetScope) },
+        Id = new FactId { Value = BackendOccurrenceKeys.RelationshipId(NativeEffectId(relationship.Evidence.Adapter, relationship.Id), relationship.SourceScope, relationship.TargetScope) },
         Subject = relationship.Source,
         Definition = new RelationshipDefinition
         {

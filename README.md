@@ -61,6 +61,16 @@ var generator = new CritterStackScreenplayGenerator(
 var result = generator.Generate(projects, options);
 ```
 
+For Wolverine message handlers that use Marten's `[AggregateHandler]`, `[WriteAggregate]`, or `[ReadAggregate]`, add `WolverineMartenScreenplayAdapter` to the roster:
+
+```csharp
+var generator = new CritterStackScreenplayGenerator(
+    [new MartenScreenplayAdapter(), new WolverineScreenplayAdapter(), new WolverineMartenScreenplayAdapter()]);
+var result = generator.Generate(projects, options);
+```
+
+`WOLVERINE0033` identifies the owning adapter for these handlers. `WOLVERINE0040` means the integration adapter found a handler but could not prove its complete aggregate workflow. See [Independent adapters and the combined adapter](Documentation/goals.md#independent-adapters-and-the-combined-adapter) for the remaining differences.
+
 `WolverineScreenplayAdapter` requires Screenplay.Generation 0.45.2 or later. For a Wolverine application whose handlers are discovered only by convention, select the host project with `UseWolverine` along with its handler libraries. Convention-only handlers do not establish Wolverine use by themselves.
 
 For an explicit roster containing described adapters and no combined `CritterStackScreenplayAdapter`, the facade uses `DotNetAdapterRegistration.For` for described adapters and `ForLegacy` only for legacy participants. The shared runner rejects duplicate adapter IDs before probing or analyzing those registrations, even when their versions differ, while unrelated registrations can still run. The generated result retains the admitted snapshot in `AdapterRun`; reversing the roster does not resolve conflicts or choose a winner. Each generation run creates fresh admission state.

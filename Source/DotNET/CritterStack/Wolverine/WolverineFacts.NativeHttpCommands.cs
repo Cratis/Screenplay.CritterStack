@@ -19,11 +19,13 @@ internal static partial class WolverineFacts
     /// <param name="context">The analysis context.</param>
     /// <param name="options">The adapter options.</param>
     /// <param name="adapter">The producing adapter identity.</param>
+    /// <param name="owner">The entry-point owner to emit for.</param>
     /// <returns>The native contribution, including derived source placement.</returns>
     internal static AdapterContribution EmitNative(
         DotNetAnalysisContext context,
         DotNetAdapterOptions options,
-        AdapterIdentity adapter)
+        AdapterIdentity adapter,
+        EntryPointOwner owner = EntryPointOwner.Wolverine)
     {
         var facts = new List<GenerationFact>();
         var diagnostics = new List<GenerationDiagnostic>();
@@ -32,7 +34,7 @@ internal static partial class WolverineFacts
         var subjects = new CritterStackSubjectResolver(hasSourceContext ? context : null, context);
 
         // Source observation only: the native Marten adapter owns the store facts and diagnostics.
-        var (_, ownership) = MartenStoreScopeDiscovery.DiscoverOwnership(context, adapter, subjects);
+        var (stores, ownership) = MartenStoreScopeDiscovery.DiscoverOwnership(context, adapter, subjects);
         foreach (var project in context.Projects)
         {
             if (project.Compilation.GetTypeByMetadataName(WellKnownTypes.WolverineOptions) is null)
@@ -43,9 +45,6 @@ internal static partial class WolverineFacts
             var registrations = WolverinePolicyDiscovery.DiscoverRegistrations(project);
             var discovery = WolverineHandlerDiscovery.Discover(project, subjects, registrations);
             var validation = WolverineValidationAuthorizationDiscovery.Discover(project, subjects);
-            diagnostics.AddRange(discovery.Diagnostics);
-            diagnostics.AddRange(validation.Diagnostics);
-            diagnostics.AddRange(WolverineEventForwardingDiscovery.Discover(project));
             var scope = new WolverineFactScope
             {
                 Project = project,
@@ -59,8 +58,19 @@ internal static partial class WolverineFacts
                 Placements = placements,
                 Diagnostics = diagnostics
             };
-            EmitNativeSagas(scope, context, discovery.Policy);
-            EmitNativeEntryPoints(scope, context, discovery.Policy, validation);
+            if (owner == EntryPointOwner.Wolverine)
+            {
+                diagnostics.AddRange(discovery.Diagnostics);
+                diagnostics.AddRange(validation.Diagnostics);
+                diagnostics.AddRange(WolverineEventForwardingDiscovery.Discover(project));
+                EmitNativeSagas(scope, context, discovery.Policy);
+                EmitNativeEntryPoints(scope, context, discovery.Policy, validation);
+            }
+            else
+            {
+                var defaultOwnership = stores.HasExplicitScopes ? stores.Default() : BackendOwnership.Legacy;
+                EmitIntegrationHandlers(scope, discovery.Policy, validation, defaultOwnership);
+            }
         }
 
         diagnostics.AddRange(subjects.Diagnostics);
@@ -194,7 +204,7 @@ internal static partial class WolverineFacts
     }
 
     static bool IsSupportedEndpointCommand(WolverineFactScope scope, EndpointCommand command) =>
-        !HasUnsupportedPersistence(scope, command.Shape, RequestParameter(command.Endpoint.Method, scope.Project), command.Endpoint) &&
+        ClassifyPersistence(scope, command.Shape, RequestParameter(command.Endpoint.Method, scope.Project), command.Endpoint) == EntryPointOwner.Wolverine &&
         command.Shape.ReturnConsequences.All(_ => _.Kind is WolverineReturnConsequenceKind.HttpResponse
             or WolverineReturnConsequenceKind.Cascade
             or WolverineReturnConsequenceKind.OutgoingMessages
