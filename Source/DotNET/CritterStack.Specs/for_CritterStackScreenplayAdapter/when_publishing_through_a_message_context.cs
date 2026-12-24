@@ -26,7 +26,7 @@ public class when_publishing_through_a_message_context : given.a_wolverine_attri
     [Fact] void should_compile() => _project.Compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(_ => _.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
 
     [Fact]
-    void should_cascade_the_published_messages() => _result.Facts.OfType<RelationshipFact>()
+    void should_publish_the_sent_messages() => _result.Facts.OfType<RelationshipFact>()
         .Where(_ => _.Definition.Key.Kind == RelationshipKind.Publishes)
         .Select(_ => _.Definition.Key.Target.Value.Split('.')[^1])
         .Distinct()

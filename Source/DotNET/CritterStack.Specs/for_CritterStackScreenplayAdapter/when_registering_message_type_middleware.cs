@@ -16,6 +16,16 @@ public class when_registering_message_type_middleware : given.a_wolverine_attrib
         public record CommandNotice;
         public record MarkedNotice;
         public record NeverNotice;
+        public record Enveloped;
+        public record EnvelopedNotice;
+        [Wolverine.Attributes.WolverineMessageWrapper] public class Wrapper<T>;
+        public static class WrappedHandler { public static void Handle(Wrapper<Enveloped> message) { } }
+        public static class EnvelopedAudit { public static EnvelopedNotice Before(Enveloped message) => new(); }
+        public sealed class UnmatchedBeforeAudit
+        {
+            public static void Before(Marked message) { }
+            public static NeverNotice Finally(Command message) => new();
+        }
         public static class SpecialHandler { public static void Handle(Special message) { } }
         public static class MarkedHandler { public static void Handle(Marked message) { } }
         public static class OtherHandler { public static void Handle(Other message) { } }
@@ -32,6 +42,8 @@ public class when_registering_message_type_middleware : given.a_wolverine_attrib
                 options.Policies.ForMessagesOfType<Command>().AddMiddleware(typeof(CommandAudit));
                 var audited = options.Policies.ForMessagesOfType<IAudited>();
                 audited.AddMiddleware<MarkedAudit>();
+                options.Policies.ForMessagesOfType<Enveloped>().AddMiddleware(typeof(EnvelopedAudit));
+                options.Policies.ForMessagesOfType<Command>().AddMiddleware<UnmatchedBeforeAudit>();
             }
         }
         """;
@@ -50,7 +62,7 @@ public class when_registering_message_type_middleware : given.a_wolverine_attrib
         .Where(_ => _.Definition.Key.Kind == RelationshipKind.Cascades)
         .Select(_ => _.Definition.Key.Target.Value.Split('.')[^1])
         .Order(StringComparer.Ordinal)
-        .ShouldContainOnly("CommandNotice", "MarkedNotice");
+        .ShouldContainOnly("CommandNotice", "EnvelopedNotice", "MarkedNotice");
 
-    [Fact] void should_report_each_applied_stage_once() => _result.Diagnostics.Count(_ => _.Code == "WOLVERINE0020").ShouldEqual(2);
+    [Fact] void should_report_each_applied_stage_once() => _result.Diagnostics.Count(_ => _.Code == "WOLVERINE0020").ShouldEqual(3);
 }

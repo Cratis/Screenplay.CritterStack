@@ -77,6 +77,8 @@ public class a_wolverine_attribute_middleware_application : Specification
             {
                 public MiddlewareScoping Scoping { get; set; }
             }
+            [System.AttributeUsage(System.AttributeTargets.Class)]
+            public class WolverineMessageWrapperAttribute : System.Attribute;
             [System.AttributeUsage(System.AttributeTargets.Method)]
             public class AlwaysPublishResponseAttribute : System.Attribute;
             [System.AttributeUsage(System.AttributeTargets.Class)]

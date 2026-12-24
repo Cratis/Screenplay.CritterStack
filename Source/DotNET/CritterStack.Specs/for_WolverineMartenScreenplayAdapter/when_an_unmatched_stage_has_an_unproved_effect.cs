@@ -80,7 +80,10 @@ public class when_an_unmatched_stage_has_an_unproved_effect : a_marten_aggregate
         ("unreadable middleware for a base message type", "", "", "public static class Setup { public static void Configure(Wolverine.WolverineOptions options) => options.Policies.ForMessagesOfType<object>().AddMiddleware<External.Audit>(); }", ""),
         ("attribute on a base class", "", ": StageBase", $"{ArchivingAudit} [Wolverine.Attributes.Middleware(typeof(Audit))] public abstract class StageBase;", ""),
         ("derived attribute", "", "", $"{ArchivingAudit} {DerivedAttribute}", "[Audited]"),
-        ("derived attribute choosing types at runtime", "", "", $"{AuthoredAudit} public sealed class AuditedAttribute(params System.Type[] types) : Wolverine.Attributes.MiddlewareAttribute(types);", "[Audited(typeof(Audit))]")
+        ("derived attribute choosing types at runtime", "", "", $"{AuthoredAudit} public sealed class AuditedAttribute(params System.Type[] types) : Wolverine.Attributes.MiddlewareAttribute(types);", "[Audited(typeof(Audit))]"),
+        ("derived attribute chaining to another constructor", "", "", $"{AuthoredAudit} public sealed class Other; public sealed class AuditedAttribute : Wolverine.Attributes.MiddlewareAttribute {{ public AuditedAttribute() : this(typeof(Audit)) {{ }} AuditedAttribute(System.Type type) : base(type, typeof(Other)) {{ }} }}", "[Audited]"),
+        ("derived attribute with an unrelated enum argument", "", "", $"{AuthoredAudit} public enum Level {{ Min, Low, Max }} public sealed class AuditedAttribute(Level level) : Wolverine.Attributes.MiddlewareAttribute(typeof(Audit));", "[Audited(Level.Max)]"),
+        ("middleware for an open message type", "", "", $"{AuthoredAudit} public static class Setup {{ public static void Configure<T>(Wolverine.WolverineOptions options) => options.Policies.ForMessagesOfType<T>().AddMiddleware<Audit>(); }}", "")
     ];
 
     (string Scenario, DotNetProjectCompilation Project)[] _projects = null!;

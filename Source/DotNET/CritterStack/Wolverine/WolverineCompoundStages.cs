@@ -99,7 +99,7 @@ internal static partial class WolverineCompoundStages
         method.Parameters.FirstOrDefault(_ => IsException(_.Type));
 
     // Under a message type policy Wolverine calls a method only when the message can be its first parameter. Failure
-    // stages are exempt, and a matching before method brings every finally method with it.
+    // stages are exempt. With before methods, finally methods follow a matching one and are otherwise skipped.
     static bool IsCalled(
         WolverineMiddlewareApplication application,
         WolverineCompoundStage stage,
@@ -107,8 +107,13 @@ internal static partial class WolverineCompoundStages
         IMethodSymbol handler,
         DotNetProjectCompilation project)
     {
-        return !application.MatchByMessageType || stage.IsFailurePath || TakesMessage(stage) ||
-            (IsFinally(stage.Method) && candidates.Any(_ => _beforeStageKinds.Contains(_.StageKind) && TakesMessage(_)));
+        if (!application.MatchByMessageType || stage.IsFailurePath)
+        {
+            return true;
+        }
+
+        var befores = IsFinally(stage.Method) ? candidates.Where(_ => _beforeStageKinds.Contains(_.StageKind)).ToArray() : [];
+        return befores.Length > 0 ? befores.Any(TakesMessage) : TakesMessage(stage);
 
         bool TakesMessage(WolverineCompoundStage candidate) => candidate.Method.Parameters is [var first, ..] &&
             WolverinePolicyDiscovery.HandlesMessagesOf(handler, WolverinePolicyDiscovery.MessageTypeOf(first.Type), project);

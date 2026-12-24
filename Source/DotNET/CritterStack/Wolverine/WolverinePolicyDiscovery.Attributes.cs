@@ -3,6 +3,7 @@
 
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
@@ -81,7 +82,8 @@ internal static partial class WolverinePolicyDiscovery
         var syntax = reference.GetSyntax();
         var arguments = syntax switch
         {
-            ConstructorDeclarationSyntax { Body.Statements.Count: 0, Initializer: { } initializer } => initializer.ArgumentList.Arguments,
+            ConstructorDeclarationSyntax { Body.Statements.Count: 0, Initializer: { } initializer }
+                when initializer.IsKind(SyntaxKind.BaseConstructorInitializer) => initializer.ArgumentList.Arguments,
             TypeDeclarationSyntax { BaseList.Types: [PrimaryConstructorBaseTypeSyntax primary, ..] } => primary.ArgumentList.Arguments,
             _ => default
         };

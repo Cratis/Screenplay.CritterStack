@@ -13,6 +13,15 @@ public class when_inheriting_attribute_middleware : given.a_wolverine_attribute_
         public record FromDerivedAttribute;
         public record FromOverride;
         public record Unreadable;
+        public record Replaced;
+        public record ShadowedNotice;
+        public static class ShadowedAudit { public static ShadowedNotice Before() => new(); }
+        [System.AttributeUsage(System.AttributeTargets.Class)]
+        public class SingleAttribute() : MiddlewareAttribute(typeof(ShadowedAudit));
+        [Single]
+        public abstract class ShadowedBase;
+        [Single(Scoping = MiddlewareScoping.HttpEndpoints)]
+        public class ReplacedHandler : ShadowedBase { public static void Handle(Replaced message) { } }
         public record Ignored;
         public record BaseNotice;
         public record DerivedNotice;

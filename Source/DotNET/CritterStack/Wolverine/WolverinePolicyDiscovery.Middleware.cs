@@ -63,7 +63,7 @@ internal static partial class WolverinePolicyDiscovery
         var namedScoping = attribute.NamedArguments.FirstOrDefault(_ => _.Key == "Scoping");
         var scoping = namedScoping.Key is not null
             ? namedScoping.Value
-            : attribute.ConstructorArguments.FirstOrDefault(_ => _.Type?.TypeKind == TypeKind.Enum);
+            : attribute.ConstructorArguments.FirstOrDefault(IsMiddlewareScoping);
         return scoping.Value switch
         {
             null or 0 => true,
@@ -76,6 +76,9 @@ internal static partial class WolverinePolicyDiscovery
 
     public static WolverineMiddlewareRegistrations DiscoverRegistrations(DotNetProjectCompilation project) =>
         new(Registrations(project));
+
+    static bool IsMiddlewareScoping(TypedConstant value) =>
+        value.Type is INamedTypeSymbol type && DotNetSubjectIds.MetadataName(type) == WellKnownTypes.WolverineMiddlewareScoping;
 
     static IEnumerable<WolverineMiddlewareRegistration> Registrations(DotNetProjectCompilation project)
     {
