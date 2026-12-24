@@ -13,43 +13,45 @@ internal static partial class WolverineFacts
     // The chain's input type: a message handler's first parameter, or an HTTP endpoint's request body, else its complex query type.
     internal static ITypeSymbol? InputTypeOf(IMethodSymbol method, DotNetProjectCompilation project)
     {
-        if (EndpointFor(method) is not { } endpoint)
+        if (EndpointFor(method) is { } endpoint)
         {
-            return method.Parameters is [var message, ..] ? WolverinePolicyDiscovery.MessageTypeOf(message.Type) : null;
+            return EndpointInputType(endpoint, project);
         }
 
-        ITypeSymbol? requestType = null;
-        ITypeSymbol? queryType = null;
-        foreach (var parameter in method.Parameters)
-        {
-            if (HasAttributeNamed(parameter, "FromFormAttribute") || HasAttributeNamed(parameter, "AsParametersAttribute"))
-            {
-                requestType = MessageElementType(parameter.Type) is null ? requestType : parameter.Type;
-            }
-            else if (HasAttributeNamed(parameter, "FromQueryAttribute"))
-            {
-                queryType = MessageElementType(parameter.Type) is null ? queryType : parameter.Type;
-            }
-            else if (requestType is null && IsRequestBody(endpoint, parameter, project))
-            {
-                requestType = parameter.Type;
-            }
-        }
-
-        return requestType ?? queryType;
+        return method.Parameters is [var message, ..] ? WolverinePolicyDiscovery.MessageTypeOf(message.Type) : null;
     }
+
+    static ITypeSymbol? EndpointInputType(HttpEndpoint endpoint, DotNetProjectCompilation project)
+    {
+        var parameters = endpoint.Method.Parameters;
+        var boundAsRequest = parameters.LastOrDefault(_ => IsBoundAsRequest(_) && MessageElementType(_.Type) is not null);
+        var requestType = boundAsRequest ?? parameters.FirstOrDefault(_ => IsRequestBody(endpoint, _, project));
+        var queryType = parameters.LastOrDefault(_ => HasAttributeNamed(_, "FromQueryAttribute") && MessageElementType(_.Type) is not null);
+        return (requestType ?? queryType)?.Type;
+    }
+
+    static bool IsBoundAsRequest(IParameterSymbol parameter) =>
+        HasAttributeNamed(parameter, "FromFormAttribute") || HasAttributeNamed(parameter, "AsParametersAttribute");
 
     static bool IsRequestBody(HttpEndpoint endpoint, IParameterSymbol parameter, DotNetProjectCompilation project) =>
         endpoint.Verb != "GET" &&
+        !IsBoundElsewhere(endpoint, parameter) &&
         !parameter.Type.IsAbstract &&
         MessageElementType(parameter.Type) is not null &&
-        !IsInfrastructureParameter(parameter.Type) &&
-        !IsAggregateParameter(parameter) &&
-        !IsStateInputParameter(parameter, project) &&
-        !WolverineEventStreams.IsEventStream(parameter.Type) &&
-        !HasAttributeNamed(parameter, "NotBodyAttribute") &&
-        !HasAttributeNamed(parameter, "FromServicesAttribute") &&
-        endpoint.Route?.Contains($"{{{parameter.Name}}}", StringComparison.OrdinalIgnoreCase) != true;
+        !IsLoadedOrSupplied(parameter, project);
+
+    static bool IsBoundElsewhere(HttpEndpoint endpoint, IParameterSymbol parameter) =>
+        IsBoundAsRequest(parameter) ||
+        HasAttributeNamed(parameter, "FromQueryAttribute") ||
+        HasAttributeNamed(parameter, "NotBodyAttribute") ||
+        HasAttributeNamed(parameter, "FromServicesAttribute") ||
+        endpoint.Route?.Contains($"{{{parameter.Name}}}", StringComparison.OrdinalIgnoreCase) == true;
+
+    static bool IsLoadedOrSupplied(IParameterSymbol parameter, DotNetProjectCompilation project) =>
+        IsInfrastructureParameter(parameter.Type) ||
+        IsAggregateParameter(parameter) ||
+        IsStateInputParameter(parameter, project) ||
+        WolverineEventStreams.IsEventStream(parameter.Type);
 
     static bool HasAttributeNamed(IParameterSymbol parameter, string name) =>
         parameter.GetAttributes().Any(_ => _.AttributeClass?.Name == name);
