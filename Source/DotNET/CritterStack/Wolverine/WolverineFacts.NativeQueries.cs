@@ -40,7 +40,8 @@ internal static partial class WolverineFacts
             scope.Diagnostics.Add(NativeOmitted(
                 $"HTTP {endpoint.Verb} query endpoint '{method.ContainingType.Name}.{method.Name}' has persistence, state-input or Marten reads",
                 MethodEvidence(method, project, scope.Adapter, EvidenceStrength.Exact, "Wolverine HTTP endpoint").Source,
-                subject));
+                subject,
+                HasMartenAggregateWorkflow(method, project)));
             return;
         }
 

@@ -58,16 +58,16 @@ internal static partial class WolverineFacts
         }
     }
 
-    static bool HasUnprovedPipeline(WolverineFactScope scope, IMethodSymbol method, INamedTypeSymbol requestType) =>
-        HasUnprovedIntegrationStages(scope, method, requestType) ||
-        WolverinePolicyDiscovery.HasUnresolvedHandlerMiddleware(method, scope.Project, scope.MiddlewareRegistrations);
+    static bool HasUnprovedPipeline(WolverineFactScope scope, IMethodSymbol method, ITypeSymbol requestType, bool isHttpEndpoint) =>
+        HasUnprovedIntegrationStages(scope, method, requestType, isHttpEndpoint) ||
+        WolverinePolicyDiscovery.HasUnresolvedMiddleware(method, scope.Project, scope.MiddlewareRegistrations, isHttpEndpoint);
 
     static bool UsesDefaultMartenStore(WolverineFactScope scope, IMethodSymbol method, BackendOwnership defaultOwnership) =>
         defaultOwnership.CanEmit && (scope.Resolver?.ForMethod(scope.Project, method) ?? BackendOwnership.Legacy) == defaultOwnership;
 
     static bool HasIntegrationAggregateProof(WolverineFactScope scope, StateChangeShape shape, IParameterSymbol request, INamedTypeSymbol requestType)
     {
-        if (HasUnprovedAggregateEffects(scope, shape) || HasUnprovedPipeline(scope, shape.Method, requestType))
+        if (HasUnprovedAggregateEffects(scope, shape) || HasUnprovedPipeline(scope, shape.Method, requestType, isHttpEndpoint: false))
         {
             return false;
         }
@@ -78,13 +78,13 @@ internal static partial class WolverineFacts
             : shape.Method.Parameters.Any(parameter => HasExactNativeAttribute(parameter, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project));
     }
 
-    static bool HasUnprovedIntegrationStages(WolverineFactScope scope, IMethodSymbol method, INamedTypeSymbol requestType)
+    static bool HasUnprovedIntegrationStages(WolverineFactScope scope, IMethodSymbol method, ITypeSymbol requestType, bool isHttpEndpoint)
     {
         var validationStages = WolverineCompoundStages.ValidationMethodsFor(method, scope.Project)
             .Select(validation => new WolverineCompoundStage(validation, "before"));
-        var matchedStages = WolverineCompoundStages.StagesFor(method, requestType, scope).Concat(validationStages).ToArray();
+        var matchedStages = WolverineCompoundStages.StagesFor(method, requestType, scope, isHttpEndpoint).Concat(validationStages).ToArray();
         return matchedStages.Any(HasUnprovedConsequences) ||
-            WolverineCompoundStages.UnmatchedStagesFor(method, requestType, scope, matchedStages).Any(unmatched =>
+            WolverineCompoundStages.UnmatchedStagesFor(method, requestType, scope, matchedStages, isHttpEndpoint).Any(unmatched =>
                 unmatched.HasUnknownBinding || HasUnprovedConsequences(unmatched.Stage) || UnmatchedEffectsAreUnproved(unmatched.Stage.Method, method, scope.Project));
 
         bool HasUnprovedConsequences(WolverineCompoundStage stage) =>
@@ -138,18 +138,32 @@ internal static partial class WolverineFacts
         (IsReadModelParameter(parameter, project) && parameter.Type is not INamedTypeSymbol { TypeKind: not TypeKind.Error });
 
     static bool IsSupportedMartenAggregateAttribute(ISymbol symbol, AttributeData attribute, DotNetProjectCompilation project) =>
-        symbol is IParameterSymbol
+        symbol is IParameterSymbol parameter
             ? IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
-              IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project)
+              IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project) ||
+              (parameter.ContainingSymbol is IMethodSymbol method && IsHttpEndpoint(method) &&
+                  IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineHttpAggregateAttribute, project))
             : IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project);
 
-    static void ReportUnprovedIntegrationHandler(WolverineFactScope scope, IMethodSymbol method) => scope.Diagnostics.Add(new()
+    static void ReportUnprovedIntegrationHandler(WolverineFactScope scope, IMethodSymbol method) => ReportIntegrationOmission(
+        scope,
+        method,
+        $"Message handler '{DotNetMethodIdentity.DisplayName(method)}' is not emitted because the Wolverine-Marten adapter could not prove its complete aggregate workflow",
+        "handler",
+        "Wolverine-Marten message handler");
+
+    static void ReportIntegrationOmission(
+        WolverineFactScope scope,
+        IMethodSymbol method,
+        string message,
+        string subjectKind,
+        string explanation) => scope.Diagnostics.Add(new()
     {
         Code = WolverineDiagnosticCodes.IntegrationEntryPointOmitted,
         Severity = GenerationDiagnosticSeverity.Warning,
         Outcome = GenerationDiagnosticOutcome.Unsupported,
-        Message = $"Message handler '{DotNetMethodIdentity.DisplayName(method)}' is not emitted because the Wolverine-Marten adapter could not prove its complete aggregate workflow",
-        Source = MethodEvidence(method, scope.Project, scope.Adapter, EvidenceStrength.Exact, "Wolverine-Marten message handler").Source,
-        Subject = MethodSubject(scope.Project, method, "handler")
+        Message = message,
+        Source = MethodEvidence(method, scope.Project, scope.Adapter, EvidenceStrength.Exact, explanation).Source,
+        Subject = MethodSubject(scope.Project, method, subjectKind)
     });
 }

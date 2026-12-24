@@ -79,7 +79,7 @@ internal static partial class WolverineFacts
             shape.Method.Parameters.Any(parameter => HasUnsupportedBoundary(parameter, project)) ||
             HasUnprovedReturns(shape, project))
         {
-            return endpoint is null && HasMartenAggregateWorkflow(shape.Method, project)
+            return HasMartenAggregateWorkflow(shape.Method, project)
                 ? EntryPointOwner.Integration
                 : EntryPointOwner.Unproved;
         }
@@ -152,7 +152,7 @@ internal static partial class WolverineFacts
         bool isMartenAggregate = false)
     {
         if (shape.Aggregate is not { } aggregate || !IsAuthoredStateType(aggregate.Type, project) || shape.ReturnEvents.Count == 0 ||
-            shape.AppendDiscovery.HasDirectWrite)
+            shape.AppendDiscovery.HasDirectWrite || (isHttpEndpoint && CreatesEventCollection(shape.Method, project)))
         {
             return false;
         }
@@ -161,15 +161,51 @@ internal static partial class WolverineFacts
         var method = shape.Method;
         if (explicitState.Length > 0)
         {
-            var exactMartenState = isMartenAggregate && HasExactNativeAttribute(aggregate, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project);
+            var exactMartenState = isMartenAggregate &&
+                (HasExactNativeAttribute(aggregate, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
+                (isHttpEndpoint && HasExactNativeAttribute(aggregate, WellKnownTypes.WolverineHttpAggregateAttribute, project)));
             return HasExactDeciderState(aggregate, explicitState, project, exactMartenState) &&
                 (isHttpEndpoint || exactMartenState || HasNativeDeciderAttribute(method, project, isMartenAggregate));
         }
 
-        return !isHttpEndpoint && HasNativeDeciderAttribute(method, project, isMartenAggregate) &&
+        // Without a request an endpoint's [AggregateHandler] has no identity to load the stream by.
+        return (!isHttpEndpoint || (isMartenAggregate && request is not null)) &&
+            HasNativeDeciderAttribute(method, project, isMartenAggregate) &&
             IsEligibleDeciderState(aggregate, request, project) &&
             shape.Method.Parameters.Count(parameter => IsEligibleDeciderState(parameter, request, project)) == 1;
     }
+
+    // With such a value Wolverine appends only that collection, so no other returned value can be proved to be stored.
+    static bool CreatesEventCollection(IMethodSymbol method, DotNetProjectCompilation project) =>
+        WolverineReturnTypes.CreatedValues(method).Any(type => IsEventCollection(type, project));
+
+    static bool IsEventCollection(ITypeSymbol type, DotNetProjectCompilation project)
+    {
+        if (type is INamedTypeSymbol named)
+        {
+            if (WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineEvents) ||
+                WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineEventsToAppend))
+            {
+                return true;
+            }
+
+            if (WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineOutgoingMessages) ||
+                named.AllInterfaces.Any(IsReturnTypeContract))
+            {
+                return false;
+            }
+        }
+
+        var compilation = project.Compilation;
+        var objects = compilation.GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T).Construct(compilation.ObjectType);
+        return compilation.ClassifyCommonConversion(type, objects).IsImplicit ||
+            (type is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Object }] } stream &&
+                DotNetSubjectIds.MetadataName(stream.OriginalDefinition) == "System.Collections.Generic.IAsyncEnumerable`1");
+    }
+
+    static bool IsReturnTypeContract(INamedTypeSymbol type) =>
+        string.Equals(DotNetSubjectIds.MetadataName(type), WellKnownTypes.WolverineReturnType, StringComparison.Ordinal) ||
+        string.Equals(DotNetSubjectIds.MetadataName(type), WellKnownTypes.WolverineLegacyReturnType, StringComparison.Ordinal);
 
     static bool HasExactDeciderState(
         IParameterSymbol aggregate,

@@ -1,0 +1,119 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+using Cratis.CritterStack.Screenplay.Marten;
+using Cratis.Screenplay.Generation;
+using Cratis.Screenplay.Generation.DotNet;
+using Microsoft.CodeAnalysis;
+
+namespace Cratis.CritterStack.Screenplay.Wolverine;
+
+/// <summary>
+/// Source-native emission of the HTTP command endpoints whose Marten aggregate workflow is completely proved.
+/// </summary>
+internal static partial class WolverineFacts
+{
+    static void EmitIntegrationEndpoints(
+        WolverineFactScope scope,
+        DotNetAnalysisContext context,
+        WolverineHandlerDiscoveryPolicy policy,
+        WolverineValidationAuthorizationDiscoveryResult validation,
+        BackendOwnership defaultOwnership)
+    {
+        var endpoints = ObserveEntryPoints(scope.Project, policy)
+            .Select(entry => entry.Endpoint)
+            .OfType<HttpEndpoint>()
+            .Where(endpoint => HasMartenAggregateWorkflow(endpoint.Method, scope.Project));
+        foreach (var endpoint in endpoints)
+        {
+            if (endpoint.IsQuery)
+            {
+                ReportOmittedIntegrationEndpoint(scope, endpoint, "does not model HTTP queries", "query");
+            }
+            else
+            {
+                EmitIntegrationEndpoint(scope, context, endpoint, validation, defaultOwnership);
+            }
+        }
+    }
+
+    static void EmitIntegrationEndpoint(
+        WolverineFactScope scope,
+        DotNetAnalysisContext context,
+        HttpEndpoint endpoint,
+        WolverineValidationAuthorizationDiscoveryResult validation,
+        BackendOwnership defaultOwnership)
+    {
+        var legacy = scope.WithOwnership(BackendOwnership.Legacy);
+        var stages = EndpointStages(legacy, endpoint);
+        var command = DescribeEndpointCommand(legacy, endpoint);
+
+        // The Wolverine adapter emits an exact document delete whatever attributes it carries.
+        if (stages.Count == 0 && IsDocumentDeleteEndpointCommand(legacy, command))
+        {
+            return;
+        }
+
+        var firstFact = scope.Facts.Count;
+        if (UsesDefaultMartenStore(scope, endpoint.Method, defaultOwnership) && HasIntegrationEndpointProof(legacy, command))
+        {
+            AnalyzeWithSlicePattern(scope, endpoint.Method, endpoint, owned =>
+                EmitEndpointCommand(
+                    owned,
+                    owned.WithOwnership(BackendOwnership.Legacy),
+                    context,
+                    command,
+                    stages,
+                    validation,
+                    supported: true,
+                    deletesDocuments: false,
+                    handledCommands: []));
+        }
+
+        if (scope.Facts.Count == firstFact)
+        {
+            ReportOmittedIntegrationEndpoint(scope, endpoint, "could not prove its complete aggregate workflow", "command");
+        }
+    }
+
+    static bool HasIntegrationEndpointProof(WolverineFactScope scope, EndpointCommand command)
+    {
+        var project = scope.Project;
+        var method = command.Endpoint.Method;
+        var shape = command.Shape;
+        var request = RequestParameter(method, project);
+        if (HasUnprovedEndpointInvocation(scope, command.Endpoint, request) || HasUnprovedEndpointEffects(scope, shape))
+        {
+            return false;
+        }
+
+        if (NeedsEventSourcingProof(shape, project, isMartenAggregate: true))
+        {
+            return HasNativeDeciderProof(shape, request, project, isHttpEndpoint: true, isMartenAggregate: true);
+        }
+
+        return method.Parameters.Any(parameter => HasExactNativeAttribute(parameter, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project)) &&
+            (command.CommandType is not { } commandType || !ForwardsOnlyCommand(project, shape, commandType));
+    }
+
+    // Wolverine throws for an [AggregateHandler] that has no request to find the stream identity on.
+    static bool HasUnprovedEndpointInvocation(WolverineFactScope scope, HttpEndpoint endpoint, IParameterSymbol? request) =>
+        !HasExactCommandVerb(endpoint, scope.Project) ||
+        (request is null && HasNativeDeciderAttribute(endpoint.Method, scope.Project, isMartenAggregate: true)) ||
+        HasUnprovedPipeline(scope, endpoint.Method, request?.Type ?? endpoint.Method.ContainingType, isHttpEndpoint: true);
+
+    static bool HasUnprovedEndpointEffects(WolverineFactScope scope, StateChangeShape shape) =>
+        HasUnprovedAggregateEffects(scope, shape) ||
+        CreatesEventCollection(shape.Method, scope.Project) ||
+        !shape.ReturnConsequences.All(_ => _.Kind is WolverineReturnConsequenceKind.HttpResponse
+            or WolverineReturnConsequenceKind.Cascade
+            or WolverineReturnConsequenceKind.OutgoingMessages
+            or WolverineReturnConsequenceKind.PersistedEvent);
+
+    static void ReportOmittedIntegrationEndpoint(WolverineFactScope scope, HttpEndpoint endpoint, string reason, string subjectKind) => ReportIntegrationOmission(
+        scope,
+        endpoint.Method,
+        $"HTTP {endpoint.Verb} endpoint '{endpoint.Method.ContainingType.Name}.{endpoint.Method.Name}' is not emitted because the Wolverine-Marten adapter {reason}",
+        subjectKind,
+        "Wolverine-Marten HTTP endpoint");
+}

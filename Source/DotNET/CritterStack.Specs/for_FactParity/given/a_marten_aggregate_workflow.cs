@@ -15,7 +15,7 @@ public abstract class a_marten_aggregate_workflow : a_native_http_command_compar
         namespace Wolverine.Marten
         {
             public sealed class AggregateHandlerAttribute : Wolverine.Persistence.EventSourcing.DeciderFunctionAttribute;
-            public sealed class WriteAggregateAttribute : Wolverine.Persistence.EventSourcing.WriteModelAttribute;
+            public class WriteAggregateAttribute : Wolverine.Persistence.EventSourcing.WriteModelAttribute;
             public sealed class ReadAggregateAttribute : Wolverine.Persistence.EventSourcing.ReadModelAttribute;
             public interface IMartenOutbox : Wolverine.IMessageBus
             {

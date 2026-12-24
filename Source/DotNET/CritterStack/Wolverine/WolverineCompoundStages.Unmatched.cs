@@ -32,14 +32,15 @@ internal static partial class WolverineCompoundStages
         IMethodSymbol handler,
         ITypeSymbol requestType,
         WolverineFactScope scope,
-        IReadOnlyList<WolverineCompoundStage> matchedStages)
+        IReadOnlyList<WolverineCompoundStage> matchedStages,
+        bool isHttpEndpoint)
     {
         var matched = matchedStages.Select(stage => stage.Method).ToHashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
-        var middleware = WolverinePolicyDiscovery.MiddlewareFor(handler, scope.Project, scope.MiddlewareRegistrations, isHttpEndpoint: false);
-        var selected = SelectedStages(handler.ContainingType)
+        var middleware = WolverinePolicyDiscovery.MiddlewareFor(handler, scope.Project, scope.MiddlewareRegistrations, isHttpEndpoint);
+        var selected = SelectedStages(handler.ContainingType, isHttpEndpoint)
             .Concat(middleware.SelectMany(application =>
             {
-                var candidates = SelectedStages(application.Type).ToArray();
+                var candidates = SelectedStages(application.Type, isHttpEndpoint).ToArray();
                 return candidates.Where(stage => IsCalled(application, stage, candidates, handler, scope.Project));
             }))
             .Where(stage => !SymbolEqualityComparer.Default.Equals(stage.Method, handler))
@@ -58,9 +59,9 @@ internal static partial class WolverineCompoundStages
     internal static bool IsValidationMethod(IMethodSymbol method) => _validationMethodNames.Contains(method.Name);
 
     // Wolverine selects by convention and scope on public methods, including inherited instance methods.
-    static IEnumerable<WolverineCompoundStage> SelectedStages(INamedTypeSymbol type) =>
+    static IEnumerable<WolverineCompoundStage> SelectedStages(INamedTypeSymbol type, bool isHttpEndpoint) =>
         PublicMethods(type)
-            .Select(method => (Method: method, Kind: SelectedStageKind(method)))
+            .Select(method => (Method: method, Kind: SelectedStageKind(method, isHttpEndpoint)))
             .Where(_ => _.Kind is not null)
             .Select(_ => new WolverineCompoundStage(_.Method, _.Kind!));
 
@@ -91,10 +92,10 @@ internal static partial class WolverineCompoundStages
         method is { DeclaredAccessibility: Accessibility.Public, MethodKind: MethodKind.Ordinary } &&
         (declaredHere || !method.IsStatic) && !WolverineFacts.IsIgnoredMethod(method);
 
-    static string? SelectedStageKind(IMethodSymbol method)
+    static string? SelectedStageKind(IMethodSymbol method, bool isHttpEndpoint)
     {
         var attributes = StageAttributes(method).ToArray();
-        if (!IsInScope(method, isHttpEndpoint: false))
+        if (!IsInScope(method, isHttpEndpoint))
         {
             return null;
         }
