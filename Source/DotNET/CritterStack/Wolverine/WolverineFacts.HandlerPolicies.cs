@@ -30,7 +30,7 @@ internal static partial class WolverineFacts
             var firstDiagnostic = scope.Diagnostics.Count;
             if (validations.Contains(stage))
             {
-                _ = stage;
+                AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
             }
             else
             {
