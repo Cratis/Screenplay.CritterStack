@@ -102,6 +102,21 @@ internal static partial class WolverineCompoundStages
             .Concat(MiddlewareStagesFor(handler, source, isHttpEndpoint, "load", IsLoadMethod))
             .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default);
 
+    /// <summary>
+    /// Gets the before methods Wolverine runs from the entry point's own type, whether or not they take the message.
+    /// </summary>
+    /// <param name="handler">The entry point method.</param>
+    /// <param name="project">The project that declares the entry point.</param>
+    /// <param name="isHttpEndpoint">Whether the entry point is an HTTP endpoint.</param>
+    /// <returns>The before methods as before stages.</returns>
+    public static IEnumerable<WolverineCompoundStage> OwnBeforeStagesFor(
+        IMethodSymbol handler,
+        DotNetProjectCompilation project,
+        bool isHttpEndpoint) =>
+        CandidatesFor(handler.ContainingType, project, isHttpEndpoint)
+            .Where(stage => string.Equals(stage.StageKind, "before", StringComparison.Ordinal) &&
+                !SymbolEqualityComparer.Default.Equals(stage.Method, handler));
+
     public static IReadOnlyList<WolverineCompoundStage> StagesFor(
         IMethodSymbol handler,
         ITypeSymbol requestType,
