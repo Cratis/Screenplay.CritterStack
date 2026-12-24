@@ -89,7 +89,6 @@ internal static partial class WolverineFacts
 
         bool HasUnprovedConsequences(WolverineCompoundStage stage) =>
             IsPartialIntegrationMethod(stage.Method) || StageHasUnprovedConsequences(scope, stage) ||
-            WolverineBusConsequences.Discover(stage.Method, scope.Project).Count > 0 ||
             HasUnsupportedPersistenceApi(scope, stage.Method, admittedAggregateHandlerType: method.ContainingType);
     }
 

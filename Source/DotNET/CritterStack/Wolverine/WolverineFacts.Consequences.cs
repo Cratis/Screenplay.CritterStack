@@ -287,7 +287,7 @@ internal static partial class WolverineFacts
             AddStageCascade(emission, stage, outgoing.MessageType, returnSlot: null);
         }
 
-        AddStageBusConsequences(scope, sourceSubject, entryPoint, stage);
+        _ = entryPoint;
         var canShortCircuit = consequences.Any(_ => IsCompoundStageControl(_.Type));
         scope.Diagnostics.Add(new()
         {
