@@ -286,6 +286,11 @@ sealed class WolverineFactScope
 
     public MartenBackendOwnershipResolver? Resolver { get; init; }
 
+    /// <summary>
+    /// Gets whether returned event collections are proved from source; only the integration adapter does.
+    /// </summary>
+    public bool ProvesReturnedEvents { get; init; }
+
     public BackendOwnership Ownership { get; init; } = BackendOwnership.Legacy;
 
     public HashSet<IMethodSymbol> FailureStageMethods { get; init; } = [with(SymbolEqualityComparer.Default)];
@@ -299,6 +304,7 @@ sealed class WolverineFactScope
         Implementations = Implementations,
         NativeContext = NativeContext,
         Resolver = Resolver,
+        ProvesReturnedEvents = ProvesReturnedEvents,
         Ownership = ownership,
         MiddlewareRegistrations = MiddlewareRegistrations,
         Facts = Facts,

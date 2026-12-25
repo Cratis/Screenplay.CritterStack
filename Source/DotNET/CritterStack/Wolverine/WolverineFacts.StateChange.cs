@@ -51,6 +51,8 @@ internal static partial class WolverineFacts
         var inputs = new StateChangeInputs(method, project, isHttpEndpoint);
         var followedAppends = scope.Implementations?.SessionAppends(method, request, project, scope.Diagnostics) ?? [];
         var returnConsequences = ReturnConsequencesFor(inputs, dcb, aggregateWorkflow, parameterBindings.Count > 0);
+        var writesReturnToStream = yieldsAggregateEvents && WritesReturnToStream(inputs, returnConsequences);
+        var provedEvents = scope.ProvesReturnedEvents && writesReturnToStream ? WolverineProvedReturnedEvents.Discover(method, project) : null;
         return new StateChangeShape
         {
             Method = method,
@@ -62,12 +64,13 @@ internal static partial class WolverineFacts
             AppendDiscovery = WolverineEventStreams.Appends(method, project, streamBindings),
             Aggregate = aggregate,
             ReturnEvents = ReturnEvents(inputs, dcb, yieldsAggregateEvents),
-            BodyEvents = BodyEventsOf(inputs, dcb),
+            BodyEvents = provedEvents is null ? BodyEventsOf(inputs, dcb) : provedEvents.CollectionEvents,
             ReturnIdentity = returnIdentity,
             SessionAppends = [.. SessionAppendsOf(inputs, request, dcb), .. followedAppends],
             Yields = YieldsOf(inputs, returnIdentity, yieldsAggregateEvents),
             ReturnConsequences = returnConsequences,
-            WritesReturnToStream = yieldsAggregateEvents && WritesReturnToStream(inputs, returnConsequences),
+            WritesReturnToStream = writesReturnToStream,
+            ProvedReturnedEvents = provedEvents,
             OutgoingMessages = DiscoverOutgoingMessages(method, project),
             BusConsequences = WolverineBusConsequences.Discover(method, project)
         };
@@ -149,7 +152,8 @@ internal static partial class WolverineFacts
 
     static void AddUnreadEventCollectionDiagnostic(WolverineFactScope scope, StateChangeShape shape)
     {
-        if (!shape.WritesReturnToStream || shape.Yields.Count > 0 || UnreadEventCollectionReason(scope.Project, shape) is not { } reason)
+        if (!shape.WritesReturnToStream || shape.ProvedReturnedEvents is not null || shape.Yields.Count > 0 ||
+            UnreadEventCollectionReason(scope.Project, shape) is not { } reason)
         {
             return;
         }
@@ -567,6 +571,9 @@ internal static partial class WolverineFacts
 
         /// <summary>Gets whether Wolverine writes the returned value to the event stream, even when its events cannot be read.</summary>
         public required bool WritesReturnToStream { get; init; }
+
+        /// <summary>Gets the events of the returned collection when the integration adapter proved every one of them.</summary>
+        public WolverineProvedReturnedEvents? ProvedReturnedEvents { get; init; }
 
         public required List<WolverineOutgoingMessageConsequence> OutgoingMessages { get; init; }
 

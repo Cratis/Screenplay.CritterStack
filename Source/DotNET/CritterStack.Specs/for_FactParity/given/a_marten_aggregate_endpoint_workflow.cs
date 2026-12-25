@@ -36,7 +36,12 @@ public abstract class a_marten_aggregate_endpoint_workflow : a_marten_aggregate_
         }
         namespace Wolverine.Persistence.EventSourcing
         {
-            public class EventsToAppend : System.Collections.Generic.List<object>, Wolverine.Configuration.IWolverineReturnType;
+            public class EventsToAppend : System.Collections.Generic.List<object>, Wolverine.Configuration.IWolverineReturnType
+            {
+                public EventsToAppend() { }
+                public EventsToAppend(System.Collections.Generic.IEnumerable<object> collection) : base(collection) { }
+                public static EventsToAppend operator +(EventsToAppend events, object @event) => events;
+            }
         }
         namespace Wolverine.Persistence
         {
@@ -45,7 +50,12 @@ public abstract class a_marten_aggregate_endpoint_workflow : a_marten_aggregate_
         namespace Wolverine.Marten
         {
             public sealed class UpdatedAggregate : Wolverine.Configuration.IWolverineReturnType;
-            public class Events : System.Collections.Generic.List<object>, Wolverine.Configuration.IWolverineReturnType;
+            public class Events : System.Collections.Generic.List<object>, Wolverine.Configuration.IWolverineReturnType
+            {
+                public Events() { }
+                public Events(System.Collections.Generic.IEnumerable<object> collection) : base(collection) { }
+                public static Events operator +(Events events, object @event) => events;
+            }
             public interface IMartenOp : Wolverine.ISideEffect;
         }
         """;

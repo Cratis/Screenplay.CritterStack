@@ -132,8 +132,8 @@ internal static partial class WolverineFacts
     }
 
     static bool HasUnsupportedEventSources(StateChangeShape shape) =>
-        shape.FetchedBindings.Count > 0 || shape.SessionAppends.Count > 0 || shape.BodyEvents.Length > 0 ||
-        shape.Yields.Count > 0 || shape.AppendDiscovery.Unresolved.Count > 0 ||
+        shape.FetchedBindings.Count > 0 || shape.SessionAppends.Count > 0 ||
+        (shape.ProvedReturnedEvents is null && (shape.BodyEvents.Length > 0 || shape.Yields.Count > 0)) || shape.AppendDiscovery.Unresolved.Count > 0 ||
         shape.Method.Parameters.Any(parameter => IsMartenType(parameter.Type));
 
     static bool HasNativeStreamProof(StateChangeShape shape, DotNetProjectCompilation project) =>
@@ -151,8 +151,8 @@ internal static partial class WolverineFacts
         bool isHttpEndpoint,
         bool isMartenAggregate = false)
     {
-        if (shape.Aggregate is not { } aggregate || !IsAuthoredStateType(aggregate.Type, project) || shape.ReturnEvents.Count == 0 ||
-            shape.AppendDiscovery.HasDirectWrite || CreatesEventCollection(shape.Method, project))
+        if (shape.Aggregate is not { } aggregate || !IsAuthoredStateType(aggregate.Type, project) ||
+            shape.AppendDiscovery.HasDirectWrite || !HasProvedReturnedEvents(shape, project))
         {
             return false;
         }
@@ -174,6 +174,9 @@ internal static partial class WolverineFacts
             IsEligibleDeciderState(aggregate, request, project) &&
             shape.Method.Parameters.Count(parameter => IsEligibleDeciderState(parameter, request, project)) == 1;
     }
+
+    static bool HasProvedReturnedEvents(StateChangeShape shape, DotNetProjectCompilation project) =>
+        shape.ProvedReturnedEvents is not null || (shape.ReturnEvents.Count > 0 && !CreatesEventCollection(shape.Method, project));
 
     // With such a value Wolverine appends only that collection, so no other returned value can be proved to be stored.
     static bool CreatesEventCollection(IMethodSymbol method, DotNetProjectCompilation project) =>
@@ -227,7 +230,7 @@ internal static partial class WolverineFacts
 
     static bool HasOnlyProvedEventOperations(StateChangeShape shape, DotNetProjectCompilation project) =>
         WolverineMethodSyntax.Declarations(shape.Method, project).All(declaration =>
-            !declaration.Declaration.DescendantNodes().OfType<YieldStatementSyntax>().Any() &&
+            (shape.ProvedReturnedEvents is { AreYielded: true } || !declaration.Declaration.DescendantNodes().OfType<YieldStatementSyntax>().Any()) &&
             declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().All(invocation =>
                 IsProvedEventOperation(declaration.SemanticModel, invocation, shape, project)) &&
             (shape.Dcb is null || !declaration.Declaration.DescendantNodes().OfType<ExpressionSyntax>().Any(expression =>
@@ -328,7 +331,8 @@ internal static partial class WolverineFacts
         WolverineDcb.HasAttributedParameter(parameter, project) || WolverineEventStreams.IsEventStream(parameter.Type);
 
     static bool HasUnprovedReturns(StateChangeShape shape, DotNetProjectCompilation project) =>
-        HasUnprovedOutgoingMessages(shape.Method, project) || shape.ReturnConsequences.Any(IsUnsupportedPersistenceReturn);
+        HasUnprovedOutgoingMessages(shape.Method, project) || shape.ReturnConsequences
+            .Any(consequence => consequence.Slot != shape.ProvedReturnedEvents?.Slot && IsUnsupportedPersistenceReturn(consequence));
 
     static bool IsUnsupportedPersistenceReturn(WolverineReturnConsequence consequence) =>
         consequence.MartenOperation is not null ||
