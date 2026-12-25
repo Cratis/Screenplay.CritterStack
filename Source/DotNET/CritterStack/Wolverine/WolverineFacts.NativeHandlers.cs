@@ -53,7 +53,8 @@ internal static partial class WolverineFacts
             var shape = DiscoverStateChangeShape(method, request, requestType, scope, isHttpEndpoint: false);
             var stages = WolverineCompoundStages.StagesFor(method, requestType, scope);
             var owner = ClassifyPersistence(scope, shape, request);
-            if (owner != EntryPointOwner.Wolverine || stages.Any(stage => StageHasUnprovedConsequences(scope, stage)))
+            if (owner != EntryPointOwner.Wolverine || stages.Any(stage => StageHasUnprovedConsequences(scope, stage)) ||
+                HasUnreadOwnBeforeMessages(scope, method))
             {
                 RememberOmittedCommand(scope, shape, requestType, omittedCommands);
                 scope.Diagnostics.Add(NativeOmitted(
@@ -384,6 +385,17 @@ internal static partial class WolverineFacts
         HasExactNativeAttribute(stage.Method, WellKnownTypes.WolverineAggregateHandlerAttribute, scope.Project) ||
         stage.Method.Parameters.Any(parameter => IsStateInputParameter(parameter, scope.Project) ||
             IsUnsupportedStateInput(parameter, scope.Project) || HasUnsupportedBoundary(parameter, scope.Project));
+
+    static bool HasUnreadOwnBeforeMessages(WolverineFactScope scope, IMethodSymbol method) =>
+        WolverineCompoundStages.OwnRunnableBeforeStagesFor(method, scope.Project)
+            .Any(stage => HasUnprovedOutgoingMessages(stage.Method, scope.Project));
+
+    // A delete-only command lists no messages, so it cannot stand for an entry point whose before methods send any.
+    static bool OwnBeforeStagesSend(WolverineFactScope scope, IMethodSymbol method) =>
+        HasUnreadOwnBeforeMessages(scope, method) ||
+        WolverineCompoundStages.OwnRunnableBeforeStagesFor(method, scope.Project).Any(stage =>
+            DiscoverOutgoingMessages(stage.Method, scope.Project).Count > 0 ||
+            WolverineBusConsequences.Discover(stage.Method, scope.Project).Count > 0);
 
     static bool HasUnprovedStageReturns(WolverineFactScope scope, WolverineCompoundStage stage) =>
         HasUnprovedOutgoingMessages(stage.Method, scope.Project) || WolverineReturnTypes.CreatedValues(stage.Method).Any(type =>

@@ -206,13 +206,15 @@ internal static partial class WolverineFacts
         }
     }
 
-    // Validation and load methods Wolverine runs although the shared stage matcher does not select them.
+    // Validation, load and own before methods Wolverine runs although the shared stage matcher does not select them.
     static IEnumerable<WolverineCompoundStage> UnmatchedBeforeStagesFor(WolverineFactScope scope, IMethodSymbol entryPoint)
     {
         var source = new WolverineCompoundStageSource(scope.Project, scope.MiddlewareRegistrations);
         var isHttpEndpoint = IsHttpEndpoint(entryPoint);
         return WolverineCompoundStages.ValidationStagesFor(entryPoint, source, isHttpEndpoint)
-            .Concat(WolverineCompoundStages.LoadStagesFor(entryPoint, source, isHttpEndpoint));
+            .Concat(WolverineCompoundStages.LoadStagesFor(entryPoint, source, isHttpEndpoint))
+            .Concat(WolverineCompoundStages.OwnRunnableBeforeStagesFor(entryPoint, scope.Project))
+            .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default);
     }
 
     static void AddUnmatchedBeforeStageConsequences(
