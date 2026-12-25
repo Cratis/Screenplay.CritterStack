@@ -45,6 +45,7 @@ public class when_an_aggregate_endpoint_streams_its_response : a_returned_event_
     {
         var result = Analyze(endpoint);
 
+        result.Commands.ShouldEqual(["ShipOrder"]);
         result.Events.ShouldBeEmpty();
         result.Reported("WOLVERINE0013").ShouldEqual(0);
     }
