@@ -146,6 +146,15 @@ module HelpdeskApi
         on ResolutionAcknowledgedByCustomer
           file Helpdesk.Api/IncidentDetails.cs
 
+    slice StateChange TryAssignPriority
+
+      command TryAssignPriority
+        incidentId Uuid
+        userId Uuid
+        reads IncidentDetails
+        handler
+          file Helpdesk.Api/TryAssignPriorityHandler.cs
+
   feature LogIncident
 
     slice StateChange LogIncident
