@@ -115,6 +115,7 @@ static class WellKnownTypes
     public const string WolverineDeliveryOptions = "Wolverine.DeliveryOptions";
     public const string WolverineHandlerAttribute = "Wolverine.Attributes.WolverineHandlerAttribute";
     public const string WolverineLegacyHandlerAttribute = "Wolverine.WolverineHandlerAttribute";
+    public const string WolverineOnExceptionAttribute = "Wolverine.Attributes.WolverineOnExceptionAttribute";
     public const string WolverineIgnoreAttribute = "Wolverine.Attributes.WolverineIgnoreAttribute";
     public const string WolverineLegacyIgnoreAttribute = "Wolverine.WolverineIgnoreAttribute";
     public const string WolverineHttpMethodAttribute = "Wolverine.Http.WolverineHttpMethodAttribute";

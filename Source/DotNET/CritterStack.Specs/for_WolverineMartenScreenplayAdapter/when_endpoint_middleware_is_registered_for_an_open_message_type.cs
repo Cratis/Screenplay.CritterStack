@@ -46,17 +46,26 @@ public class when_endpoint_middleware_is_registered_for_an_open_message_type : a
 
     AdapterContribution _open = null!;
     AdapterContribution _other = null!;
+    AdapterContribution _withoutInput = null!;
 
     void Because()
     {
         _open = Analyze(OpenRegistration);
         _other = Analyze(OtherMessageRegistration);
+        _withoutInput = new WolverineMartenScreenplayAdapter().Analyze(
+            new([AggregateProject(
+                Application.Replace("ShipOrder command, ", string.Empty, StringComparison.Ordinal) + OpenRegistration,
+                EndpointFramework + PolicyFramework,
+                ExternalMiddleware())]),
+            new());
     }
 
     [Fact] void should_omit_the_endpoint_for_an_open_message_type() => _open.Facts.ShouldBeEmpty();
     [Fact] void should_report_the_omitted_endpoint() => _open.Diagnostics.Select(diagnostic => diagnostic.Code).ShouldContain("WOLVERINE0040");
     [Fact] void should_emit_the_endpoint_for_another_message_type() => _other.Facts.ShouldNotBeEmpty();
     [Fact] void should_not_report_the_endpoint_for_another_message_type() => _other.Diagnostics.Select(diagnostic => diagnostic.Code).ShouldNotContain("WOLVERINE0040");
+
+    [Fact] void should_not_report_the_middleware_on_an_endpoint_without_an_input_type() => _withoutInput.Diagnostics.Where(diagnostic => diagnostic.Severity != GenerationDiagnosticSeverity.Information).Select(diagnostic => diagnostic.Code).ShouldNotContain("WOLVERINE0040");
 
     static AdapterContribution Analyze(string registration) => new WolverineMartenScreenplayAdapter().Analyze(
         new([AggregateProject(Application + registration, EndpointFramework + PolicyFramework, ExternalMiddleware())]),

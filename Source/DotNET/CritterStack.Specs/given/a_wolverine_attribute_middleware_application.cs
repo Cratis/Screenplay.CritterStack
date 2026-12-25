@@ -9,7 +9,16 @@ public class a_wolverine_attribute_middleware_application : Specification
         """
         namespace Wolverine
         {
-            public class WolverineOptions { public IPolicies Policies { get; } = null!; }
+            public class WolverineOptions { public IPolicies Policies { get; } = null!; public Configuration.HandlerDiscovery Discovery { get; } = null!; }
+            public interface ISendMyself;
+            public class DeliveryMessage<T> : ISendMyself;
+            public class ScheduledMessage<T> : DeliveryMessage<T>;
+            public static class DeliveryExtensions
+            {
+                public static ScheduledMessage<T> ScheduledAt<T>(this T message, System.DateTimeOffset time) => null!;
+                public static DeliveryMessage<T> ScheduledAt<T>(this DeliveryMessage<T> message, System.DateTimeOffset time) => message;
+                public static DeliveryMessage<T> DelayedFor<T>(this T message, System.TimeSpan delay) => null!;
+            }
             public enum HandlerContinuation { Continue, Stop }
             public interface IPolicies
             {
@@ -38,7 +47,11 @@ public class a_wolverine_attribute_middleware_application : Specification
             }
             public class MessageContext : MessageBus;
         }
-        namespace Wolverine.Configuration { public interface IWolverineReturnType; }
+        namespace Wolverine.Configuration
+        {
+            public interface IWolverineReturnType;
+            public class HandlerDiscovery { public HandlerDiscovery IncludeType<T>() => this; }
+        }
         namespace Wolverine.Attributes
         {
             public enum MiddlewareScoping { Anywhere = 0, MessageHandlers = 1, HttpEndpoints = 2, Grpc = 3 }
@@ -93,6 +106,7 @@ public class a_wolverine_attribute_middleware_application : Specification
             public class WolverineHttpOptions
             {
                 public void AddMiddleware(System.Type middlewareType, System.Func<object, bool>? filter = null) { }
+                public void AddMiddlewareByMessageType(System.Type middlewareType) { }
             }
         }
         namespace Marten

@@ -230,7 +230,9 @@ internal static partial class WolverineCompoundStages
 
     static WolverineCompoundStage? StageFor(IMethodSymbol method, DotNetProjectCompilation project, bool? isHttpEndpoint)
     {
-        if (_onExceptionMethodNames.Contains(method.Name) && ExceptionParameter(method) is not null && IsInScope(method, isHttpEndpoint))
+        var isOnException = _onExceptionMethodNames.Contains(method.Name) ||
+            DotNetSymbols.HasAttributeAssignableTo(method, WellKnownTypes.WolverineOnExceptionAttribute);
+        if (isOnException && ExceptionParameter(method) is not null && IsInScope(method, isHttpEndpoint))
         {
             return new(method, WolverineCompoundStage.OnException);
         }

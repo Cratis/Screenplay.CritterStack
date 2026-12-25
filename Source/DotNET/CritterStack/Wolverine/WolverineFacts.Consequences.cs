@@ -90,7 +90,8 @@ internal static partial class WolverineFacts
             return null;
         }
 
-        var messageType = elementType.Name == "DeliveryMessage" && elementType.TypeArguments.FirstOrDefault() is INamedTypeSymbol delivered
+        var messageType = (string.Equals(elementType.Name, "DeliveryMessage", StringComparison.Ordinal) ||
+                           string.Equals(elementType.Name, "ScheduledMessage", StringComparison.Ordinal)) && elementType.TypeArguments.FirstOrDefault() is INamedTypeSymbol delivered
             ? delivered
             : elementType;
         if (!IsEventPayloadType(messageType) || WolverineSagaTypes.IsSagaState(messageType, project))
@@ -100,9 +101,14 @@ internal static partial class WolverineFacts
 
         var delayed = element.Expression.DescendantNodesAndSelf()
             .OfType<InvocationExpressionSyntax>()
-            .Any(_ => _.Expression.ToString().Contains("Delayed", StringComparison.Ordinal));
+            .Any(_ => _.Expression.ToString().Contains("Delayed", StringComparison.Ordinal) || IsScheduledAt(_, semanticModel));
         return new(messageType, delayed);
     }
+
+    static bool IsScheduledAt(InvocationExpressionSyntax invocation, SemanticModel semanticModel) =>
+        semanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol method &&
+        string.Equals(method.Name, "ScheduledAt", StringComparison.Ordinal) &&
+        string.Equals(method.ContainingType.ContainingNamespace.ToDisplayString(), "Wolverine", StringComparison.Ordinal);
 
     static void AddOutgoingMessages(
         MessageEmission emission,

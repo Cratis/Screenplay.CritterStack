@@ -14,7 +14,8 @@ sealed record WolverineMiddlewareRegistration(
     bool IsResolved,
     SourceRange? Source,
     bool IsMessageScoped = false,
-    ITypeSymbol? MessageScope = null);
+    ITypeSymbol? MessageScope = null,
+    bool MatchesByMessageType = false);
 
 /// <summary>
 /// The immutable middleware registrations discovered for one project in one analysis pass.
@@ -28,7 +29,7 @@ sealed class WolverineMiddlewareRegistrations(IEnumerable<WolverineMiddlewareReg
 
     public IEnumerable<WolverineMiddlewareApplication> ApplicationsFor(bool isHttpEndpoint, Func<ITypeSymbol, bool> handlesMessagesOf) =>
         _registrations.Where(_ => _.IsResolved && RegistrationCovers(_, isHttpEndpoint) && AppliesTo(_, handlesMessagesOf))
-            .Select(_ => new WolverineMiddlewareApplication(_.Type!, _.Source, _.MessageScope is not null, IsRegistered: true));
+            .Select(_ => new WolverineMiddlewareApplication(_.Type!, _.Source, _.MatchesByMessageType || _.MessageScope is not null, IsRegistered: true));
 
     public bool HasUnresolvedFor(bool isHttpEndpoint, Func<ITypeSymbol, bool> handlesMessagesOf) =>
         Unresolved.Any(_ => RegistrationCovers(_, isHttpEndpoint) && AppliesTo(_, handlesMessagesOf));

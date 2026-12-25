@@ -106,7 +106,7 @@ internal static partial class WolverinePolicyDiscovery
             return null;
         }
 
-        if (!IsMiddlewareRegistration(method, project, out var isHttpEndpoint, out var messageScope))
+        if (!IsMiddlewareRegistration(method, project, out var isHttpEndpoint, out var messageScope, out var byMessageType))
         {
             return null;
         }
@@ -125,7 +125,10 @@ internal static partial class WolverinePolicyDiscovery
             !hasUnknownScope && IsResolvedMiddleware(type, invocation, model, project),
             CritterStackSource.RangeForProject(invocation.GetLocation(), project),
             messageScope is not null,
-            hasUnknownScope ? null : messageScope);
+
+            // An open message type is unknown, but it still needs an input type to match.
+            hasUnknownScope ? project.Compilation.ObjectType : messageScope,
+            byMessageType);
     }
 
     static bool IsResolvedMiddleware(
@@ -140,12 +143,14 @@ internal static partial class WolverinePolicyDiscovery
         IMethodSymbol method,
         DotNetProjectCompilation project,
         out bool isHttpEndpoint,
-        out ITypeSymbol? messageScope)
+        out ITypeSymbol? messageScope,
+        out bool byMessageType)
     {
         var declaringType = DotNetSubjectIds.MetadataName(method.ContainingType.OriginalDefinition);
         isHttpEndpoint = declaringType == WellKnownTypes.WolverineHttpOptions;
         messageScope = declaringType == WellKnownTypes.WolverineMessageTypePolicies ? method.ContainingType.TypeArguments[0] : null;
-        if (method.Name != "AddMiddleware")
+        byMessageType = isHttpEndpoint && method.Name == "AddMiddlewareByMessageType";
+        if (method.Name != "AddMiddleware" && !byMessageType)
         {
             return false;
         }
