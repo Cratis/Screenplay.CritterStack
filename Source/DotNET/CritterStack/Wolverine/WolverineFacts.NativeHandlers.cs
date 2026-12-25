@@ -152,7 +152,7 @@ internal static partial class WolverineFacts
         bool isMartenAggregate = false)
     {
         if (shape.Aggregate is not { } aggregate || !IsAuthoredStateType(aggregate.Type, project) || shape.ReturnEvents.Count == 0 ||
-            shape.AppendDiscovery.HasDirectWrite || (isHttpEndpoint && CreatesEventCollection(shape.Method, project)))
+            shape.AppendDiscovery.HasDirectWrite || CreatesEventCollection(shape.Method, project))
         {
             return false;
         }
@@ -177,35 +177,7 @@ internal static partial class WolverineFacts
 
     // With such a value Wolverine appends only that collection, so no other returned value can be proved to be stored.
     static bool CreatesEventCollection(IMethodSymbol method, DotNetProjectCompilation project) =>
-        WolverineReturnTypes.CreatedValues(method).Any(type => IsEventCollection(type, project));
-
-    static bool IsEventCollection(ITypeSymbol type, DotNetProjectCompilation project)
-    {
-        if (type is INamedTypeSymbol named)
-        {
-            if (WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineEvents) ||
-                WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineEventsToAppend))
-            {
-                return true;
-            }
-
-            if (WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineOutgoingMessages) ||
-                named.AllInterfaces.Any(IsReturnTypeContract))
-            {
-                return false;
-            }
-        }
-
-        var compilation = project.Compilation;
-        var objects = compilation.GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T).Construct(compilation.ObjectType);
-        return compilation.ClassifyCommonConversion(type, objects).IsImplicit ||
-            (type is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Object }] } stream &&
-                DotNetSubjectIds.MetadataName(stream.OriginalDefinition) == "System.Collections.Generic.IAsyncEnumerable`1");
-    }
-
-    static bool IsReturnTypeContract(INamedTypeSymbol type) =>
-        string.Equals(DotNetSubjectIds.MetadataName(type), WellKnownTypes.WolverineReturnType, StringComparison.Ordinal) ||
-        string.Equals(DotNetSubjectIds.MetadataName(type), WellKnownTypes.WolverineLegacyReturnType, StringComparison.Ordinal);
+        WolverineEventCollections.SelectedSlot(WolverineReturnTypes.CreatedValues(method), project) is not null;
 
     static bool HasExactDeciderState(
         IParameterSymbol aggregate,

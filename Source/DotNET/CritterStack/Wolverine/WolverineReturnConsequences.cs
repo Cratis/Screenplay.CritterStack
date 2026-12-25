@@ -33,7 +33,9 @@ sealed record WolverineReturnContext(
     bool IsHttpEndpoint,
     bool AggregateWorkflow,
     bool HasEventStream,
-    bool EmptyResponse);
+    bool EmptyResponse,
+    bool StreamResponse,
+    int? CollectionSlot);
 
 static class WolverineReturnConsequences
 {
@@ -56,13 +58,16 @@ static class WolverineReturnConsequences
         bool aggregateWorkflow,
         bool hasEventStream)
     {
+        var values = WolverineReturnTypes.CreatedValues(method);
         var context = new WolverineReturnContext(
             project,
             isHttpEndpoint,
             aggregateWorkflow,
             hasEventStream,
-            HasEmptyResponse(method));
-        return [.. WolverineReturnTypes.CreatedValues(method).Select((type, slot) =>
+            HasEmptyResponse(method),
+            HasStreamResponse(method),
+            aggregateWorkflow && !hasEventStream ? WolverineEventCollections.SelectedSlot(values, project) : null);
+        return [.. values.Select((type, slot) =>
             MartenOperation(method, project, type, slot) ?? Classify(type, slot, context))];
     }
 
@@ -78,8 +83,7 @@ static class WolverineReturnConsequences
             return false;
         }
 
-        if (IsAsyncEnumerable(returned) &&
-            SelfAndAncestors(method, _ => _.OverriddenMethod).Any(_ => DotNetSymbols.HasAttribute(_, WellKnownTypes.WolverineStreamResponseAttribute)))
+        if (IsStreamedResponse(returned, HasStreamResponse(method)))
         {
             return true;
         }
@@ -125,6 +129,16 @@ static class WolverineReturnConsequences
 
     static WolverineReturnConsequence Classify(ITypeSymbol type, int slot, WolverineReturnContext context)
     {
+        if (slot == context.CollectionSlot)
+        {
+            return new(slot, type, CollectionKind(type, slot, context));
+        }
+
+        if (IsAppendedAsOneValue(type, context))
+        {
+            return new(slot, type, WolverineReturnConsequenceKind.PersistenceOperation);
+        }
+
         if (type is not INamedTypeSymbol named)
         {
             return new(slot, type, WolverineReturnConsequenceKind.Unknown);
@@ -219,6 +233,19 @@ static class WolverineReturnConsequences
         }
     }
 
+    static bool HasStreamResponse(IMethodSymbol method) =>
+        SelfAndAncestors(method, _ => _.OverriddenMethod)
+            .Any(_ => DotNetSymbols.HasAttribute(_, WellKnownTypes.WolverineStreamResponseAttribute));
+
+    // [StreamResponse] makes an IAsyncEnumerable<T> the response body, even of a type Wolverine otherwise appends.
+    static bool IsStreamedResponse(ITypeSymbol type, bool streamResponse) =>
+        streamResponse && type is INamedTypeSymbol named && IsAsyncEnumerable(named);
+
+    // A subclass of a store collection is never selected, so without a selected one Wolverine appends the value itself.
+    static bool IsAppendedAsOneValue(ITypeSymbol type, WolverineReturnContext context) =>
+        context.AggregateWorkflow && !context.HasEventStream && context.CollectionSlot is null &&
+        WolverineEventCollections.IsStoreCollection(type);
+
     static bool IsEnumerableOfObject(INamedTypeSymbol type) =>
         type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T &&
         type.TypeArguments[0].SpecialType == SpecialType.System_Object;
@@ -231,10 +258,26 @@ static class WolverineReturnConsequences
         type.AllInterfaces.Append(type).Any(_ => IsAsyncEnumerable(_) && _.TypeArguments[0].IsReferenceType);
 
     static bool IsAggregateEvent(INamedTypeSymbol named, WolverineReturnContext context) =>
-        context.AggregateWorkflow && !context.HasEventStream && IsPayload(named);
+        context.AggregateWorkflow && !context.HasEventStream && context.CollectionSlot is null && IsPayload(named);
 
     static bool IsHttpBody(int slot, WolverineReturnContext context) =>
         context.IsHttpEndpoint && slot == 0 && !context.EmptyResponse;
+
+    static WolverineReturnConsequenceKind CollectionKind(ITypeSymbol type, int slot, WolverineReturnContext context) =>
+        IsHttpBody(slot, context) && (IsStreamedResponse(type, context.StreamResponse) || IsResponseBodyCollection(type))
+            ? WolverineReturnConsequenceKind.HttpResponse
+            : WolverineReturnConsequenceKind.PersistenceOperation;
+
+    // Wolverine runs the return action, not the response writer, for the store's collections and untyped sequences.
+    static bool IsResponseBodyCollection(ITypeSymbol type) =>
+        type switch
+        {
+            IArrayTypeSymbol array => array.ElementType.SpecialType != SpecialType.System_Object,
+            INamedTypeSymbol named => !WolverineEventCollections.IsStoreCollection(named) &&
+                !IsEnumerableOfObject(named) &&
+                !IsCastableToAsyncEnumerableOfObject(named),
+            _ => true
+        };
 
     static ITypeSymbol? StorageActionEntityType(INamedTypeSymbol type)
     {

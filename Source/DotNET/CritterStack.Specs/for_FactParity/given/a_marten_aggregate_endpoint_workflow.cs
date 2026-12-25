@@ -12,6 +12,8 @@ public abstract class a_marten_aggregate_endpoint_workflow : a_marten_aggregate_
             public sealed class WolverineGetAttribute(string route) : System.Attribute;
             [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method)]
             public sealed class EmptyResponseAttribute : System.Attribute;
+            [System.AttributeUsage(System.AttributeTargets.Method)]
+            public sealed class StreamResponseAttribute : System.Attribute;
             public sealed class WolverineHttpOptions
             {
                 public void AddMiddleware<T>() { }
@@ -34,7 +36,7 @@ public abstract class a_marten_aggregate_endpoint_workflow : a_marten_aggregate_
         }
         namespace Wolverine.Persistence.EventSourcing
         {
-            public class EventsToAppend : System.Collections.Generic.List<object>;
+            public class EventsToAppend : System.Collections.Generic.List<object>, Wolverine.Configuration.IWolverineReturnType;
         }
         namespace Wolverine.Persistence
         {
@@ -43,7 +45,7 @@ public abstract class a_marten_aggregate_endpoint_workflow : a_marten_aggregate_
         namespace Wolverine.Marten
         {
             public sealed class UpdatedAggregate : Wolverine.Configuration.IWolverineReturnType;
-            public sealed class Events : System.Collections.Generic.List<object>, Wolverine.Configuration.IWolverineReturnType;
+            public class Events : System.Collections.Generic.List<object>, Wolverine.Configuration.IWolverineReturnType;
             public interface IMartenOp : Wolverine.ISideEffect;
         }
         """;
