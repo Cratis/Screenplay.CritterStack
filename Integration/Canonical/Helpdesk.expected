@@ -1,5 +1,5 @@
 # JasperFx/CritterStackHelpDesk @ b67659dd7ca6d8ff07e7b9dad20affc4a37b6062
-source-sha256: 79d7f10ee5db0eee41066f07581d1bacb612e754a6e5ace97828c960dbab2e7b
+source-sha256: 29765f9d16d501c7d04022c531d0e6d32f8c53876965c26ca278bf6ee489c537
 source: concept IncidentCategory : Enum
 source: concept IncidentPriority : Enum
 source: concept IncidentStatus : Enum
@@ -7,6 +7,7 @@ source: concept ResolutionType : Enum
 source: module HelpdeskApi
 source: command LogIncident
 source: command CategoriseIncident
+source: command TryAssignPriority
 source: readmodel IncidentDetails
 source: reducer IncidentDetailsProjection => IncidentDetails
 source: event IncidentLogged
