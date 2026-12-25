@@ -41,6 +41,7 @@ internal static partial class WolverineFacts
     static bool HasNoPersistenceEffects(StateChangeShape shape, DotNetProjectCompilation project) =>
         HasNoProducedEvents(shape) &&
         !shape.WritesReturnToStream &&
+        !shape.AppendsCollectionBesideStream &&
         !DocumentDeletes(shape.Method, project).Any() &&
         !shape.AppendDiscovery.HasDirectWrite &&
         !shape.StreamBindings.Any(_ => _.LoadsModel) &&

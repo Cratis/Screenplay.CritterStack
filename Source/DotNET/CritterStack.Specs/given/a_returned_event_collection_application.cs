@@ -37,9 +37,9 @@ public abstract class a_returned_event_collection_application : a_marten_aggrega
         }
         """;
 
-    protected static case_result Analyze(string source)
+    protected static case_result Analyze(string source, string framework = "")
     {
-        var contribution = new CritterStackScreenplayAdapter().Analyze(new([EndpointProject(Types + source)]), new());
+        var contribution = new CritterStackScreenplayAdapter().Analyze(new([AggregateProject(Types + source, EndpointFramework + framework)]), new());
         return new(contribution.Facts, contribution.Diagnostics);
     }
 
@@ -58,6 +58,13 @@ public abstract class a_returned_event_collection_application : a_marten_aggrega
         return new(contribution.Facts, contribution.Diagnostics);
     }
 
+    static string[] Targets(IReadOnlyList<GenerationFact> facts, RelationshipKind kind) =>
+    [
+        .. facts.OfType<RelationshipFact>()
+            .Where(fact => fact.Definition.Key.Kind == kind)
+            .Select(fact => fact.Definition.Key.Target.Value.Split('.')[^1])
+    ];
+
     /// <summary>What the integration adapter alone declares, and the codes it reports.</summary>
     protected sealed record integration_result(IReadOnlyList<GenerationFact> Facts, IReadOnlyList<GenerationDiagnostic> Diagnostics)
     {
@@ -66,6 +73,10 @@ public abstract class a_returned_event_collection_application : a_marten_aggrega
         public string[] Commands => Declarations(ArtifactKind.Command);
 
         public string[] Codes => [.. Diagnostics.Select(diagnostic => diagnostic.Code).Order(StringComparer.Ordinal)];
+
+        public string[] Produced => Targets(Facts, RelationshipKind.Produces);
+
+        public string[] Cascaded => Targets(Facts, RelationshipKind.Cascades);
 
         string[] Declarations(ArtifactKind kind) =>
         [
@@ -83,12 +94,9 @@ public abstract class a_returned_event_collection_application : a_marten_aggrega
 
         public string[] Commands => Declarations(ArtifactKind.Command);
 
-        public string[] Cascaded =>
-        [
-            .. Facts.OfType<RelationshipFact>()
-                .Where(fact => fact.Definition.Key.Kind == RelationshipKind.Cascades)
-                .Select(fact => fact.Definition.Key.Target.Value.Split('.')[^1])
-        ];
+        public string[] Produced => Targets(Facts, RelationshipKind.Produces);
+
+        public string[] Cascaded => Targets(Facts, RelationshipKind.Cascades);
 
         public int Reported(string code) => Diagnostics.Count(diagnostic => diagnostic.Code == code);
 
