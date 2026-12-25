@@ -10,6 +10,34 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineDcb
 {
+    /// <summary>
+    /// Determines whether every event in the collection a boundary handler returns is read from source.
+    /// </summary>
+    /// <param name="method">The handler or endpoint method.</param>
+    /// <param name="isBoundaryParameter">Whether the method takes the event boundary itself.</param>
+    /// <param name="project">The project compilation.</param>
+    /// <returns><see langword="true"/> when each returned expression is a collection of known events.</returns>
+    public static bool ReadsReturnedCollection(IMethodSymbol method, bool isBoundaryParameter, DotNetProjectCompilation project)
+    {
+        // Returned collections are not read beside a boundary parameter, nor out of a tuple.
+        if (isBoundaryParameter || !IsSupportedCollectionReturn(method.ReturnType))
+        {
+            return false;
+        }
+
+        var returned = WolverineMethodSyntax.Declarations(method, project)
+            .SelectMany(declaration => ReturnOperations(declaration.Declaration, declaration.SemanticModel))
+            .ToArray();
+        return returned.Length > 0 && returned.All(operation => IsReadCollection(operation, project));
+    }
+
+    static bool IsReadCollection(IOperation operation, DotNetProjectCompilation project)
+    {
+        var value = UnwrapReturn(operation)!;
+        return WolverineEventStreams.TryGetDirectPayloads(TaskResultArgument(value) ?? value, out var payloads, allowEmpty: true) &&
+               payloads.All(type => IsAuthoredEventPayload(type, project));
+    }
+
     static (IReadOnlyList<INamedTypeSymbol> Events, IReadOnlyList<INamedTypeSymbol> ImperativeEvents) DiscoverEvents(
         IMethodSymbol method,
         bool isBoundaryParameter,
@@ -43,6 +71,11 @@ internal static partial class WolverineDcb
             [.. events.Distinct(SymbolEqualityComparer.Default).OfType<INamedTypeSymbol>()],
             [.. imperativeEvents.Distinct(SymbolEqualityComparer.Default).OfType<INamedTypeSymbol>()]);
     }
+
+    static bool IsStoreCollectionSubclass(ITypeSymbol? type) =>
+        type is not null &&
+        WolverineEventCollections.IsStoreCollection(type) &&
+        !WolverineEventCollections.IsExactStoreCollection(type);
 
     static ITypeSymbol[] DeclarativeEventTypes(IMethodSymbol method, DotNetProjectCompilation project, bool isHttpEndpoint) =>
         [
@@ -257,6 +290,13 @@ internal static partial class WolverineDcb
     static bool IsSupportedCollectionReturn(ITypeSymbol returnType)
     {
         var unwrapped = WolverineReturnTypes.UnwrapTask(returnType);
+
+        // Wolverine matches the store's collections by exact type, so it never appends the contents of a subclass.
+        if (IsStoreCollectionSubclass(unwrapped))
+        {
+            return false;
+        }
+
         if (unwrapped is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Object })
         {
             return true;

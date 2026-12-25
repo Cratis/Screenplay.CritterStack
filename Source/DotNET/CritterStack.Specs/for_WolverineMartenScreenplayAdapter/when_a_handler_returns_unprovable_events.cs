@@ -38,6 +38,7 @@ public class when_a_handler_returns_unprovable_events : a_returned_event_collect
         { "event wrapper", Events, "return [new Envelope(command.OrderId)];", string.Empty },
         { "unproved yield", Objects, $"yield return {Shipped}; yield return Pack();", "static object Pack() => new();" },
         { "yielded sequence", Objects, $"yield return new object[] {{ {Shipped} }};", string.Empty },
+        { "struct event", Events, "return [new OrderWeighed(command.OrderId)];", string.Empty },
         {
             "stage collection",
             "OrderPacked",
@@ -58,6 +59,7 @@ public class when_a_handler_returns_unprovable_events : a_returned_event_collect
     {
         const string types = """
             public sealed class ShipmentEvents : Wolverine.Marten.Events;
+            public record struct OrderWeighed(System.Guid Id);
             public sealed record Envelope(System.Guid Id) : JasperFx.Events.IEvent<object>;
             """;
 

@@ -66,4 +66,12 @@ public class when_a_handler_returns_provable_events : a_returned_event_collectio
         result.Events.ShouldEqual(["OrderShipped"]);
         result.Codes.ShouldEqual(codes);
     }
+
+    [Fact]
+    void should_still_show_a_message_returned_beside_the_collection()
+    {
+        var result = AnalyzeIntegration(HandlerWithBody($"({Events}, ItemPacked)", "return ([new OrderShipped(command.OrderId)], new(command.OrderId));"));
+
+        result.Cascaded.ShouldEqual(["ItemPacked"]);
+    }
 }

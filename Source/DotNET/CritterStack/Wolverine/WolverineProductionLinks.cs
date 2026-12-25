@@ -310,5 +310,11 @@ static class WolverineProductionLinks
     static bool IsConditionalExit(SyntaxNode exit, MethodDeclarationSyntax declaration) =>
         exit.Ancestors()
             .TakeWhile(_ => _ != declaration)
-            .Any(_ => _ is IfStatementSyntax or ElseClauseSyntax or SwitchStatementSyntax or CatchClauseSyntax);
+            .Any(_ => _ is IfStatementSyntax or ElseClauseSyntax or SwitchStatementSyntax or CatchClauseSyntax
+                or CommonForEachStatementSyntax or ForStatementSyntax or WhileStatementSyntax ||
+                (_ is DoStatementSyntax loop && CanBeSkipped(exit, loop)));
+
+    // A do body always runs once, so its exit is only uncertain when a break or continue can leave the body first.
+    static bool CanBeSkipped(SyntaxNode exit, DoStatementSyntax loop) =>
+        loop.Statement.DescendantNodes().Any(_ => _ is BreakStatementSyntax or ContinueStatementSyntax && _.SpanStart < exit.SpanStart);
 }

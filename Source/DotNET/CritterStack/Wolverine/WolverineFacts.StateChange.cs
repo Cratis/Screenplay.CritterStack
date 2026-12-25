@@ -9,6 +9,8 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
+    const string UnreadCollectionReason = "returns a collection that Wolverine appends to the event stream, but its events could not be read";
+
     internal static IPropertySymbol? IdentityProperty(INamedTypeSymbol command, INamedTypeSymbol? aggregate)
     {
         var properties = command.GetMembers().OfType<IPropertySymbol>().ToArray();
@@ -71,10 +73,15 @@ internal static partial class WolverineFacts
             ReturnConsequences = returnConsequences,
             WritesReturnToStream = writesReturnToStream,
             ProvedReturnedEvents = provedEvents,
+            AppendsCollectionBesideStream = AppendsCollectionBesideStream(inputs, aggregateWorkflow, parameterBindings.Count > 0),
             OutgoingMessages = DiscoverOutgoingMessages(method, project),
             BusConsequences = WolverineBusConsequences.Discover(method, project)
         };
     }
+
+    // Wolverine appends a returned collection whether or not the handler also takes the event stream.
+    static bool AppendsCollectionBesideStream(StateChangeInputs inputs, bool aggregateWorkflow, bool hasParameterBindings) =>
+        aggregateWorkflow && hasParameterBindings && AppendedCollectionSlot(inputs.Method, inputs.Project, inputs.IsHttpEndpoint) is not null;
 
     static IReadOnlyList<WolverineProduction> YieldsOf(StateChangeInputs inputs, ISymbol? identity, bool yieldsAggregateEvents) =>
         yieldsAggregateEvents && !(inputs.IsHttpEndpoint && WolverineReturnConsequences.YieldsResponseBody(inputs.Method)) &&
@@ -145,15 +152,14 @@ internal static partial class WolverineFacts
         AddPersistenceBoundReads(scope, commandSubject, shape.Method, shape.Aggregate);
         AddReadModelParameterFacts(scope, commandSubject, shape.Method);
         AddConsistentAggregateDiagnostics(scope, shape);
-        AddUnreadEventCollectionDiagnostic(scope, shape);
+        AddUnreadEventCollectionDiagnostic(scope, shape, isHttpEndpoint);
         AddEventStreamBindingFacts(scope, new CommandRef(commandSubject, commandName), shape.StreamBindings, isHttpEndpoint);
         AddDcbFacts(scope, commandSubject, commandName, shape.Dcb);
     }
 
-    static void AddUnreadEventCollectionDiagnostic(WolverineFactScope scope, StateChangeShape shape)
+    static void AddUnreadEventCollectionDiagnostic(WolverineFactScope scope, StateChangeShape shape, bool isHttpEndpoint)
     {
-        if (!shape.WritesReturnToStream || shape.ProvedReturnedEvents is not null || shape.Yields.Count > 0 ||
-            UnreadEventCollectionReason(scope.Project, shape) is not { } reason)
+        if (UnrepresentedCollectionReason(scope.Project, shape, isHttpEndpoint) is not { } reason)
         {
             return;
         }
@@ -170,6 +176,47 @@ internal static partial class WolverineFacts
         });
     }
 
+    static string? UnrepresentedCollectionReason(DotNetProjectCompilation project, StateChangeShape shape, bool isHttpEndpoint)
+    {
+        if (shape.Dcb is not null)
+        {
+            return UnreadBoundaryCollectionReason(project, shape, isHttpEndpoint);
+        }
+
+        if (shape.AppendsCollectionBesideStream)
+        {
+            return "returns a collection that Wolverine appends to the event stream, which is not read as a whole beside an IEventStream<T> parameter, so its events may be missing from the model";
+        }
+
+        return shape.WritesReturnToStream && shape.ProvedReturnedEvents is null && shape.Yields.Count == 0
+            ? UnreadEventCollectionReason(project, shape)
+            : null;
+    }
+
+    static string? UnreadBoundaryCollectionReason(DotNetProjectCompilation project, StateChangeShape shape, bool isHttpEndpoint)
+    {
+        var values = WolverineReturnTypes.CreatedValues(shape.Method);
+        if (AppendedCollectionSlot(shape.Method, project, isHttpEndpoint) is not { } slot)
+        {
+            return WolverineEventCollections.SelectedSlot(values, project) is null && values.Any(WolverineEventCollections.IsStoreCollection)
+                ? UnselectedCollectionReason(shape.Method, values)
+                : null;
+        }
+
+        return WolverineEventCollections.IsStoreCollection(values[slot]) ||
+               WolverineDcb.ReadsReturnedCollection(shape.Method, shape.Dcb!.IsBoundaryParameter, project)
+            ? null
+            : UnreadCollectionReason;
+    }
+
+    // The position of the returned collection that Wolverine appends, unless it is written as the response body instead.
+    static int? AppendedCollectionSlot(IMethodSymbol method, DotNetProjectCompilation project, bool isHttpEndpoint) =>
+        WolverineEventCollections.SelectedSlot(WolverineReturnTypes.CreatedValues(method), project) is { } slot &&
+        WolverineReturnConsequences.Classify(method, project, isHttpEndpoint, aggregateWorkflow: true, hasEventStream: false)[slot].Kind ==
+            WolverineReturnConsequenceKind.PersistenceOperation
+            ? slot
+            : null;
+
     // The store's own collections are not reported: their readable contents become events elsewhere.
     static string? UnreadEventCollectionReason(DotNetProjectCompilation project, StateChangeShape shape)
     {
@@ -179,9 +226,7 @@ internal static partial class WolverineFacts
             return UnselectedCollectionReason(shape.Method, values);
         }
 
-        return WolverineEventCollections.IsStoreCollection(values[slot])
-            ? null
-            : "returns a collection that Wolverine appends to the event stream, but its events could not be read";
+        return WolverineEventCollections.IsStoreCollection(values[slot]) ? null : UnreadCollectionReason;
     }
 
     static string UnselectedCollectionReason(IMethodSymbol method, IReadOnlyList<ITypeSymbol> values)
@@ -574,6 +619,8 @@ internal static partial class WolverineFacts
 
         /// <summary>Gets the events of the returned collection when the integration adapter proved every one of them.</summary>
         public WolverineProvedReturnedEvents? ProvedReturnedEvents { get; init; }
+
+        public bool AppendsCollectionBesideStream { get; init; }
 
         public required List<WolverineOutgoingMessageConsequence> OutgoingMessages { get; init; }
 
