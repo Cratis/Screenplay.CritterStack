@@ -30,6 +30,14 @@ static class WolverineEventCollections
     public static bool IsStoreCollection(ITypeSymbol type) =>
         IsAssignableTo(type, WellKnownTypes.WolverineEvents) || IsAssignableTo(type, WellKnownTypes.WolverineEventsToAppend);
 
+    /// <summary>
+    /// Determines whether a type is exactly the store's <c>Events</c> or <c>EventsToAppend</c> collection.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <returns><see langword="true"/> when it is one of those collections and not a subclass.</returns>
+    public static bool IsExactStoreCollection(ITypeSymbol type) =>
+        IsExactly(type, WellKnownTypes.WolverineEvents) || IsExactly(type, WellKnownTypes.WolverineEventsToAppend);
+
     static int? FirstSlot(IReadOnlyList<ITypeSymbol> values, Func<ITypeSymbol, bool> matches)
     {
         for (var slot = 0; slot < values.Count; slot++)

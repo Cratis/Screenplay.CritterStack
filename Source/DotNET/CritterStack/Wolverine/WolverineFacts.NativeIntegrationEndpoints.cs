@@ -104,8 +104,8 @@ internal static partial class WolverineFacts
 
     static bool HasUnprovedEndpointEffects(WolverineFactScope scope, StateChangeShape shape) =>
         HasUnprovedAggregateEffects(scope, shape) ||
-        CreatesEventCollection(shape.Method, scope.Project) ||
-        !shape.ReturnConsequences.All(_ => _.Kind is WolverineReturnConsequenceKind.HttpResponse
+        (shape.ProvedReturnedEvents is null && CreatesEventCollection(shape.Method, scope.Project)) ||
+        !shape.ReturnConsequences.All(_ => _.Slot == shape.ProvedReturnedEvents?.Slot || _.Kind is WolverineReturnConsequenceKind.HttpResponse
             or WolverineReturnConsequenceKind.Cascade
             or WolverineReturnConsequenceKind.OutgoingMessages
             or WolverineReturnConsequenceKind.PersistedEvent);

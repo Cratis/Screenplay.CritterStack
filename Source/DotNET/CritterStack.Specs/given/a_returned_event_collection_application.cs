@@ -43,6 +43,40 @@ public abstract class a_returned_event_collection_application : a_marten_aggrega
         return new(contribution.Facts, contribution.Diagnostics);
     }
 
+    protected static string HandlerWithBody(string returns, string body, string members = "") => $$"""
+        [Wolverine.Marten.AggregateHandler]
+        public static class CaseHandler
+        {
+            public static {{returns}} Handle(ShipOrder command, Order order) { {{body}} }
+            {{members}}
+        }
+        """;
+
+    protected static integration_result AnalyzeIntegration(string source, string framework = "")
+    {
+        var contribution = new WolverineMartenScreenplayAdapter().Analyze(new([AggregateProject(Types + source, EndpointFramework + framework)]), new());
+        return new(contribution.Facts, contribution.Diagnostics);
+    }
+
+    /// <summary>What the integration adapter alone declares, and the codes it reports.</summary>
+    protected sealed record integration_result(IReadOnlyList<GenerationFact> Facts, IReadOnlyList<GenerationDiagnostic> Diagnostics)
+    {
+        public string[] Events => Declarations(ArtifactKind.Event);
+
+        public string[] Commands => Declarations(ArtifactKind.Command);
+
+        public string[] Codes => [.. Diagnostics.Select(diagnostic => diagnostic.Code).Order(StringComparer.Ordinal)];
+
+        string[] Declarations(ArtifactKind kind) =>
+        [
+            .. Facts.OfType<ArtifactDeclarationFact>()
+                .Where(fact => fact.Definition.Artifact.Kind == kind)
+                .Select(fact => fact.Definition.Name)
+                .Distinct()
+                .Order(StringComparer.Ordinal)
+        ];
+    }
+
     protected sealed record case_result(IReadOnlyList<GenerationFact> Facts, IReadOnlyList<GenerationDiagnostic> Diagnostics)
     {
         public string[] Events => Declarations(ArtifactKind.Event);

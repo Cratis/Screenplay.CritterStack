@@ -52,6 +52,7 @@ internal static partial class WolverineFacts
                 Adapter = adapter,
                 Subjects = subjects,
                 Resolver = ownership,
+                ProvesReturnedEvents = owner == EntryPointOwner.Integration,
                 NativeContext = context,
                 MiddlewareRegistrations = registrations,
                 Facts = facts,

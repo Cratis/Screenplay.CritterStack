@@ -137,6 +137,17 @@ static class WolverineEventStreams
         return true;
     }
 
+    /// <summary>
+    /// Gets the event type of an operation that directly creates one event.
+    /// </summary>
+    /// <param name="operation">The operation.</param>
+    /// <returns>The event type, or <see langword="null"/> when the operation is anything else, such as a collection of events.</returns>
+    public static INamedTypeSymbol? DirectPayload(IOperation operation)
+    {
+        var payloads = new List<INamedTypeSymbol>();
+        return TryGetPayloads(operation, payloads, allowContainer: false) ? payloads[0] : null;
+    }
+
     public static bool IsEventStream(ITypeSymbol type) => EventStreamInterfaces(type).Count > 0;
 
     public static bool IsExactAppend(IInvocationOperation invocation, DotNetProjectCompilation project) =>
