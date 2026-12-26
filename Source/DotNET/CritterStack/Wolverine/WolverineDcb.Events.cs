@@ -25,18 +25,67 @@ internal static partial class WolverineDcb
             return false;
         }
 
-        var returned = WolverineMethodSyntax.Declarations(method, project)
-            .SelectMany(declaration => ReturnOperations(declaration.Declaration, declaration.SemanticModel))
-            .ToArray();
-        return returned.Length > 0 && returned.All(operation => IsReadCollection(operation, project));
+        var returned = ReturnedOperations(method, project);
+        return returned.Length > 0 && returned.All(operation =>
+            TryReadCollection(operation, out var payloads) && payloads.All(type => IsAuthoredEventPayload(type, project)));
     }
 
-    static bool IsReadCollection(IOperation operation, DotNetProjectCompilation project)
+    /// <summary>
+    /// Determines whether a boundary handler returns its store collection from a local, whose events are not read.
+    /// </summary>
+    /// <param name="method">The handler or endpoint method.</param>
+    /// <param name="slot">The position of the collection among the returned values.</param>
+    /// <param name="project">The project compilation.</param>
+    /// <returns><see langword="true"/> when a returned collection, or the tuple that holds it, is a local.</returns>
+    public static bool ReturnsCollectionFromLocal(IMethodSymbol method, int slot, DotNetProjectCompilation project) =>
+        ReturnedOperations(method, project).Any(operation =>
+        {
+            var value = ReturnedValue(operation);
+            if (value is ITupleOperation tuple && slot < tuple.Elements.Length)
+            {
+                value = ReturnedValue(tuple.Elements[slot]);
+            }
+
+            return value is ILocalReferenceOperation;
+        });
+
+    static IOperation[] ReturnedOperations(IMethodSymbol method, DotNetProjectCompilation project) =>
+        [
+            .. WolverineMethodSyntax.Declarations(method, project)
+                .SelectMany(declaration => ReturnOperations(declaration.Declaration, declaration.SemanticModel))
+        ];
+
+    // The one rule for what a returned collection holds, so the events and the warning cannot disagree.
+    static bool TryReadCollection(IOperation operation, out IReadOnlyList<INamedTypeSymbol> eventTypes)
+    {
+        var value = ReturnedValue(operation);
+        if (IsEmptyCollection(value))
+        {
+            eventTypes = [];
+            return true;
+        }
+
+        return WolverineEventStreams.TryGetDirectPayloads(value, out eventTypes, allowEmpty: true);
+    }
+
+    static bool IsNamed(INamedTypeSymbol type, string metadataName) =>
+        string.Equals(DotNetSubjectIds.MetadataName(type), metadataName, StringComparison.Ordinal);
+
+    static IOperation ReturnedValue(IOperation operation)
     {
         var value = UnwrapReturn(operation)!;
-        return WolverineEventStreams.TryGetDirectPayloads(TaskResultArgument(value) ?? value, out var payloads, allowEmpty: true) &&
-               payloads.All(type => IsAuthoredEventPayload(type, project));
+        return TaskResultArgument(value) is { } inner ? ReturnedValue(inner) : value;
     }
+
+    static bool IsEmptyCollection(IOperation value) => value switch
+    {
+        IInvocationOperation { TargetMethod: { Name: "Empty", IsStatic: true, Parameters.Length: 0 } target } =>
+            IsNamed(target.ContainingType, "System.Array") || IsNamed(target.ContainingType, "System.Linq.Enumerable"),
+        IObjectCreationOperation { Arguments.Length: 0, Initializer: null, Type: INamedTypeSymbol list } =>
+            DotNetSubjectIds.MetadataName(list.OriginalDefinition) == "System.Collections.Generic.List`1",
+        IArrayCreationOperation { Initializer: null, DimensionSizes: [{ ConstantValue: { HasValue: true, Value: 0 } }] } => true,
+        _ => false
+    };
 
     static (IReadOnlyList<INamedTypeSymbol> Events, IReadOnlyList<INamedTypeSymbol> ImperativeEvents) DiscoverEvents(
         IMethodSymbol method,
@@ -104,7 +153,7 @@ internal static partial class WolverineDcb
         DotNetProjectCompilation project,
         bool hasSupportedCollectionReturn,
         ITypeSymbol[] declarativeEventTypes) =>
-        TryGetOrdinaryReturnPayloads(operation, out var payloads)
+        TryGetReturnedPayloads(operation, hasSupportedCollectionReturn, out var payloads)
             ? payloads.Where(type =>
                 IsAuthoredEventPayload(type, project) &&
                 (hasSupportedCollectionReturn ||
@@ -236,6 +285,11 @@ internal static partial class WolverineDcb
                WolverineSymbolAuthority.IsAuthoredOrMetadataSymbol(canonical, project) &&
                SymbolEqualityComparer.Default.Equals(named.OriginalDefinition, canonical);
     }
+
+    static bool TryGetReturnedPayloads(IOperation operation, bool isCollection, out IReadOnlyList<INamedTypeSymbol> eventTypes) =>
+        isCollection
+            ? TryReadCollection(operation, out eventTypes)
+            : TryGetOrdinaryReturnPayloads(operation, out eventTypes);
 
     static bool TryGetOrdinaryReturnPayloads(
         IOperation operation,
