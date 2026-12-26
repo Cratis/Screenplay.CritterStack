@@ -112,6 +112,9 @@ public class when_registered_middleware_scopes_its_stages : given.a_wolverine_at
     [Fact] void should_see_every_stage_of_registered_middleware() =>
         StagesWhere(_registered, "unscoped", "absent").Length.ShouldEqual(_stages.Length * _registered.Length);
 
+    [Fact] void should_see_every_unscoped_stage_of_attribute_middleware_and_own_stages() =>
+        StagesWhere(_scopeHonoured, "unscoped", "absent").Length.ShouldEqual(_stages.Length * _scopeHonoured.Length);
+
     [Fact] void should_ignore_scoping_on_registered_middleware() => StagesWhere(_registered, "scoped", "unscoped").ShouldBeEmpty();
 
     [Fact] void should_honour_scoping_on_attribute_middleware_and_own_stages() => StagesWhere(_scopeHonoured, "scoped", "absent").ShouldBeEmpty();
