@@ -3,6 +3,7 @@
 
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
@@ -33,7 +34,7 @@ internal static partial class WolverineFacts
             }
 
             var scope = new WolverineProductionScope(declaration, model, project);
-            return ProveReturns(value.Slot, scope);
+            return ProveReturns(value.Type, value.Slot, scope);
         }
 
         /// <summary>Checks whether a call is one of the proved returned factories.</summary>
@@ -41,7 +42,7 @@ internal static partial class WolverineFacts
         /// <returns>Whether the invocation was proved.</returns>
         public bool Contains(InvocationExpressionSyntax call) => call.SyntaxTree == Tree && Calls.Contains(call.Span);
 
-        static WolverineProvedDocumentOperation? ProveReturns(int slot, WolverineProductionScope scope)
+        static WolverineProvedDocumentOperation? ProveReturns(ITypeSymbol type, int slot, WolverineProductionScope scope)
         {
             var returned = WolverineReturnTypes.ReturnedExpressions(scope.Declaration)
                 .Select(expression => ReturnedValue(expression, slot, scope)).ToArray();
@@ -50,7 +51,8 @@ internal static partial class WolverineFacts
             foreach (var expression in returned)
             {
                 if (ResolveReturnedOperation(expression, returned, scope) is not InvocationExpressionSyntax syntax ||
-                    ReturnedDocumentFactory(syntax, scope) is not { } returnedFactory)
+                    ReturnedDocumentFactory(syntax, scope) is not { } returnedFactory ||
+                    !ReturnsUnconverted(returnedFactory, type, scope.Project))
                 {
                     return null;
                 }
@@ -74,6 +76,10 @@ internal static partial class WolverineFacts
             scope.SemanticModel.GetOperation(syntax) is IInvocationOperation call && IsDocumentFactory(call.TargetMethod, scope.Project)
                 ? call.TargetMethod
                 : null;
+
+        // An authored conversion to the returned type can replace the operation, so Wolverine would run something else.
+        static bool ReturnsUnconverted(IMethodSymbol factory, ITypeSymbol type, DotNetProjectCompilation project) =>
+            project.Compilation.ClassifyConversion(factory.ReturnType, type) is { IsIdentity: true } or { IsImplicit: true, IsReference: true };
 
         static bool MatchesFactory(IMethodSymbol first, IMethodSymbol other) =>
             string.Equals(first.Name, other.Name, StringComparison.Ordinal) &&

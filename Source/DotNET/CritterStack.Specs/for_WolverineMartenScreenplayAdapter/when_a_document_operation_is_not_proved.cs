@@ -9,6 +9,7 @@ public class when_a_document_operation_is_not_proved : a_stream_start_applicatio
 {
     const string Handler = "public static IMartenOp Handle(PlaceOrder command)";
     const string Store = "MartenOps.Store(new Order(command.Id))";
+    const string Converted = "public sealed class AuditOnly : IMartenOp { public static implicit operator AuditOnly(StoreDoc<Order> operation) => new(); }";
 
     static readonly Dictionary<string, string> _handlers = new()
     {
@@ -33,7 +34,10 @@ public class when_a_document_operation_is_not_proved : a_stream_start_applicatio
         ["null in a branch"] = $"public static IMartenOp? Handle(PlaceOrder command) {{ if (command.Id == default) {{ return null; }} return {Store}; }}",
         ["stream start"] = $"public static (IMartenOp, IStartStream) Handle(PlaceOrder command) => ({Store}, MartenOps.StartStream<Order>(command.Id, new OrderPlaced(command.Id)));",
         ["aggregate workflow"] = $"[AggregateHandler] public static IMartenOp Handle(PlaceOrder command, Order order) => {Store};",
-        ["session parameter"] = $"public static IMartenOp Handle(PlaceOrder command, Marten.IDocumentSession session) => {Store};"
+        ["session parameter"] = $"public static IMartenOp Handle(PlaceOrder command, Marten.IDocumentSession session) => {Store};",
+        ["authored conversion"] = $"public static AuditOnly Handle(PlaceOrder command) => {Store}; {Converted}",
+        ["authored conversion of a local"] = $"public static AuditOnly Handle(PlaceOrder command) {{ var store = {Store}; return store; }} {Converted}",
+        ["authored conversion in a pair"] = $"public static (OrderAccepted, AuditOnly) Handle(PlaceOrder command) => (new(command.Id), {Store}); {Converted} public sealed record OrderAccepted(System.Guid Id);"
     };
 
     static readonly Dictionary<string, string> _endpoints = new()
