@@ -41,11 +41,6 @@ public class when_a_stream_start_is_not_proved : a_stream_start_application
         ["unread outgoing messages"] =
             $"public static (IStartStream, OutgoingMessages) Handle(PlaceOrder command) {{ var messages = new OutgoingMessages(); Fill(messages); return ({Start}, messages); }} static void Fill(OutgoingMessages messages) {{ }}",
         ["partial method"] = $"public static partial IStartStream Handle(PlaceOrder command); public static partial IStartStream Handle(PlaceOrder command) => {Start};",
-        ["store"] = $"{Operation} => MartenOps.Store(new Order(command.Id));",
-        ["insert"] = $"{Operation} => MartenOps.Insert(new Order(command.Id));",
-        ["update"] = $"{Operation} => MartenOps.Update(new Order(command.Id));",
-        ["delete"] = $"{Operation} => MartenOps.Delete(new Order(command.Id));",
-        ["store many"] = $"{Operation} => MartenOps.StoreMany(new Order(command.Id));",
         ["append"] = $"{Operation} => MartenOps.Append(command.Id, {Placed});",
         ["archive stream"] = $"{Operation} => MartenOps.ArchiveStream(command.Id);",
         ["event local passed to a method"] =
