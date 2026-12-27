@@ -126,9 +126,10 @@ internal static partial class WolverineFacts
         scope = scope.WithOwnership(BackendOwnership.Legacy);
         var stages = EndpointStages(scope, endpoint);
         var command = DescribeEndpointCommand(scope, endpoint);
-        var stagesHaveUnprovedConsequences = stages.Any(stage => StageHasUnprovedConsequences(scope, stage));
+        var stagesHaveUnprovedConsequences = stages.Any(stage => StageHasUnprovedConsequences(scope, stage)) ||
+            HasUnreadOwnBeforeMessages(scope, endpoint.Method);
         var supported = !stagesHaveUnprovedConsequences && IsSupportedEndpointCommand(scope, command);
-        var deletesDocuments = !supported && stages.Count == 0 && IsDocumentDeleteEndpointCommand(scope, command);
+        var deletesDocuments = !supported && stages.Count == 0 && !OwnBeforeStagesSend(scope, endpoint.Method) && IsDocumentDeleteEndpointCommand(scope, command);
         if (!supported && !deletesDocuments)
         {
             scope.Diagnostics.Add(NativeHttpCommandOmitted(scope, endpoint, stagesHaveUnprovedConsequences

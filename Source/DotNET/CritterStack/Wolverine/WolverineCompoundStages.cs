@@ -117,6 +117,29 @@ internal static partial class WolverineCompoundStages
             .Where(stage => string.Equals(stage.StageKind, "before", StringComparison.Ordinal) &&
                 !SymbolEqualityComparer.Default.Equals(stage.Method, handler));
 
+    /// <summary>
+    /// Gets the before methods of the entry point's own type that the adapter lists for this entry point.
+    /// </summary>
+    /// <remarks>
+    /// Wolverine also selects a before method that takes the message of another entry point of the type. The adapter
+    /// does not list it here: it assumes that nothing else, such as dependency injection, supplies that message.
+    /// </remarks>
+    /// <param name="handler">The entry point method.</param>
+    /// <param name="project">The project that declares the entry point.</param>
+    /// <returns>The before methods, without those that take the message of another entry point of the type.</returns>
+    public static IEnumerable<WolverineCompoundStage> OwnRunnableBeforeStagesFor(IMethodSymbol handler, DotNetProjectCompilation project)
+    {
+        var otherMessages = handler.ContainingType.GetMembers().OfType<IMethodSymbol>()
+            .Where(method => !SymbolEqualityComparer.Default.Equals(method, handler) &&
+                (_handlerMethodNames.Contains(method.Name) || WolverineFacts.IsHttpEndpoint(method)))
+            .Select(method => WolverineFacts.InputTypeOf(method, project))
+            .OfType<ITypeSymbol>()
+            .ToHashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        otherMessages.ExceptWith(handler.Parameters.Select(parameter => parameter.Type));
+        return OwnBeforeStagesFor(handler, project, WolverineFacts.IsHttpEndpoint(handler))
+            .Where(stage => !stage.Method.Parameters.Any(parameter => otherMessages.Contains(parameter.Type)));
+    }
+
     public static IReadOnlyList<WolverineCompoundStage> StagesFor(
         IMethodSymbol handler,
         ITypeSymbol requestType,
@@ -211,7 +234,9 @@ internal static partial class WolverineCompoundStages
 
     static WolverineCompoundStage? StageFor(IMethodSymbol method, DotNetProjectCompilation project, bool? isHttpEndpoint)
     {
-        if (_onExceptionMethodNames.Contains(method.Name) && ExceptionParameter(method) is not null && IsInScope(method, isHttpEndpoint))
+        var isOnException = _onExceptionMethodNames.Contains(method.Name) ||
+            DotNetSymbols.HasAttributeAssignableTo(method, WellKnownTypes.WolverineOnExceptionAttribute);
+        if (isOnException && ExceptionParameter(method) is not null && IsInScope(method, isHttpEndpoint))
         {
             return new(method, WolverineCompoundStage.OnException);
         }

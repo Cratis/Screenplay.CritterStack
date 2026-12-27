@@ -90,7 +90,7 @@ internal static partial class WolverineFacts
             return null;
         }
 
-        var messageType = elementType.Name == "DeliveryMessage" && elementType.TypeArguments.FirstOrDefault() is INamedTypeSymbol delivered
+        var messageType = IsWolverineDeliveryEnvelope(elementType) && elementType.TypeArguments.FirstOrDefault() is INamedTypeSymbol delivered
             ? delivered
             : elementType;
         if (!IsEventPayloadType(messageType) || WolverineSagaTypes.IsSagaState(messageType, project))
@@ -100,9 +100,21 @@ internal static partial class WolverineFacts
 
         var delayed = element.Expression.DescendantNodesAndSelf()
             .OfType<InvocationExpressionSyntax>()
-            .Any(_ => _.Expression.ToString().Contains("Delayed", StringComparison.Ordinal));
+            .Any(_ => _.Expression.ToString().Contains("Delayed", StringComparison.Ordinal) || IsScheduledAt(_, semanticModel));
         return new(messageType, delayed);
     }
+
+    static bool IsWolverineDeliveryEnvelope(INamedTypeSymbol type)
+    {
+        var name = DotNetSubjectIds.MetadataName(type.OriginalDefinition);
+        return string.Equals(name, WellKnownTypes.WolverineDeliveryMessage, StringComparison.Ordinal) ||
+            string.Equals(name, WellKnownTypes.WolverineScheduledMessage, StringComparison.Ordinal);
+    }
+
+    static bool IsScheduledAt(InvocationExpressionSyntax invocation, SemanticModel semanticModel) =>
+        semanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol method &&
+        string.Equals(method.Name, "ScheduledAt", StringComparison.Ordinal) &&
+        string.Equals(method.ContainingType.ContainingNamespace.ToDisplayString(), "Wolverine", StringComparison.Ordinal);
 
     static void AddOutgoingMessages(
         MessageEmission emission,
@@ -206,13 +218,15 @@ internal static partial class WolverineFacts
         }
     }
 
-    // Validation and load methods Wolverine runs although the shared stage matcher does not select them.
+    // Validation, load and own before methods Wolverine runs although the shared stage matcher does not select them.
     static IEnumerable<WolverineCompoundStage> UnmatchedBeforeStagesFor(WolverineFactScope scope, IMethodSymbol entryPoint)
     {
         var source = new WolverineCompoundStageSource(scope.Project, scope.MiddlewareRegistrations);
         var isHttpEndpoint = IsHttpEndpoint(entryPoint);
         return WolverineCompoundStages.ValidationStagesFor(entryPoint, source, isHttpEndpoint)
-            .Concat(WolverineCompoundStages.LoadStagesFor(entryPoint, source, isHttpEndpoint));
+            .Concat(WolverineCompoundStages.LoadStagesFor(entryPoint, source, isHttpEndpoint))
+            .Concat(WolverineCompoundStages.OwnRunnableBeforeStagesFor(entryPoint, scope.Project))
+            .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default);
     }
 
     static void AddUnmatchedBeforeStageConsequences(
@@ -242,7 +256,7 @@ internal static partial class WolverineFacts
             return;
         }
 
-        foreach (var outgoing in DiscoverOutgoingMessages(stage.Method, emission.Project))
+        foreach (var outgoing in DiscoverStageOutgoingMessages(stage.Method, emission.Project))
         {
             AddStageCascade(emission, stage, outgoing.MessageType);
             if (outgoing.Delayed)
@@ -251,6 +265,10 @@ internal static partial class WolverineFacts
             }
         }
     }
+
+    // Wolverine captures only what a stage returns, so a collection built in one that returns none is never sent.
+    static List<WolverineOutgoingMessageConsequence> DiscoverStageOutgoingMessages(IMethodSymbol method, DotNetProjectCompilation project) =>
+        OutgoingMessageSlots(method).Length > 0 ? DiscoverOutgoingMessages(method, project) : [];
 
     static bool CapturesReturnedMessages(WolverineCompoundStage stage) =>
         !stage.DiscardsReturnedMessages && _messageCapturingStages.Contains(stage.StageKind, StringComparer.Ordinal);

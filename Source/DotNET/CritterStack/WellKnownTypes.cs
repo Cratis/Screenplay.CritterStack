@@ -115,6 +115,7 @@ static class WellKnownTypes
     public const string WolverineDeliveryOptions = "Wolverine.DeliveryOptions";
     public const string WolverineHandlerAttribute = "Wolverine.Attributes.WolverineHandlerAttribute";
     public const string WolverineLegacyHandlerAttribute = "Wolverine.WolverineHandlerAttribute";
+    public const string WolverineOnExceptionAttribute = "Wolverine.Attributes.WolverineOnExceptionAttribute";
     public const string WolverineIgnoreAttribute = "Wolverine.Attributes.WolverineIgnoreAttribute";
     public const string WolverineLegacyIgnoreAttribute = "Wolverine.WolverineIgnoreAttribute";
     public const string WolverineHttpMethodAttribute = "Wolverine.Http.WolverineHttpMethodAttribute";
@@ -153,6 +154,8 @@ static class WellKnownTypes
     public const string WolverineEvents = "Wolverine.Marten.Events";
     public const string WolverineEventsToAppend = "Wolverine.Persistence.EventSourcing.EventsToAppend";
     public const string WolverineOutgoingMessages = "Wolverine.OutgoingMessages";
+    public const string WolverineDeliveryMessage = "Wolverine.DeliveryMessage`1";
+    public const string WolverineScheduledMessage = "Wolverine.ScheduledMessage`1";
     public const string WolverineStartStream = "Wolverine.Marten.IStartStream";
     public const string WolverineSideEffect = "Wolverine.ISideEffect";
     public const string WolverineReturnType = "Wolverine.Configuration.IWolverineReturnType";

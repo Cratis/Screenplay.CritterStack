@@ -57,7 +57,8 @@ internal static partial class WolverineFacts
 
     static bool IsStandaloneHandler(WolverineFactScope scope, IMethodSymbol method, INamedTypeSymbol requestType) =>
         !WolverineSagaTypes.IsSagaState(requestType, scope.Project) &&
-        WolverineCompoundStages.StagesFor(method, requestType, scope).Count == 0;
+        WolverineCompoundStages.StagesFor(method, requestType, scope).Count == 0 &&
+        !OwnBeforeStagesSend(scope, method);
 
     static bool HasOnlyDocumentEffects(DotNetProjectCompilation project, StateChangeShape shape) =>
         !HasEventSourcingShape(shape) && HasNoProducedEvents(shape) && !shape.AppendDiscovery.HasDirectWrite &&

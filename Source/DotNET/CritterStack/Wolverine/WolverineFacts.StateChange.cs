@@ -203,8 +203,10 @@ internal static partial class WolverineFacts
                 : null;
         }
 
-        return WolverineEventCollections.IsStoreCollection(values[slot]) ||
-               WolverineDcb.ReadsReturnedCollection(shape.Method, shape.Dcb!.IsBoundaryParameter, project)
+        var isRead = WolverineEventCollections.IsStoreCollection(values[slot])
+            ? !WolverineDcb.ReturnsCollectionFromLocal(shape.Method, slot, project)
+            : WolverineDcb.ReadsReturnedCollection(shape.Method, shape.Dcb!.IsBoundaryParameter, project);
+        return isRead
             ? null
             : UnreadCollectionReason;
     }

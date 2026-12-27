@@ -8,18 +8,22 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
-    internal static bool IsHttpEndpoint(IMethodSymbol method) => EndpointFor(method) is not null;
+    internal static bool IsHttpEndpoint(IMethodSymbol method) => ChainEndpointFor(method) is not null;
 
     // The chain's input type: a message handler's first parameter, or an HTTP endpoint's request body, else its complex query type.
     internal static ITypeSymbol? InputTypeOf(IMethodSymbol method, DotNetProjectCompilation project)
     {
-        if (EndpointFor(method) is { } endpoint)
+        if (ChainEndpointFor(method) is { } endpoint)
         {
             return EndpointInputType(endpoint, project);
         }
 
         return method.Parameters is [var message, ..] ? WolverinePolicyDiscovery.MessageTypeOf(message.Type) : null;
     }
+
+    // Wolverine finds no endpoints in an ignored type, so a method it still handles there is a message handler.
+    static HttpEndpoint? ChainEndpointFor(IMethodSymbol method) =>
+        IsIgnoredType(method.ContainingType) ? null : EndpointFor(method);
 
     static ITypeSymbol? EndpointInputType(HttpEndpoint endpoint, DotNetProjectCompilation project)
     {

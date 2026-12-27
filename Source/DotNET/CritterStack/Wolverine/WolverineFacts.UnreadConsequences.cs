@@ -74,7 +74,8 @@ internal static partial class WolverineFacts
             .ToHashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
         var unselected = UnmatchedBeforeStagesFor(scope, entryPoint)
             .Concat(WolverineCompoundStages.OwnBeforeStagesFor(entryPoint, scope.Project, IsHttpEndpoint(entryPoint)))
-            .Where(stage => CapturesReturnedMessages(stage) && !read.Contains(stage.Method));
+            .Where(stage => CapturesReturnedMessages(stage) && !read.Contains(stage.Method))
+            .DistinctBy(stage => stage.Method, SymbolEqualityComparer.Default);
         foreach (var stage in unselected)
         {
             AddUnreadOutgoingMessagesDiagnostic(unread, stage.Method);
