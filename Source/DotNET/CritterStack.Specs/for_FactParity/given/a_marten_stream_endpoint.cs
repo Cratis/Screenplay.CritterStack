@@ -91,8 +91,10 @@ public abstract class a_marten_stream_endpoint
         string model = "System.Guid Id",
         string store = DefaultStore,
         string declarations = "",
-        string shadow = "") => Project(
-        [CSharpSyntaxTree.ParseText($$"""
+        string shadow = "")
+    {
+        var application = CSharpSyntaxTree.ParseText(
+            $$"""
             using JasperFx.Events;
             using Marten;
             using Microsoft.Extensions.DependencyInjection;
@@ -116,7 +118,11 @@ public abstract class a_marten_stream_endpoint
 
             {{declarations}}
             {{endpoint}}
-            """, path: "/workspace/FactParity/Application.cs"), CSharpSyntaxTree.ParseText(shadow, path: "/workspace/FactParity/Shadow.cs")], _framework.Value);
+            """,
+            path: "/workspace/FactParity/Application.cs");
+        var shadowTree = CSharpSyntaxTree.ParseText(shadow, path: "/workspace/FactParity/Shadow.cs");
+        return Project([application, shadowTree], _framework.Value);
+    }
 
     protected static GeneratedScreenplayDefinition Independent(DotNetProjectCompilation project, bool integration = true) =>
         new CritterStackScreenplayGenerator(integration
