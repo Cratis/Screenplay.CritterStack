@@ -67,7 +67,7 @@ public class when_marten_aggregate_queries_run_with_the_integration_adapter : gi
             ArtifactsMatchWithOnlyTheDocumentedDelta(result, combined).ShouldBeTrue();
             Relationships(result).ShouldEqual(Relationships(combined));
             result.Diagnostics.Any(diagnostic => diagnostic.Code == WolverineDiagnosticCodes.IntegrationEntryPointOmitted).ShouldBeFalse();
-            result.Diagnostics.SequenceEqual(composed[0].Diagnostics).ShouldBeTrue();
+            System.Text.Json.JsonSerializer.Serialize(result.Diagnostics).ShouldEqual(System.Text.Json.JsonSerializer.Serialize(composed[0].Diagnostics));
         }
     }
 
