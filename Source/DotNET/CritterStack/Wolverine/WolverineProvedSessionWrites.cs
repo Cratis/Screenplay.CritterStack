@@ -11,7 +11,7 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
-    private sealed partial class WolverineProvedSessionWrites(WolverineProductionScope source, IParameterSymbol session)
+    private sealed partial class WolverineProvedSessionWrites(WolverineProductionScope source, IParameterSymbol session, SessionWriteMessaging? messaging)
     {
         readonly HashSet<TextSpan> _calls = [];
         readonly HashSet<TextSpan> _receivers = [];
@@ -34,8 +34,13 @@ internal static partial class WolverineFacts
                 return null;
             }
 
-            var proof = new WolverineProvedSessionWrites(new(declaration.Declaration, declaration.SemanticModel, project), parameter);
-            return proof.TryProve(body, method, isHttpEndpoint) ? proof : null;
+            if (!TrySelectMessaging(method, scope, out var messaging))
+            {
+                return null;
+            }
+
+            var proof = new WolverineProvedSessionWrites(new(declaration.Declaration, declaration.SemanticModel, project), parameter, messaging);
+            return proof.TryProve(body, method, isHttpEndpoint) && proof.HasCompleteMessaging(body, scope) ? proof : null;
         }
 
         public bool Contains(InvocationExpressionSyntax call) => call.SyntaxTree == source.Declaration.SyntaxTree && _calls.Contains(call.Span);
@@ -80,10 +85,10 @@ internal static partial class WolverineFacts
 
         bool TryAdmit(InvocationExpressionSyntax call, BlockSyntax body, bool isHttpEndpoint)
         {
-            if (source.SemanticModel.GetOperation(call) is not IInvocationOperation { TargetMethod.IsExtensionMethod: false } invocation ||
-                !TryGetReceivers(call, out var receiver, out var events))
+            var invocation = source.SemanticModel.GetOperation(call) as IInvocationOperation;
+            if (invocation is not { TargetMethod.IsExtensionMethod: false } || !TryGetReceivers(call, out var receiver, out var events))
             {
-                return true;
+                return TryAdmitOtherCall(call, invocation, body);
             }
 
             if (IsProvedRead(call, invocation.TargetMethod) || TryRecordWrite(invocation, body, events is not null, isHttpEndpoint))

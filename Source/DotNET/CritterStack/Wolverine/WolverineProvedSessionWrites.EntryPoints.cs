@@ -80,35 +80,39 @@ internal static partial class WolverineFacts
         return shape.ProvedSessionWrites is { } proof && !IsPartialIntegrationMethod(method) &&
             (request is null || IsAuthoredStateType(request.Type, project)) &&
             (proof.EventTypes.Count > 0 || (isHttpEndpoint && proof.DocumentTypes.Count > 0)) &&
-            !HasOtherSessionWriteInputs(shape, project) && !HasOtherSessionWriteConsequences(shape, project) &&
-            HasConsistentSessionWriteEvents(shape, proof) &&
+            !HasOtherSessionWriteInputs(shape, project, proof) && !HasOtherSessionWriteConsequences(shape, project) &&
+            HasConsistentSessionWriteEffects(shape, proof) &&
             !HasUnsupportedPersistenceApi(scope, method, provedWrites: proof) && HasOnlyProvedEventOperations(shape, project) &&
             !HasUnprovedPipeline(
                 scope,
                 method,
                 request?.Type ?? method.ContainingType,
                 isHttpEndpoint,
-                stage => HasSessionWriteStageUse(stage, project));
+                proof.HasUnprovedStage);
     }
 
-    static bool HasOtherSessionWriteInputs(StateChangeShape shape, DotNetProjectCompilation project) =>
+    static bool HasOtherSessionWriteInputs(StateChangeShape shape, DotNetProjectCompilation project, WolverineProvedSessionWrites proof) =>
         shape.AggregateWorkflow || shape.Dcb is not null || HasMartenAggregateWorkflow(shape.Method, project) ||
         HasNativeDeciderAttribute(shape.Method, project, isMartenAggregate: true) || HasSessionWriteStoreOverride(shape.Method) ||
         HasMessageBusDependency(shape.Method.ContainingType) ||
         shape.Method.Parameters.Any(parameter => HasUnsupportedBoundary(parameter, project) || IsStateInputParameter(parameter, project) ||
-            IsPersistenceBoundParameter(parameter) || IsMessageBusParameter(parameter) || (IsMartenType(parameter.Type) && !IsExactNativeType(parameter.Type, WellKnownTypes.MartenDocumentSession, project)));
+            IsPersistenceBoundParameter(parameter) || IsOtherSessionService(parameter, project, proof));
+
+    static bool IsOtherSessionService(IParameterSymbol parameter, DotNetProjectCompilation project, WolverineProvedSessionWrites proof) =>
+        !proof.IsMessagingParameter(parameter) && (IsMessageBusParameter(parameter) ||
+            (IsMartenType(parameter.Type) && !IsExactNativeType(parameter.Type, WellKnownTypes.MartenDocumentSession, project)));
 
     static bool HasOtherSessionWriteConsequences(StateChangeShape shape, DotNetProjectCompilation project) =>
         HasReturnedMartenOperation(shape.Method) || CreatesEventCollection(shape.Method, project) || HasUnprovedReturns(shape, project) ||
-        shape.ReturnEvents.Count > 0 || shape.Yields.Count > 0 || shape.OutgoingMessages.Count > 0 || shape.BusConsequences.Count > 0 ||
+        shape.ReturnEvents.Count > 0 || shape.Yields.Count > 0 || shape.OutgoingMessages.Count > 0 ||
         shape.ReturnConsequences.Any(consequence => consequence.Kind != WolverineReturnConsequenceKind.HttpResponse) ||
         shape.StreamBindings.Count > 0 || shape.AppendDiscovery.HasDirectWrite;
 
     // Discovery stays the source of emitted productions, but an effect the proof did not see disqualifies the entire entry point.
-    static bool HasConsistentSessionWriteEvents(StateChangeShape shape, WolverineProvedSessionWrites proof)
+    static bool HasConsistentSessionWriteEffects(StateChangeShape shape, WolverineProvedSessionWrites proof)
     {
         HashSet<ITypeSymbol> discovered = [with(SymbolEqualityComparer.Default), .. shape.BodyEvents, .. shape.SessionAppends.Select(append => append.EventType)];
-        return discovered.SetEquals(proof.EventTypes);
+        return discovered.SetEquals(proof.EventTypes) && proof.MatchesMessaging(shape.BusConsequences);
     }
 
     static bool HasSessionWriteStoreOverride(IMethodSymbol method) =>
