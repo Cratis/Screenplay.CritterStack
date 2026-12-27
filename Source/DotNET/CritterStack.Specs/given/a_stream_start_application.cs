@@ -29,6 +29,7 @@ public abstract class a_stream_start_application : a_marten_aggregate_endpoint_w
             {
                 public StartStream<T> With(object[] events) => this;
                 public StartStream<T> With(object @event) => this;
+                public StartStream<T> With(System.Collections.Generic.IList<object> events) => this;
             }
             public class StartStreamWithoutAggregate : ITenantedMartenOp;
             public class DocumentOp<T> : ITenantedMartenOp;
@@ -111,6 +112,15 @@ public abstract class a_stream_start_application : a_marten_aggregate_endpoint_w
     [
         .. contribution.Facts.OfType<ArtifactDeclarationFact>()
             .Where(fact => fact.Definition.Artifact.Kind == kind)
+            .Select(fact => fact.Definition.Name)
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+    ];
+
+    protected static string[] ListedEvents(AdapterContribution contribution) =>
+    [
+        .. contribution.Facts.OfType<ArtifactFact>()
+            .Where(fact => fact.Definition.Key.Kind == ArtifactKind.Event)
             .Select(fact => fact.Definition.Name)
             .Distinct()
             .Order(StringComparer.Ordinal)
