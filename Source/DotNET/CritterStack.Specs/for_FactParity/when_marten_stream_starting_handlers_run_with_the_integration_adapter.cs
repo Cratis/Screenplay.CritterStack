@@ -19,7 +19,7 @@ public class when_marten_stream_starting_handlers_run_with_the_integration_adapt
     void should_match_the_combined_endpoint_in_every_order(string name) =>
         ShouldMatchInEveryOrder(StreamProject(Endpoints(EndpointCase(name).Members)));
 
-    static void ShouldMatchInEveryOrder(DotNetProjectCompilation project)
+    void ShouldMatchInEveryOrder(DotNetProjectCompilation project)
     {
         var combined = new CritterStackScreenplayGenerator().Generate([project], _options);
         var marten = new MartenScreenplayAdapter();
