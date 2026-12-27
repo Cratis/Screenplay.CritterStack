@@ -11,10 +11,14 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
-    static bool HasDocumentPersistence(IMethodSymbol method, DotNetProjectCompilation project) =>
+    static bool HasDocumentPersistence(
+        IMethodSymbol method,
+        DotNetProjectCompilation project,
+        WolverineProvedDocumentOperation? provedDocument = null) =>
         WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
             declaration.Declaration.DescendantNodes()
                 .OfType<InvocationExpressionSyntax>()
+                .Where(invocation => provedDocument?.Contains(invocation) != true)
                 .Select(invocation => declaration.SemanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol)
                 .Any(invoked => invoked is not null &&
                                 _documentPersistenceMethods.Contains(invoked.Name) &&

@@ -502,10 +502,24 @@ internal static partial class WolverineFacts
             ? relationship with { Id = new() { Value = $"{relationship.Id.Value}:{relationship.Definition.Key.Discriminator}" } }
             : relationship;
 
-    static void AddDocumentDeletes(WolverineFactScope scope, MessageEmission emission, IMethodSymbol method)
+    /// <summary>Emits document deletes not already represented by a proved return slot.</summary>
+    /// <param name="scope">The Wolverine fact scope.</param>
+    /// <param name="emission">The relationship source and evidence.</param>
+    /// <param name="method">The entry point.</param>
+    /// <param name="provedDocument">The returned document operation, if any.</param>
+    static void AddDocumentDeletes(
+        WolverineFactScope scope,
+        MessageEmission emission,
+        IMethodSymbol method,
+        WolverineProvedDocumentOperation? provedDocument)
     {
         foreach (var (documentType, invocation) in DocumentDeletes(method, emission.Project))
         {
+            if (provedDocument?.Contains(invocation) == true)
+            {
+                continue;
+            }
+
             var ownership = scope.Resolver?.ForInvocation(scope.Project, invocation, method) ?? scope.Ownership;
             if (!ownership.CanEmit)
             {
