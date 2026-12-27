@@ -56,6 +56,9 @@ internal static partial class WolverineFacts
         var returnConsequences = ReturnConsequencesFor(inputs, dcb, aggregateWorkflow, parameterBindings.Count > 0);
         var writesReturnToStream = yieldsAggregateEvents && WritesReturnToStream(inputs, returnConsequences);
         var provedEvents = scope.ProvesReturnedEvents && writesReturnToStream ? WolverineProvedReturnedEvents.Discover(method, project) : null;
+        var provedStart = scope.ProvesReturnedEvents && !isHttpEndpoint && WolverineProvedStreamStart.HasReturnedOperation(method)
+            ? WolverineProvedStreamStart.Discover(method, project)
+            : null;
         return new StateChangeShape
         {
             Method = method,
@@ -67,13 +70,14 @@ internal static partial class WolverineFacts
             AppendDiscovery = WolverineEventStreams.Appends(method, project, streamBindings),
             Aggregate = aggregate,
             ReturnEvents = ReturnEvents(inputs, dcb, yieldsAggregateEvents),
-            BodyEvents = provedEvents is null ? BodyEventsOf(inputs, dcb, returnConsequences.Any(IsAppendedStoreCollection)) : provedEvents.CollectionEvents,
+            BodyEvents = provedStart?.EventTypes ?? provedEvents?.CollectionEvents ?? BodyEventsOf(inputs, dcb, returnConsequences.Any(IsAppendedStoreCollection)),
             ReturnIdentity = returnIdentity,
             SessionAppends = [.. SessionAppendsOf(inputs, request, dcb), .. followedAppends],
             Yields = YieldsOf(inputs, returnIdentity, yieldsAggregateEvents),
             ReturnConsequences = returnConsequences,
             WritesReturnToStream = writesReturnToStream,
             ProvedReturnedEvents = provedEvents,
+            ProvedStreamStart = provedStart,
             AppendsCollectionBesideStream = AppendsCollectionBesideStream(inputs, aggregateWorkflow, parameterBindings.Count > 0),
             OutgoingMessages = DiscoverOutgoingMessages(method, project),
             BusConsequences = WolverineBusConsequences.Discover(method, project)
@@ -626,6 +630,8 @@ internal static partial class WolverineFacts
 
         /// <summary>Gets the events of the returned collection when the integration adapter proved every one of them.</summary>
         public WolverineProvedReturnedEvents? ProvedReturnedEvents { get; init; }
+
+        public WolverineProvedStreamStart? ProvedStreamStart { get; init; }
 
         public bool AppendsCollectionBesideStream { get; init; }
 
