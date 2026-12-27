@@ -22,6 +22,11 @@ public abstract class a_native_http_command_comparison : Specification
             public class DeliveryOptions;
             public interface IMessageBus
             {
+                System.Threading.Tasks.Task InvokeForTenantAsync(
+                    string tenantId,
+                    object message,
+                    System.Threading.CancellationToken cancellation = default,
+                    System.TimeSpan? timeout = null);
                 System.Threading.Tasks.ValueTask PublishAsync<T>(T message);
                 System.Threading.Tasks.ValueTask SendAsync<T>(T message, DeliveryOptions? options = null);
             }

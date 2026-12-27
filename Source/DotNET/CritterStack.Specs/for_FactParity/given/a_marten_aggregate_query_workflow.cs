@@ -31,6 +31,11 @@ public abstract class a_marten_aggregate_query_workflow : a_marten_aggregate_end
         {
             public sealed class EntityAttribute : System.Attribute;
         }
+        namespace JasperFx.Events.Aggregation
+        {
+            [System.AttributeUsage(System.AttributeTargets.Property)]
+            public class NaturalKeyAttribute : System.Attribute;
+        }
         namespace Marten
         {
             public sealed partial class StoreOptions
