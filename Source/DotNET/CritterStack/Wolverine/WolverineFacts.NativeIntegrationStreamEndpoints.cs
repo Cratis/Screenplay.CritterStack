@@ -102,7 +102,7 @@ internal static partial class WolverineFacts
         property.Type.Locations.All(location => location.IsInMetadata) && IsExactNativeType(property.Type, "System.Guid", project);
 
     static bool HasOnlyStreamAppendEffects(WolverineFactScope scope, StateChangeShape shape, IParameterSymbol request) =>
-        shape is { Aggregate: null, Dcb: null, SessionAppends.Count: 0, ReturnConsequences.Count: 0, ReturnEvents.Count: 0, BodyEvents.Count: 0,
+        shape is { Aggregate: null, Dcb: null, SessionAppends.Count: 0, ReturnConsequences.Count: 0, ReturnEvents.Count: 0, BodyEvents.Length: 0,
             Yields.Count: 0, OutgoingMessages.Count: 0, BusConsequences.Count: 0, AppendsCollectionBesideStream: false } &&
         shape.AppendDiscovery is { HasDirectWrite: true, Appends.Count: > 0, Unresolved.Count: 0 } &&
         !HasUnsupportedPersistenceApi(scope, shape.Method, isMartenAggregate: true) && HasOnlyProvedEventOperations(shape, scope.Project) &&
@@ -157,11 +157,13 @@ internal static partial class WolverineFacts
     }
 
     static bool IsConnectionStringRegistration(InvocationExpressionSyntax invocation, SemanticModel model, DotNetProjectCompilation project) =>
-        DefinitionOfCall(invocation, model) is { Name: "AddMarten", IsExtensionMethod: true, Parameters: [_, { Type.SpecialType: SpecialType.System_String }] } method &&
+        DefinitionOfCall(invocation, model) is { IsExtensionMethod: true, Parameters: [_, { Type.SpecialType: SpecialType.System_String }] } method &&
+        string.Equals(method.Name, "AddMarten", StringComparison.Ordinal) &&
         IsFrameworkMetadataType(method.ContainingType, MartenRegistrationExtensions, "Marten", project);
 
     static bool IsDefaultWolverineIntegration(InvocationExpressionSyntax invocation, SemanticModel model, DotNetProjectCompilation project) =>
-        DefinitionOfCall(invocation, model) is { Name: "IntegrateWithWolverine", IsExtensionMethod: true } method &&
+        DefinitionOfCall(invocation, model) is { IsExtensionMethod: true } method &&
+        string.Equals(method.Name, "IntegrateWithWolverine", StringComparison.Ordinal) &&
         IsFrameworkMetadataType(method.ContainingType, MartenIntegrationExtensions, "Wolverine.Marten", project);
 
     static IMethodSymbol? DefinitionOfCall(ExpressionSyntax expression, SemanticModel model) =>
@@ -179,5 +181,12 @@ internal static partial class WolverineFacts
         (model.GetTypeInfo(expression).Type is INamedTypeSymbol named &&
             _storeConfigurationTypes.Any(metadataName => DotNetSymbols.IsOrInheritsFrom(named, metadataName))) ||
         (DefinitionOfCall(expression, model) is { } called &&
-            DotNetSubjectIds.MetadataName(called.ContainingType) is MartenRegistrationExtensions or MartenIntegrationExtensions);
+            IsStoreConfigurationExtensionType(called.ContainingType));
+
+    static bool IsStoreConfigurationExtensionType(INamedTypeSymbol type)
+    {
+        var metadataName = DotNetSubjectIds.MetadataName(type);
+        return string.Equals(metadataName, MartenRegistrationExtensions, StringComparison.Ordinal) ||
+            string.Equals(metadataName, MartenIntegrationExtensions, StringComparison.Ordinal);
+    }
 }
