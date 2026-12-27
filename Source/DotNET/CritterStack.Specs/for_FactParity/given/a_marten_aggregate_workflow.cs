@@ -33,7 +33,16 @@ public abstract class a_marten_aggregate_workflow : a_native_http_command_compar
                 public WriteAggregateAttribute() => NaturalKeyTypeArgument = typeof(TNaturalKey);
                 public WriteAggregateAttribute(string? routeOrParameterName) : base(routeOrParameterName) => NaturalKeyTypeArgument = typeof(TNaturalKey);
             }
-            public sealed class ReadAggregateAttribute : Wolverine.Persistence.EventSourcing.ReadModelAttribute;
+            public class ReadAggregateAttribute : Wolverine.Persistence.EventSourcing.ReadModelAttribute
+            {
+                public ReadAggregateAttribute() { }
+                public ReadAggregateAttribute(string argumentName) : base(argumentName) { }
+            }
+            public class ReadAggregateAttribute<TNaturalKey> : ReadAggregateAttribute where TNaturalKey : notnull
+            {
+                public ReadAggregateAttribute() => NaturalKeyTypeArgument = typeof(TNaturalKey);
+                public ReadAggregateAttribute(string argumentName) : base(argumentName) => NaturalKeyTypeArgument = typeof(TNaturalKey);
+            }
             public interface IMartenOutbox : Wolverine.IMessageBus
             {
                 global::Marten.IDocumentSession? Session { get; }

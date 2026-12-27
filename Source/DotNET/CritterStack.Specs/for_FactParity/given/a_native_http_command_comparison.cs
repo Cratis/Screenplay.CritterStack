@@ -30,7 +30,19 @@ public abstract class a_native_http_command_comparison : Specification
         namespace Wolverine.Persistence.EventSourcing
         {
             [System.AttributeUsage(System.AttributeTargets.Parameter)]
-            public class ReadModelAttribute : System.Attribute;
+            public class ReadModelAttribute : System.Attribute
+            {
+                public ReadModelAttribute() { }
+                public ReadModelAttribute(string argumentName) { }
+                public bool Required { get; set; }
+                public Wolverine.Persistence.OnMissing OnMissing { get; set; }
+                public System.Type? NaturalKey { get; set; }
+                protected System.Type? NaturalKeyTypeArgument { get; set; }
+            }
+        }
+        namespace Wolverine.Persistence
+        {
+            public enum OnMissing { Simple404, EmptyContentWith204 }
         }
         namespace Wolverine.Http
         {
@@ -46,7 +58,7 @@ public abstract class a_native_http_command_comparison : Specification
         namespace Marten
         {
             public interface IDocumentStore;
-            public sealed class StoreOptions { public MartenRegistry Schema { get; } = new(); }
+            public sealed partial class StoreOptions { public MartenRegistry Schema { get; } = new(); }
             public sealed class MartenRegistry
             {
                 public DocumentMappingExpression<T> For<T>() => new();
