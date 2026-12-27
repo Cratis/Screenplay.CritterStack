@@ -81,7 +81,7 @@ internal static partial class WolverineFacts
             return "does not model HTTP queries with write state, natural-key loading or other inputs besides one plain read aggregate";
         }
 
-        if (candidate is null || candidate.Result.IsCollection || !SymbolEqualityComparer.Default.Equals(read.Type, candidate.Result.Model))
+        if (candidate is not { Result.IsCollection: false } || !SymbolEqualityComparer.Default.Equals(read.Type, candidate.Result.Model))
         {
             return "does not model HTTP queries whose result is not the single loaded aggregate type";
         }
