@@ -16,14 +16,12 @@ internal static partial class WolverineFacts
         readonly HashSet<TextSpan> _calls = [];
         readonly HashSet<TextSpan> _receivers = [];
         readonly Dictionary<ILocalSymbol, HashSet<TextSpan>> _payloadUses = [with(SymbolEqualityComparer.Default)];
-        readonly HashSet<INamedTypeSymbol> _events = [with(SymbolEqualityComparer.Default)];
-        readonly HashSet<INamedTypeSymbol> _documents = [with(SymbolEqualityComparer.Default)];
         int _lastWrite = -1;
         int _explicitSave = -1;
 
-        public HashSet<INamedTypeSymbol> EventTypes => _events;
+        public HashSet<INamedTypeSymbol> EventTypes { get; } = [with(SymbolEqualityComparer.Default)];
 
-        public HashSet<INamedTypeSymbol> DocumentTypes => _documents;
+        public HashSet<INamedTypeSymbol> DocumentTypes { get; } = [with(SymbolEqualityComparer.Default)];
 
         public static WolverineProvedSessionWrites? Discover(IMethodSymbol method, WolverineFactScope scope, bool isHttpEndpoint)
         {
@@ -180,8 +178,8 @@ internal static partial class WolverineFacts
             }
 
             return expectedDocument is null
-                ? ReadableStoreEventType(type, source.Project) is not null && Record(_events, type)
-                : SymbolEqualityComparer.Default.Equals(type, expectedDocument) && Record(_documents, type);
+                ? ReadableStoreEventType(type, source.Project) is not null && Record(EventTypes, type)
+                : SymbolEqualityComparer.Default.Equals(type, expectedDocument) && Record(DocumentTypes, type);
         }
 
         IOperation? ResolvePayload(IOperation operation)
