@@ -185,6 +185,11 @@ internal static partial class WolverineFacts
             {
                 AddNativeFact(scope.Facts, identity);
             }
+
+            if (shape.ProvedDocumentOperation is not null)
+            {
+                AddNativeFact(scope.Facts, NativeCommandEntryPoint(scope, key, handler.Method, evidence));
+            }
         }
         else
         {

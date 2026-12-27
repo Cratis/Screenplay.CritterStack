@@ -51,13 +51,17 @@ internal static partial class WolverineFacts
         var aggregate = dcb is null ? AggregateParameter(method, request, aggregateWorkflow, project) : null;
         var yieldsAggregateEvents = dcb is null && aggregateWorkflow && parameterBindings.Count == 0;
         var returnIdentity = ReturnIdentityOf(messageType, aggregate);
-        var inputs = new StateChangeInputs(method, project, isHttpEndpoint);
+        var inputs = new StateChangeInputs(method, project, isHttpEndpoint, scope.NativeContext is null);
         var followedAppends = scope.Implementations?.SessionAppends(method, request, project, scope.Diagnostics) ?? [];
         var returnConsequences = ReturnConsequencesFor(inputs, dcb, aggregateWorkflow, parameterBindings.Count > 0);
         var writesReturnToStream = yieldsAggregateEvents && WritesReturnToStream(inputs, returnConsequences);
         var provedEvents = scope.ProvesReturnedEvents && writesReturnToStream ? WolverineProvedReturnedEvents.Discover(method, project) : null;
-        var provedStart = scope.ProvesReturnedEvents && WolverineProvedStreamStart.HasReturnedOperation(method)
+        var provesOperations = scope.ProvesReturnedEvents && HasReturnedMartenOperation(method);
+        var provedStart = provesOperations
             ? WolverineProvedStreamStart.Discover(method, project)
+            : null;
+        var provedDocument = provesOperations && provedStart is null
+            ? WolverineProvedDocumentOperation.Discover(method, project)
             : null;
         return new StateChangeShape
         {
@@ -78,6 +82,7 @@ internal static partial class WolverineFacts
             WritesReturnToStream = writesReturnToStream,
             ProvedReturnedEvents = provedEvents,
             ProvedStreamStart = provedStart,
+            ProvedDocumentOperation = provedDocument,
             AppendsCollectionBesideStream = AppendsCollectionBesideStream(inputs, aggregateWorkflow, parameterBindings.Count > 0),
             OutgoingMessages = DiscoverOutgoingMessages(method, project),
             BusConsequences = WolverineBusConsequences.Discover(method, project)
@@ -114,7 +119,7 @@ internal static partial class WolverineFacts
             : null;
 
     static ITypeSymbol[] BodyEventsOf(StateChangeInputs inputs, WolverineDcbDiscovery? dcb, bool returnsStoreCollection) =>
-        dcb is null ? [.. PersistenceEvents(inputs.Method, inputs.Project, returnsStoreCollection)] : [];
+        dcb is null ? [.. PersistenceEvents(inputs, returnsStoreCollection)] : [];
 
     static IReadOnlyList<WolverineProduction> SessionAppendsOf(
         StateChangeInputs inputs,
@@ -319,7 +324,7 @@ internal static partial class WolverineFacts
     {
         var emission = EmissionFor(scope, commandSubject, evidence);
         var method = shape.Method;
-        AddDocumentDeletes(scope, emission, method);
+        AddDocumentDeletes(scope, emission, method, shape.ProvedDocumentOperation);
         AddReturnConsequences(emission, shape.ReturnConsequences);
         AddStorageActionConsequences(scope, commandSubject, method, shape.ReturnConsequences, evidence);
         AddDirectBusConsequences(emission, method, scope.Diagnostics, shape.BusConsequences);
@@ -593,7 +598,8 @@ internal static partial class WolverineFacts
     sealed record StateChangeInputs(
         IMethodSymbol Method,
         DotNetProjectCompilation Project,
-        bool IsHttpEndpoint);
+        bool IsHttpEndpoint,
+        bool ReadsOnlyStoredArguments);
 
     sealed class StateChangeShape
     {
@@ -632,6 +638,8 @@ internal static partial class WolverineFacts
         public WolverineProvedReturnedEvents? ProvedReturnedEvents { get; init; }
 
         public WolverineProvedStreamStart? ProvedStreamStart { get; init; }
+
+        public WolverineProvedDocumentOperation? ProvedDocumentOperation { get; init; }
 
         public bool AppendsCollectionBesideStream { get; init; }
 

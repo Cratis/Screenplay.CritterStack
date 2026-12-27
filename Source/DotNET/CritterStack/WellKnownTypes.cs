@@ -157,6 +157,7 @@ static class WellKnownTypes
     public const string WolverineDeliveryMessage = "Wolverine.DeliveryMessage`1";
     public const string WolverineScheduledMessage = "Wolverine.ScheduledMessage`1";
     public const string WolverineStartStream = "Wolverine.Marten.IStartStream";
+    public const string WolverineStartStreamOperation = "Wolverine.Marten.StartStream`1";
     public const string WolverineSideEffect = "Wolverine.ISideEffect";
     public const string WolverineReturnType = "Wolverine.Configuration.IWolverineReturnType";
     public const string WolverineLegacyReturnType = "Wolverine.Http.IWolverineReturnType";

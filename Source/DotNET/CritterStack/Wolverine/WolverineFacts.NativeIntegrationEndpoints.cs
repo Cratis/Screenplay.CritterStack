@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 /// <summary>
-/// Source-native emission of the HTTP command endpoints whose Marten aggregate workflow is completely proved.
+/// Source-native emission of HTTP command endpoints with proved Marten effects.
 /// </summary>
 internal static partial class WolverineFacts
 {
@@ -40,9 +40,12 @@ internal static partial class WolverineFacts
         }
     }
 
-    // Document-only returns also implement IMartenOp. Ownership here requires evidence of a stream start.
+    /// <summary>Distinguishes stream starts from other returned operations to apply the stream-specific proof.</summary>
+    /// <param name="method">The endpoint.</param>
+    /// <param name="project">The project compilation.</param>
+    /// <returns>Whether the endpoint has a stream-start result.</returns>
     static bool HasStreamStartResult(IMethodSymbol method, DotNetProjectCompilation project) =>
-        WolverineProvedStreamStart.HasReturnedOperation(method) &&
+        HasReturnedMartenOperation(method) &&
         (WolverineReturnTypes.CreatedValues(method).Any(IsStreamStartResult) || CallsStreamStart(method, project));
 
     static bool CallsStreamStart(IMethodSymbol method, DotNetProjectCompilation project) =>
@@ -69,7 +72,8 @@ internal static partial class WolverineFacts
         BackendOwnership defaultOwnership)
     {
         var startsStream = HasStreamStartResult(endpoint.Method, scope.Project);
-        if (!startsStream && !HasMartenAggregateWorkflow(endpoint.Method, scope.Project))
+        var returnsOperation = HasReturnedMartenOperation(endpoint.Method);
+        if (!returnsOperation && !HasMartenAggregateWorkflow(endpoint.Method, scope.Project))
         {
             return;
         }
@@ -85,7 +89,7 @@ internal static partial class WolverineFacts
         }
 
         var firstFact = scope.Facts.Count;
-        if (UsesDefaultMartenStore(scope, endpoint.Method, defaultOwnership) && HasIntegrationEndpointProof(legacy, command, startsStream))
+        if (UsesDefaultMartenStore(scope, endpoint.Method, defaultOwnership) && HasIntegrationEndpointProof(legacy, command, returnsOperation, startsStream))
         {
             AnalyzeWithSlicePattern(scope, endpoint.Method, endpoint, owned =>
                 EmitEndpointCommand(
@@ -102,11 +106,12 @@ internal static partial class WolverineFacts
 
         if (scope.Facts.Count == firstFact)
         {
-            ReportOmittedIntegrationEndpoint(scope, endpoint, "could not prove its complete aggregate workflow", "command");
+            var reason = returnsOperation && !startsStream ? "could not prove its returned Marten operation" : "could not prove its complete aggregate workflow";
+            ReportOmittedIntegrationEndpoint(scope, endpoint, reason, "command");
         }
     }
 
-    static bool HasIntegrationEndpointProof(WolverineFactScope scope, EndpointCommand command, bool startsStream)
+    static bool HasIntegrationEndpointProof(WolverineFactScope scope, EndpointCommand command, bool returnsOperation, bool startsStream)
     {
         var project = scope.Project;
         var method = command.Endpoint.Method;
@@ -120,6 +125,11 @@ internal static partial class WolverineFacts
         if (startsStream)
         {
             return HasEndpointStreamStartProof(scope, shape);
+        }
+
+        if (returnsOperation)
+        {
+            return HasEndpointDocumentOperationProof(scope, shape);
         }
 
         if (HasUnprovedEndpointEffects(scope, shape))
@@ -141,6 +151,12 @@ internal static partial class WolverineFacts
         shape.ReturnConsequences is [{ Kind: WolverineReturnConsequenceKind.HttpResponse } response, _] &&
         WolverineReturnConsequences.WritesResponseBody(shape.Method, response.Type) &&
         HasIntegrationStreamStartProof(scope, shape);
+
+    static bool HasEndpointDocumentOperationProof(WolverineFactScope scope, StateChangeShape shape) =>
+        shape.ProvedDocumentOperation is { } operation && HasIntegrationDocumentOperationProof(scope, shape) &&
+        ((operation.Slot == 0 && shape.ReturnConsequences.Count == 1) ||
+            (operation.Slot == 1 && shape.ReturnConsequences is [{ Kind: WolverineReturnConsequenceKind.HttpResponse } response, _] &&
+                WolverineReturnConsequences.WritesResponseBody(shape.Method, response.Type)));
 
     // Wolverine throws for an [AggregateHandler] that has no request to find the stream identity on.
     static bool HasUnprovedEndpointInvocation(WolverineFactScope scope, HttpEndpoint endpoint, IParameterSymbol? request) =>

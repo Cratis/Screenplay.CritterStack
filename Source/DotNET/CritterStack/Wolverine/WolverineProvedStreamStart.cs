@@ -28,16 +28,6 @@ internal static partial class WolverineFacts
         const string StartStreamContract = "Wolverine.Marten.IStartStream";
         const string StartStreamType = "Wolverine.Marten.StartStream`1";
 
-        /// <summary>Checks whether the invocation is one of the returned factories.</summary>
-        /// <param name="call">The invocation to check.</param>
-        /// <returns>Whether the invocation was proved.</returns>
-        public bool Contains(InvocationExpressionSyntax call) => call.SyntaxTree == Tree && Calls.Contains(call.Span);
-
-        /// <summary>Recognizes handlers to route to the integration adapter, even if their operation cannot be proved.</summary>
-        /// <param name="method">The message handler.</param>
-        /// <returns>Whether the handler returns a Marten operation or collection of operations.</returns>
-        public static bool HasReturnedOperation(IMethodSymbol method) => WolverineReturnTypes.CreatedValues(method).Any(IsOperationResult);
-
         /// <summary>Proves the returned stream start and all of its event payloads.</summary>
         /// <param name="method">The message handler.</param>
         /// <param name="project">The project compilation.</param>
@@ -65,64 +55,14 @@ internal static partial class WolverineFacts
             return new(value.Slot, aggregate, [.. proof.Events], declaration.SyntaxTree, proof.Calls);
         }
 
-        static bool IsOperationResult(ITypeSymbol type) => type switch
-        {
-            IArrayTypeSymbol array => IsOperationResult(array.ElementType),
-            INamedTypeSymbol named => IsMartenOperation(named) || named.AllInterfaces.Concat([named]).Any(contract =>
-                DotNetSubjectIds.MetadataName(contract.OriginalDefinition) == "System.Collections.Generic.IEnumerable`1" &&
-                IsMartenOperation(contract.TypeArguments[0])),
-            _ => false
-        };
-
-        static bool IsMartenOperation(ITypeSymbol? type) =>
-            type is INamedTypeSymbol named && WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineMartenOp);
+        /// <summary>Checks whether the invocation is one of the returned factories.</summary>
+        /// <param name="call">The invocation to check.</param>
+        /// <returns>Whether the invocation was proved.</returns>
+        public bool Contains(InvocationExpressionSyntax call) => call.SyntaxTree == Tree && Calls.Contains(call.Span);
 
         static bool IsStreamStartReturn(ITypeSymbol type, DotNetProjectCompilation project) =>
             IsExactNativeType(type, WellKnownTypes.WolverineMartenOp, project) ||
             IsExactNativeType(type, StartStreamContract, project) || IsExactNativeType(type, StartStreamType, project);
-
-        static ExpressionSyntax? ReturnedValue(ExpressionSyntax expression, int slot, WolverineProductionScope scope)
-        {
-            var returned = Unwrap(expression, scope.SemanticModel);
-            if (returned is not TupleExpressionSyntax tuple)
-            {
-                return slot == 0 ? returned : null;
-            }
-
-            var value = tuple.Arguments.ElementAtOrDefault(slot)?.Expression;
-            return value is null ? null : Unwrap(value, scope.SemanticModel);
-        }
-
-        static ExpressionSyntax Unwrap(ExpressionSyntax expression, SemanticModel model)
-        {
-            while (true)
-            {
-                switch (expression)
-                {
-                    case ParenthesizedExpressionSyntax parentheses:
-                        expression = parentheses.Expression;
-                        break;
-                    case CastExpressionSyntax cast when model.GetOperation(cast) is IConversionOperation { Conversion: { IsIdentity: true } or { IsReference: true, IsImplicit: true } }:
-                        expression = cast.Expression;
-                        break;
-                    case InvocationExpressionSyntax invocation when model.GetOperation(invocation) is IInvocationOperation { TargetMethod: var target } &&
-                        IsTaskFromResult(target) &&
-                        invocation.ArgumentList.Arguments is [var argument]:
-                        expression = argument.Expression;
-                        break;
-                    default:
-                        return expression;
-                }
-            }
-        }
-
-        static bool IsTaskFromResult(IMethodSymbol target)
-        {
-            var type = DotNetSubjectIds.MetadataName(target.ContainingType);
-            return target.IsStatic && target.Name == "FromResult" &&
-                (string.Equals(type, "System.Threading.Tasks.Task", StringComparison.Ordinal) ||
-                    string.Equals(type, "System.Threading.Tasks.ValueTask", StringComparison.Ordinal));
-        }
 
         static bool IsFactory(IInvocationOperation call, DotNetProjectCompilation project) =>
             call.TargetMethod is { IsStatic: true, TypeArguments.Length: 1 } factory && factory.Name == "StartStream" &&
@@ -162,8 +102,8 @@ internal static partial class WolverineFacts
             }
 
             public bool HasOnlyProvedUses() =>
-                _eventUses.All(use => ReferencesTo(use.Key).All(reference => use.Value.Contains(reference.Span) || IsMemberRead(reference))) &&
-                !scope.Declaration.DescendantNodes().OfType<ExpressionSyntax>().Any(IsOtherOperation);
+                _eventUses.All(use => OperationLocalReferences(use.Key, scope).All(reference => use.Value.Contains(reference.Span) || IsMemberRead(reference))) &&
+                !scope.Declaration.DescendantNodes().OfType<ExpressionSyntax>().Any(expression => IsOtherMartenOperation(expression, scope, Calls));
 
             static ExpressionSyntax ThroughParentheses(ExpressionSyntax expression) =>
                 expression.Parent is ParenthesizedExpressionSyntax parentheses ? ThroughParentheses(parentheses) : expression;
@@ -178,12 +118,7 @@ internal static partial class WolverineFacts
 
             IInvocationOperation? ReturnedFactory(ExpressionSyntax? expression, ExpressionSyntax?[] returned)
             {
-                if (expression is IdentifierNameSyntax identifier && scope.SemanticModel.GetSymbolInfo(identifier).Symbol is ILocalSymbol local)
-                {
-                    expression = ReferencesTo(local).All(reference => returned.Any(value => value?.Span == reference.Span)) &&
-                        Initializer(local) is { } initializer ? Unwrap(initializer, scope.SemanticModel) : null;
-                }
-
+                expression = ResolveReturnedOperation(expression, returned, scope);
                 return expression is InvocationExpressionSyntax syntax && scope.SemanticModel.GetOperation(syntax) is IInvocationOperation call &&
                     IsFactory(call, scope.Project) ? call : null;
             }
@@ -198,7 +133,7 @@ internal static partial class WolverineFacts
                 operation = UnwrapPayload(operation);
                 if (operation is ILocalReferenceOperation reference)
                 {
-                    if (Initializer(reference.Local) is not { } initializer || scope.SemanticModel.GetOperation(initializer) is not { } value)
+                    if (OperationLocalInitializer(reference.Local, scope) is not { } initializer || scope.SemanticModel.GetOperation(initializer) is not { } value)
                     {
                         return false;
                     }
@@ -221,25 +156,6 @@ internal static partial class WolverineFacts
                 Events.Add(eventType);
                 return true;
             }
-
-            bool IsOtherOperation(ExpressionSyntax expression) => expression switch
-            {
-                InvocationExpressionSyntax call => !Calls.Contains(call.Span) &&
-                    scope.SemanticModel.GetOperation(call) is IInvocationOperation invocation && IsMartenOperation(invocation.Type),
-                BaseObjectCreationExpressionSyntax creation => IsMartenOperation(scope.SemanticModel.GetTypeInfo(creation).Type),
-                _ => false
-            };
-
-            IEnumerable<IdentifierNameSyntax> ReferencesTo(ILocalSymbol local) => scope.Declaration.DescendantNodes().OfType<IdentifierNameSyntax>()
-                .Where(reference => SymbolEqualityComparer.Default.Equals(scope.SemanticModel.GetSymbolInfo(reference).Symbol, local));
-
-            ExpressionSyntax? Initializer(ILocalSymbol local) => local.RefKind == RefKind.None &&
-                local.DeclaringSyntaxReferences is [var declaration] && declaration.GetSyntax() is VariableDeclaratorSyntax variable &&
-                WolverineProductionLinks.IsInHandlerBody(variable, scope.Declaration) &&
-                variable.Parent?.Parent is LocalDeclarationStatementSyntax { UsingKeyword.RawKind: 0 } &&
-                variable.Initializer is { Value: var value } && !scope.SemanticModel.GetConversion(value).IsUserDefined
-                    ? value
-                    : null;
 
             bool IsMemberRead(IdentifierNameSyntax reference)
             {

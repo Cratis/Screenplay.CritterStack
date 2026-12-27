@@ -76,7 +76,7 @@ internal static partial class WolverineFacts
         HttpEndpoint? endpoint = null)
     {
         var project = scope.Project;
-        if (endpoint is null && WolverineProvedStreamStart.HasReturnedOperation(shape.Method))
+        if (endpoint is null && HasReturnedMartenOperation(shape.Method))
         {
             return EntryPointOwner.Integration;
         }
@@ -248,7 +248,7 @@ internal static partial class WolverineFacts
         StateChangeShape shape,
         DotNetProjectCompilation project)
     {
-        if (shape.ProvedStreamStart?.Contains(syntax) == true)
+        if (shape.ProvedStreamStart?.Contains(syntax) == true || shape.ProvedDocumentOperation?.Contains(syntax) == true)
         {
             return true;
         }
@@ -344,7 +344,8 @@ internal static partial class WolverineFacts
     static bool HasUnprovedReturns(StateChangeShape shape, DotNetProjectCompilation project) =>
         HasUnprovedOutgoingMessages(shape.Method, project) || shape.ReturnConsequences
             .Any(consequence => consequence.Slot != shape.ProvedReturnedEvents?.Slot &&
-                consequence.Slot != shape.ProvedStreamStart?.Slot && IsUnsupportedPersistenceReturn(consequence));
+                consequence.Slot != shape.ProvedStreamStart?.Slot &&
+                consequence.Slot != shape.ProvedDocumentOperation?.Slot && IsUnsupportedPersistenceReturn(consequence));
 
     static bool IsUnsupportedPersistenceReturn(WolverineReturnConsequence consequence) =>
         consequence.MartenOperation is not null ||
@@ -357,8 +358,9 @@ internal static partial class WolverineFacts
         IMethodSymbol method,
         bool isMartenAggregate = false,
         INamedTypeSymbol? admittedAggregateHandlerType = null,
-        WolverineProvedStreamStart? provedStart = null) =>
-        HasUnprovedPersistenceCalls(scope, method) ||
+        WolverineProvedStreamStart? provedStart = null,
+        WolverineProvedDocumentOperation? provedDocument = null) =>
+        HasUnprovedPersistenceCalls(scope, method, provedDocument) ||
         HasUnsupportedMartenAttribute(method, scope.Project, isMartenAggregate) ||
         HasUnsupportedMartenAttribute(
             method.ContainingType,
@@ -367,7 +369,8 @@ internal static partial class WolverineFacts
         method.Parameters.Any(parameter => HasUnsupportedMartenAttribute(parameter, scope.Project, isMartenAggregate)) ||
         WolverineMethodSyntax.Declarations(method, scope.Project).Any(declaration =>
             declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(invocation =>
-                provedStart?.Contains(invocation) != true && declaration.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol called &&
+                provedStart?.Contains(invocation) != true && provedDocument?.Contains(invocation) != true &&
+                declaration.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol called &&
                 CritterStackAdapterProbe.IsIntegrationApi((called.ReducedFrom ?? called).ContainingNamespace.ToDisplayString())));
 
     static bool HasUnsupportedMartenAttribute(ISymbol symbol, DotNetProjectCompilation project, bool isMartenAggregate) =>
@@ -387,8 +390,8 @@ internal static partial class WolverineFacts
         return false;
     }
 
-    static bool HasUnprovedPersistenceCalls(WolverineFactScope scope, IMethodSymbol method) =>
-        HasDocumentPersistence(method, scope.Project) || HasMartenOperations(scope, method) || HasUnprovedSessionCalls(method, scope.Project);
+    static bool HasUnprovedPersistenceCalls(WolverineFactScope scope, IMethodSymbol method, WolverineProvedDocumentOperation? provedDocument = null) =>
+        HasDocumentPersistence(method, scope.Project, provedDocument) || HasMartenOperations(scope, method) || HasUnprovedSessionCalls(method, scope.Project);
 
     static bool StageHasUnprovedConsequences(WolverineFactScope scope, WolverineCompoundStage stage) =>
         HasUnprovedPersistenceCalls(scope, stage.Method) ||

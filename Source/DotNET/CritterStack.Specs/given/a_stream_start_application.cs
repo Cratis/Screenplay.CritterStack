@@ -31,7 +31,20 @@ public abstract class a_stream_start_application : a_marten_aggregate_endpoint_w
                 public StartStream<T> With(object @event) => this;
             }
             public class StartStreamWithoutAggregate : ITenantedMartenOp;
-            public class DocumentOp<T> : ITenantedMartenOp;
+            public class StoreDoc<T> : ITenantedMartenOp where T : notnull;
+            public class InsertDoc<T> : ITenantedMartenOp where T : notnull;
+            public class UpdateDoc<T> : ITenantedMartenOp where T : notnull;
+            public class DeleteDoc<T> : ITenantedMartenOp where T : notnull;
+            public class DeleteDocById<T> : ITenantedMartenOp where T : notnull;
+            public class StoreManyDocs<T> : ITenantedMartenOp where T : notnull;
+            public class StoreObjects : ITenantedMartenOp;
+            public class DeleteDocWhere<T> : ITenantedMartenOp where T : notnull;
+            public class HardDeleteDocById<T> : ITenantedMartenOp where T : notnull;
+            public class HardDeleteDocWhere<T> : ITenantedMartenOp where T : notnull;
+            public class UndoDeleteDocWhere<T> : ITenantedMartenOp where T : notnull;
+            public class UpdateDocExpectedVersion<T> : ITenantedMartenOp where T : notnull;
+            public class UpdateDocRevision<T> : ITenantedMartenOp where T : notnull;
+            public class NoOp : IMartenOp;
             public class StreamOp : ITenantedMartenOp;
             public static class MartenOpExtensions
             {
@@ -39,11 +52,35 @@ public abstract class a_stream_start_application : a_marten_aggregate_endpoint_w
             }
             public static class MartenOps
             {
-                public static DocumentOp<T> Store<T>(T document) => new();
-                public static DocumentOp<T> Insert<T>(T document) => new();
-                public static DocumentOp<T> Update<T>(T document) => new();
-                public static DocumentOp<T> Delete<T>(T document) => new();
-                public static DocumentOp<T> StoreMany<T>(params T[] documents) => new();
+                public static StoreDoc<T> Store<T>(T document) where T : notnull => new();
+                public static InsertDoc<T> Insert<T>(T document) where T : notnull => new();
+                public static UpdateDoc<T> Update<T>(T document) where T : notnull => new();
+                public static DeleteDoc<T> Delete<T>(T document) where T : notnull => new();
+                public static DeleteDocById<T> Delete<T>(string id) where T : notnull => new();
+                public static DeleteDocById<T> Delete<T>(System.Guid id) where T : notnull => new();
+                public static DeleteDocById<T> Delete<T>(int id) where T : notnull => new();
+                public static DeleteDocById<T> Delete<T>(long id) where T : notnull => new();
+                public static DeleteDocById<T> Delete<T>(object id) where T : notnull => new();
+                public static StoreManyDocs<T> StoreMany<T>(params T[] documents) where T : notnull => new();
+                public static StoreDoc<T> Store<T>(T document, string tenantId) where T : notnull => new();
+                public static InsertDoc<T> Insert<T>(T document, string tenantId) where T : notnull => new();
+                public static UpdateDoc<T> Update<T>(T document, string tenantId) where T : notnull => new();
+                public static DeleteDoc<T> Delete<T>(T document, string tenantId) where T : notnull => new();
+                public static DeleteDocById<T> Delete<T>(string id, string tenantId) where T : notnull => new();
+                public static DeleteDocById<T> Delete<T>(System.Guid id, string tenantId) where T : notnull => new();
+                public static DeleteDocById<T> Delete<T>(int id, string tenantId) where T : notnull => new();
+                public static DeleteDocById<T> Delete<T>(long id, string tenantId) where T : notnull => new();
+                public static StoreManyDocs<T> StoreMany<T>(string tenantId, params T[] documents) where T : notnull => new();
+                public static DeleteDocWhere<T> DeleteWhere<T>(System.Linq.Expressions.Expression<System.Func<T, bool>> expression) where T : notnull => new();
+                public static DeleteDocWhere<T> DeleteWhere<T>(System.Linq.Expressions.Expression<System.Func<T, bool>> expression, string tenantId) where T : notnull => new();
+                public static HardDeleteDocById<T> HardDelete<T>(System.Guid id) where T : notnull => new();
+                public static HardDeleteDocWhere<T> HardDeleteWhere<T>(System.Linq.Expressions.Expression<System.Func<T, bool>> filter) where T : notnull => new();
+                public static UndoDeleteDocWhere<T> UndoDeleteWhere<T>(System.Linq.Expressions.Expression<System.Func<T, bool>> expression) where T : notnull => new();
+                public static UpdateDocExpectedVersion<T> UpdateExpectedVersion<T>(T document, System.Guid version) where T : notnull => new();
+                public static UpdateDocRevision<T> UpdateRevision<T>(T document, long revision) where T : notnull => new();
+                public static StoreObjects StoreObjects(params object[] documents) => new();
+                public static StoreObjects StoreObjects(string tenantId, params object[] documents) => new();
+                public static NoOp Nothing() => new();
                 public static StreamOp Append(System.Guid streamId, params object[] events) => new();
                 public static StreamOp ArchiveStream(System.Guid streamId) => new();
                 public static StartStreamWithoutAggregate StartStream(System.Guid streamId, params object[] events) => new();
@@ -111,6 +148,15 @@ public abstract class a_stream_start_application : a_marten_aggregate_endpoint_w
     [
         .. contribution.Facts.OfType<ArtifactDeclarationFact>()
             .Where(fact => fact.Definition.Artifact.Kind == kind)
+            .Select(fact => fact.Definition.Name)
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+    ];
+
+    protected static string[] ListedEvents(AdapterContribution contribution) =>
+    [
+        .. contribution.Facts.OfType<ArtifactFact>()
+            .Where(fact => fact.Definition.Key.Kind == ArtifactKind.Event)
             .Select(fact => fact.Definition.Name)
             .Distinct()
             .Order(StringComparer.Ordinal)

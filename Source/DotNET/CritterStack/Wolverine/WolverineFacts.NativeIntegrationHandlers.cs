@@ -19,7 +19,7 @@ internal static partial class WolverineFacts
     {
         var handlers = ObserveEntryPoints(scope.Project, policy)
             .Where(entry => entry.Endpoint is null && (HasMartenAggregateWorkflow(entry.Method, scope.Project) ||
-                WolverineProvedStreamStart.HasReturnedOperation(entry.Method)));
+                HasReturnedMartenOperation(entry.Method)));
         foreach (var handler in handlers)
         {
             EmitIntegrationHandler(scope, handler.Method, validation, defaultOwnership);
@@ -67,8 +67,9 @@ internal static partial class WolverineFacts
         defaultOwnership.CanEmit && (scope.Resolver?.ForMethod(scope.Project, method) ?? BackendOwnership.Legacy) == defaultOwnership;
 
     static bool HasIntegrationHandlerProof(WolverineFactScope scope, StateChangeShape shape, IParameterSymbol request, INamedTypeSymbol requestType) =>
-        WolverineProvedStreamStart.HasReturnedOperation(shape.Method)
-            ? HasIntegrationStreamStartProof(scope, shape) && !HasUnprovedPipeline(scope, shape.Method, requestType, isHttpEndpoint: false)
+        HasReturnedMartenOperation(shape.Method)
+            ? (HasIntegrationStreamStartProof(scope, shape) || HasIntegrationDocumentOperationProof(scope, shape)) &&
+                !HasUnprovedPipeline(scope, shape.Method, requestType, isHttpEndpoint: false)
             : HasIntegrationAggregateProof(scope, shape, request, requestType);
 
     static bool HasIntegrationStreamStartProof(WolverineFactScope scope, StateChangeShape shape)
@@ -81,14 +82,33 @@ internal static partial class WolverineFacts
             !HasUnprovedReturns(shape, project);
     }
 
+    static bool HasIntegrationDocumentOperationProof(WolverineFactScope scope, StateChangeShape shape)
+    {
+        var project = scope.Project;
+        return shape.ProvedDocumentOperation is { } proved && HasStandaloneDocumentOperation(shape, proved, project) &&
+            !HasUnsupportedPersistenceApi(scope, shape.Method, provedDocument: proved) && HasOnlyProvedEventOperations(shape, project) &&
+            !HasUnprovedReturns(shape, project);
+    }
+
+    static bool HasStandaloneDocumentOperation(StateChangeShape shape, WolverineProvedDocumentOperation proved, DotNetProjectCompilation project) =>
+        !HasStandaloneOperationStateInput(shape, project) && HasNoProducedEvents(shape) &&
+        shape.StreamBindings.Count == 0 && !shape.AppendDiscovery.HasDirectWrite &&
+        HasMatchingDocumentReturn(shape, proved) &&
+        !shape.ReturnConsequences.Any(consequence => consequence.Slot != proved.Slot && consequence.Kind == WolverineReturnConsequenceKind.StorageAction);
+
+    static bool HasMatchingDocumentReturn(StateChangeShape shape, WolverineProvedDocumentOperation proved) =>
+        shape.ReturnConsequences.SingleOrDefault(consequence => consequence.Slot == proved.Slot)?.MartenOperation is { } operation &&
+        string.Equals(operation.FactoryName, proved.Operation.FactoryName, StringComparison.Ordinal) &&
+        SymbolEqualityComparer.Default.Equals(operation.ModelType, proved.Operation.ModelType);
+
     static bool HasStandaloneStreamStart(StateChangeShape shape, WolverineProvedStreamStart proved, DotNetProjectCompilation project) =>
-        !HasStreamStartStateInput(shape, project) &&
+        !HasStandaloneOperationStateInput(shape, project) &&
         shape.StreamBindings.Count == 0 && shape.SessionAppends.Count == 0 && !shape.AppendDiscovery.HasDirectWrite &&
         shape.ReturnConsequences.SingleOrDefault(consequence => consequence.Slot == proved.Slot)?.MartenOperation is { } operation &&
         operation.FactoryName == "StartStream" && SymbolEqualityComparer.Default.Equals(operation.ModelType, proved.ModelType) &&
         !shape.ReturnConsequences.Any(consequence => consequence.Slot != proved.Slot && consequence.Kind == WolverineReturnConsequenceKind.StorageAction);
 
-    static bool HasStreamStartStateInput(StateChangeShape shape, DotNetProjectCompilation project) =>
+    static bool HasStandaloneOperationStateInput(StateChangeShape shape, DotNetProjectCompilation project) =>
         shape.AggregateWorkflow || shape.Dcb is not null || HasMartenAggregateWorkflow(shape.Method, project) ||
         HasNativeDeciderAttribute(shape.Method, project, isMartenAggregate: true) ||
         shape.Method.Parameters.Any(parameter => IsMartenType(parameter.Type) || IsSessionContract(parameter.Type) ||
