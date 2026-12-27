@@ -21,6 +21,7 @@ internal static partial class WolverineFacts
         WolverineValidationAuthorizationDiscoveryResult validation,
         BackendOwnership defaultOwnership)
     {
+        var store = new IntegrationEndpointStore(defaultOwnership, new(() => HasUnconfiguredGuidStore(context, scope.Subjects)));
         var endpoints = ObserveEntryPoints(scope.Project, policy)
             .Select(entry => entry.Endpoint)
             .OfType<HttpEndpoint>();
@@ -32,7 +33,7 @@ internal static partial class WolverineFacts
             }
             else
             {
-                EmitIntegrationEndpoint(scope, context, endpoint, validation, defaultOwnership);
+                EmitIntegrationEndpoint(scope, context, endpoint, validation, store);
             }
         }
     }
@@ -66,7 +67,7 @@ internal static partial class WolverineFacts
         DotNetAnalysisContext context,
         HttpEndpoint endpoint,
         WolverineValidationAuthorizationDiscoveryResult validation,
-        BackendOwnership defaultOwnership)
+        IntegrationEndpointStore store)
     {
         var startsStream = HasStreamStartResult(endpoint.Method, scope.Project);
         var returnsOperation = HasReturnedMartenOperation(endpoint.Method);
@@ -87,7 +88,7 @@ internal static partial class WolverineFacts
         }
 
         var firstFact = scope.Facts.Count;
-        if (UsesDefaultMartenStore(scope, endpoint.Method, defaultOwnership) && HasIntegrationEndpointProof(legacy, command, returnsOperation, startsStream))
+        if (UsesDefaultMartenStore(scope, endpoint.Method, store.Ownership) && HasIntegrationEndpointProof(legacy, command, (returnsOperation, startsStream), store.HasPlainGuidIdentity))
         {
             AnalyzeWithSlicePattern(scope, endpoint.Method, endpoint, owned =>
                 EmitEndpointCommand(
@@ -114,7 +115,11 @@ internal static partial class WolverineFacts
         }
     }
 
-    static bool HasIntegrationEndpointProof(WolverineFactScope scope, EndpointCommand command, bool returnsOperation, bool startsStream)
+    static bool HasIntegrationEndpointProof(
+        WolverineFactScope scope,
+        EndpointCommand command,
+        (bool ReturnsOperation, bool StartsStream) returnEffects,
+        Lazy<bool> guidDefaultStore)
     {
         var project = scope.Project;
         var method = command.Endpoint.Method;
@@ -130,14 +135,19 @@ internal static partial class WolverineFacts
             return HasIntegrationSessionWriteProof(scope, shape, request, isHttpEndpoint: true);
         }
 
-        if (startsStream)
+        if (returnEffects.StartsStream)
         {
             return HasEndpointStreamStartProof(scope, shape);
         }
 
-        if (returnsOperation)
+        if (returnEffects.ReturnsOperation)
         {
             return HasEndpointDocumentOperationProof(scope, shape);
+        }
+
+        if (shape.ParameterBindings.Count > 0 && HasMartenStreamEndpointProof(scope, command, request, guidDefaultStore))
+        {
+            return true;
         }
 
         if (HasUnprovedEndpointEffects(scope, shape))
@@ -186,4 +196,6 @@ internal static partial class WolverineFacts
         $"HTTP {endpoint.Verb} endpoint '{endpoint.Method.ContainingType.Name}.{endpoint.Method.Name}' is not emitted because the Wolverine-Marten adapter {reason}",
         subjectKind,
         "Wolverine-Marten HTTP endpoint");
+
+    sealed record IntegrationEndpointStore(BackendOwnership Ownership, Lazy<bool> HasPlainGuidIdentity);
 }
