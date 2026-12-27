@@ -9,10 +9,14 @@ public abstract class a_marten_aggregate_workflow : a_native_http_command_compar
     protected const string IntegrationFramework = """
         namespace Wolverine.Persistence.EventSourcing
         {
-            public class DeciderFunctionAttribute : System.Attribute;
+            public class DeciderFunctionAttribute : System.Attribute
+            {
+                public bool AlwaysEnforceConsistency { get; set; }
+            }
             public class WriteModelAttribute : System.Attribute
             {
                 public System.Type? NaturalKey { get; set; }
+                public bool AlwaysEnforceConsistency { get; set; }
                 protected System.Type? NaturalKeyTypeArgument { get; set; }
                 public WriteModelAttribute() { }
                 public WriteModelAttribute(string? routeOrParameterName) { }
@@ -20,12 +24,30 @@ public abstract class a_marten_aggregate_workflow : a_native_http_command_compar
         }
         namespace Wolverine.Marten
         {
-            public sealed class AggregateHandlerAttribute : Wolverine.Persistence.EventSourcing.DeciderFunctionAttribute;
+            public enum ConcurrencyStyle { Optimistic, Exclusive }
+            [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method)]
+            public class AggregateHandlerAttribute : Wolverine.Persistence.EventSourcing.DeciderFunctionAttribute
+            {
+                public AggregateHandlerAttribute() { }
+                public AggregateHandlerAttribute(ConcurrencyStyle loadStyle) { }
+            }
+            [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method)]
+            public class ConsistentAggregateHandlerAttribute : AggregateHandlerAttribute
+            {
+                public ConsistentAggregateHandlerAttribute() : this(ConcurrencyStyle.Optimistic) { }
+                public ConsistentAggregateHandlerAttribute(ConcurrencyStyle loadStyle) : base(loadStyle) => AlwaysEnforceConsistency = true;
+            }
             [System.AttributeUsage(System.AttributeTargets.Parameter)]
             public class WriteAggregateAttribute : Wolverine.Persistence.EventSourcing.WriteModelAttribute
             {
                 public WriteAggregateAttribute() { }
                 public WriteAggregateAttribute(string? routeOrParameterName) : base(routeOrParameterName) { }
+            }
+            [System.AttributeUsage(System.AttributeTargets.Parameter)]
+            public class ConsistentAggregateAttribute : WriteAggregateAttribute
+            {
+                public ConsistentAggregateAttribute() => AlwaysEnforceConsistency = true;
+                public ConsistentAggregateAttribute(string? routeOrParameterName) : base(routeOrParameterName) => AlwaysEnforceConsistency = true;
             }
             [System.AttributeUsage(System.AttributeTargets.Parameter)]
             public class WriteAggregateAttribute<TNaturalKey> : WriteAggregateAttribute where TNaturalKey : notnull

@@ -25,7 +25,6 @@ public abstract class a_marten_aggregate_query_workflow : a_marten_aggregate_end
         }
         namespace Wolverine.Marten
         {
-            public class ConsistentAggregateAttribute : WriteAggregateAttribute;
             public static class MartenOps { public static IMartenOp Store<T>(T document) => throw new System.NotImplementedException(); }
         }
         namespace Wolverine.Persistence
