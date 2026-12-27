@@ -152,8 +152,11 @@ internal static partial class WolverineFacts
     static AttributeData? ExplicitConsistencyAttribute(ISymbol symbol, DotNetProjectCompilation project) =>
         symbol.GetAttributes().FirstOrDefault(attribute =>
             attribute.NamedArguments.Any(argument => argument.Key == "AlwaysEnforceConsistency" && argument.Value.Value is true) &&
-            (IsSupportedMartenAggregateAttribute(symbol, attribute, project) || IsExactAuthoredAttribute(attribute,
-                symbol is IParameterSymbol ? WellKnownTypes.WolverineWriteModelAttribute : WellKnownTypes.WolverineAggregateHandlerAttribute, project)));
+            (IsSupportedMartenAggregateAttribute(symbol, attribute, project) ||
+             IsExactAuthoredAttribute(
+                 attribute,
+                 symbol is IParameterSymbol ? WellKnownTypes.WolverineWriteModelAttribute : WellKnownTypes.WolverineAggregateHandlerAttribute,
+                 project)));
 
     static void AddStandaloneBoundaryDiagnostics(WolverineFactScope scope, IMethodSymbol method)
     {
