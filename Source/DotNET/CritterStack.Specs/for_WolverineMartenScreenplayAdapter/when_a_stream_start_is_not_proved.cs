@@ -62,6 +62,10 @@ public class when_a_stream_start_is_not_proved : a_stream_start_application
             $"{Signature} {{ var placed = {Placed}; if (placed is {{ }} alias) {{ }} return MartenOps.StartStream<Order>(command.Id, placed); }}",
         ["event local reassigned"] =
             $"{Signature} {{ var placed = {Placed}; placed = new OrderPlaced(command.Id); return MartenOps.StartStream<Order>(command.Id, placed); }}",
+        ["event local converted from another type"] =
+            $"{Signature} {{ OrderPlaced placed = new OrderDraft(command.Id); return MartenOps.StartStream<Order>(command.Id, placed); }} public sealed record OrderDraft(System.Guid Id) {{ public static implicit operator OrderPlaced(OrderDraft draft) => new(draft.Id); }}",
+        ["operation local converted to another type"] =
+            $"public static StartStream<Order> Handle(PlaceOrder command) {{ Replacement start = {Start}; return start; }} public sealed record Replacement(System.Guid Id) {{ public static implicit operator Replacement(StartStream<Order> start) => new(start.StreamId); public static implicit operator StartStream<Order>(Replacement start) => MartenOps.StartStream<Order>(start.Id, new OrderConfirmed(start.Id)); }}",
         ["operation local passed to a method"] =
             $"{Signature} {{ var start = {Start}; Keep(start); return start; }} static void Keep(object value) {{ }}",
         ["operation local changed"] =

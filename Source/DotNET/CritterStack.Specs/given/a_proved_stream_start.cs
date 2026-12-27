@@ -21,6 +21,10 @@ public abstract class a_proved_stream_start : a_stream_start_application
             $"public static IStartStream Handle(PlaceOrder command) {{ var placed = {Placed}; var start = MartenOps.StartStream<Order>(placed.Id, placed); return start; }}",
             ["OrderPlaced"],
             []),
+        ["local event with a declared type"] = (
+            $"public static IStartStream Handle(PlaceOrder command) {{ OrderPlaced placed = {Placed}; return MartenOps.StartStream<Order>(command.Id, placed); }}",
+            ["OrderPlaced"],
+            []),
         ["local event read beside the operation"] = (
             $"public static (IStartStream, NotifyCustomer) Handle(PlaceOrder command) {{ var placed = {Placed}; return (MartenOps.StartStream<Order>(placed), new NotifyCustomer(placed.Id)); }}",
             ["OrderPlaced"],

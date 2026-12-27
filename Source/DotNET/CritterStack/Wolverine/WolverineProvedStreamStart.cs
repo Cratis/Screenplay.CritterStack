@@ -236,8 +236,9 @@ internal static partial class WolverineFacts
             ExpressionSyntax? Initializer(ILocalSymbol local) => local.RefKind == RefKind.None &&
                 local.DeclaringSyntaxReferences is [var declaration] && declaration.GetSyntax() is VariableDeclaratorSyntax variable &&
                 WolverineProductionLinks.IsInHandlerBody(variable, scope.Declaration) &&
-                variable.Parent?.Parent is LocalDeclarationStatementSyntax { UsingKeyword.RawKind: 0 }
-                    ? variable.Initializer?.Value
+                variable.Parent?.Parent is LocalDeclarationStatementSyntax { UsingKeyword.RawKind: 0 } &&
+                variable.Initializer is { Value: var value } && !scope.SemanticModel.GetConversion(value).IsUserDefined
+                    ? value
                     : null;
 
             bool IsMemberRead(IdentifierNameSyntax reference)
