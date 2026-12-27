@@ -102,6 +102,7 @@ internal static partial class WolverineFacts
     static void AddConsistentAggregateDiagnostics(WolverineFactScope scope, StateChangeShape shape)
     {
         var method = shape.Method;
+
         // Plain attribute options were not reported by the standalone Wolverine pass. Keep its output unchanged.
         var includeExplicit = (scope.NativeContext is null || scope.ProvesReturnedEvents) &&
             (shape.ReturnEvents.Count > 0 || shape.WritesReturnToStream) && HasMartenAggregateWorkflow(method, scope.Project);

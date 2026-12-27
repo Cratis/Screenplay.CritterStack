@@ -42,9 +42,8 @@ public class when_consistent_aggregate_commands_run_with_the_integration_adapter
     {
         var project = EndpointProject(OrderTypes + application);
         var combined = new CritterStackScreenplayGenerator().Generate([project], new() { Domain = "FactParity" });
-        var composed = ComposeInEveryOrder(project);
 
-        foreach (var result in composed)
+        foreach (var result in ComposeInEveryOrder(project))
         {
             (name, ArtifactNames(result, ArtifactKind.Command).SingleOrDefault()).ShouldEqual((name, "ShipOrder"));
             ArtifactNames(result, ArtifactKind.Event).ShouldEqual(["OrderShipped"]);
