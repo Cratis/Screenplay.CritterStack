@@ -111,8 +111,10 @@ internal static partial class WolverineFacts
             .SelectMany(declaration => ReachableInvocations(declaration.Declaration, declaration.SemanticModel)
                 .Select(invocation => (
                     Invocation: invocation,
-                    Name: UnreadOperation(invocation, declaration.SemanticModel, family) ??
-                        UnreadStreamStart(invocation, declaration.SemanticModel, family, scope.Project))))
+                    Name: IsUnusedStreamStart(invocation, declaration.SemanticModel, scope.Project)
+                        ? null
+                        : UnreadOperation(invocation, declaration.SemanticModel, family) ??
+                            UnreadStreamStart(invocation, declaration.SemanticModel, family, scope.Project))))
             .Where(call => call.Name is not null)
             .ToArray();
         if (calls.Length == 0)
@@ -173,7 +175,7 @@ internal static partial class WolverineFacts
     }
 
     /// <summary>
-    /// Names a stream start that is given its events as an array or list rather than as separate values, which are not read.
+    /// Names a stream start that is given its events as an array rather than as separate values, which are not read.
     /// </summary>
     static string? UnreadStreamStart(
         InvocationExpressionSyntax invocation,
@@ -184,8 +186,7 @@ internal static partial class WolverineFacts
         model.GetOperation(invocation) is IInvocationOperation operation &&
         operation.Arguments.Any(argument => argument.ArgumentKind == ArgumentKind.Explicit &&
             string.Equals(argument.Parameter?.Name, "events", StringComparison.Ordinal)) &&
-        IsStreamStartFactory(invocation, model, project) &&
-        !IsUnusedStreamStart(invocation, model, project)
+        IsStreamStartFactory(invocation, model, project)
             ? operation.TargetMethod.Name
             : null;
 

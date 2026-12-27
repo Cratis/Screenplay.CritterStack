@@ -29,7 +29,6 @@ public abstract class a_stream_start_application : a_marten_aggregate_endpoint_w
             {
                 public StartStream<T> With(object[] events) => this;
                 public StartStream<T> With(object @event) => this;
-                public StartStream<T> With(System.Collections.Generic.IList<object> events) => this;
             }
             public class StartStreamWithoutAggregate : ITenantedMartenOp;
             public class StoreDoc<T> : ITenantedMartenOp where T : notnull;

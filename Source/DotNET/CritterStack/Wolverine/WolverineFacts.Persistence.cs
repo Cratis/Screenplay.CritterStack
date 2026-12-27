@@ -99,19 +99,51 @@ internal static partial class WolverineFacts
         string.Equals(factory.Name, "StartStream", StringComparison.Ordinal) &&
         IsExactNativeType(factory.ContainingType, WellKnownTypes.WolverineMartenOps, project);
 
+    static bool IsStreamStartWith(InvocationExpressionSyntax invocation, SemanticModel model, DotNetProjectCompilation project) =>
+        model.GetSymbolInfo(invocation).Symbol is IMethodSymbol method &&
+        string.Equals(method.Name, "With", StringComparison.Ordinal) &&
+        IsExactNativeType(method.ContainingType, WellKnownTypes.WolverineStartStreamOperation, project);
+
     /// <summary>
-    /// Determines whether a <c>MartenOps.StartStream</c> operation is provably never used. The call only describes the write,
-    /// so such an operation stores nothing.
+    /// Determines whether a <c>MartenOps.StartStream</c> operation, including any <c>With</c> calls on it, is provably never
+    /// used. These calls only describe the write, so such an operation stores nothing.
     /// </summary>
-    static bool IsUnusedStreamStart(InvocationExpressionSyntax invocation, SemanticModel model, DotNetProjectCompilation project) =>
-        IsStreamStartFactory(invocation, model, project) &&
-        invocation.Parent switch
+    static bool IsUnusedStreamStart(InvocationExpressionSyntax invocation, SemanticModel model, DotNetProjectCompilation project)
+    {
+        var factory = invocation;
+        while (factory.Expression is MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax receiver } &&
+            IsStreamStartWith(factory, model, project))
+        {
+            factory = receiver;
+        }
+
+        return IsStreamStartFactory(factory, model, project) && IsUnusedValue(OutermostStreamStart(factory, model, project), model);
+    }
+
+    static InvocationExpressionSyntax OutermostStreamStart(
+        InvocationExpressionSyntax factory,
+        SemanticModel model,
+        DotNetProjectCompilation project)
+    {
+        var outermost = factory;
+        while (outermost.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } &&
+            IsStreamStartWith(call, model, project))
+        {
+            outermost = call;
+        }
+
+        return outermost;
+    }
+
+    /// <summary>A user-defined conversion to the type of a local is authored code, which can use the value.</summary>
+    static bool IsUnusedValue(ExpressionSyntax value, SemanticModel model) =>
+        value.Parent switch
         {
             ExpressionStatementSyntax => true,
             AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax } assignment =>
                 model.GetSymbolInfo(assignment.Left).Symbol is IDiscardSymbol,
             EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent.Parent: LocalDeclarationStatementSyntax } declarator } =>
-                IsUnmentionedLocal(declarator, model),
+                !model.GetConversion(value).IsUserDefined && IsUnmentionedLocal(declarator, model),
             _ => false
         };
 
