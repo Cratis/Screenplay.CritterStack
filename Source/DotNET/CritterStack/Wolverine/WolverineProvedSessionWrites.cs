@@ -72,13 +72,11 @@ internal static partial class WolverineFacts
 
         bool TryProve(BlockSyntax body, IMethodSymbol method, bool isHttpEndpoint) =>
             body.DescendantNodes().OfType<InvocationExpressionSyntax>().All(call => TryAdmit(call, body, isHttpEndpoint)) &&
-            _lastWrite >= 0 && HasSave(method) &&
+            _lastWrite >= 0 && _explicitSave > _lastWrite &&
             !body.DescendantNodes().OfType<ExpressionSyntax>().Any(IsUnprovedSessionUse) &&
             !HasUnfollowedSessionMember(method, source.Project) && !UsesHierarchySession(method, source.Project, rejectUnavailable: true) &&
             _payloadUses.All(use => OperationLocalReferences(use.Key, source).All(reference =>
                 use.Value.Contains(reference.Span) || IsSessionWritePayloadMemberRead(reference, source)));
-
-        bool HasSave(IMethodSymbol method) => _explicitSave > _lastWrite || (_explicitSave < 0 && WolverineTransactionPolicy.Saves(method, source.Project));
 
         bool TryAdmit(InvocationExpressionSyntax call, BlockSyntax body, bool isHttpEndpoint)
         {

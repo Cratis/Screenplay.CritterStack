@@ -94,6 +94,7 @@ internal static partial class WolverineFacts
     static bool HasOtherSessionWriteInputs(StateChangeShape shape, DotNetProjectCompilation project) =>
         shape.AggregateWorkflow || shape.Dcb is not null || HasMartenAggregateWorkflow(shape.Method, project) ||
         HasNativeDeciderAttribute(shape.Method, project, isMartenAggregate: true) || HasSessionWriteStoreOverride(shape.Method) ||
+        HasMessageBusDependency(shape.Method.ContainingType) ||
         shape.Method.Parameters.Any(parameter => HasUnsupportedBoundary(parameter, project) || IsStateInputParameter(parameter, project) ||
             IsPersistenceBoundParameter(parameter) || IsMessageBusParameter(parameter) || (IsMartenType(parameter.Type) && !IsExactNativeType(parameter.Type, WellKnownTypes.MartenDocumentSession, project)));
 
@@ -116,6 +117,7 @@ internal static partial class WolverineFacts
         SessionMemberHierarchy(method.ContainingType).Any(type => DotNetSymbols.HasAttributeAssignableTo(type, WellKnownTypes.WolverineMartenStoreAttribute));
 
     static bool HasSessionWriteStageUse(IMethodSymbol stage, DotNetProjectCompilation project) =>
+        HasMessageBusDependency(stage.ContainingType) ||
         stage.Parameters.Any(parameter => IsSessionContract(parameter.Type)) || HasUnprovedSessionCalls(stage, project) ||
         HasUnfollowedSessionMember(stage, project) || UsesHierarchySession(stage, project, rejectUnavailable: true) ||
         WolverineMethodSyntax.Declarations(stage, project).Any(declaration =>
