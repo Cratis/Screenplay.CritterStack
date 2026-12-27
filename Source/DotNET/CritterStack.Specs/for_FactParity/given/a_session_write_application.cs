@@ -140,7 +140,9 @@ public abstract class a_session_write_application
             path: "/workspace/FactParity/Application.cs");
         SyntaxTree[] trees = [startup, application];
         var compilation = CSharpCompilation.Create(
-            "FactParity", trees, [.. SharedPlatformReferences.All, .. _framework.Value, .. references],
+            "FactParity",
+            trees,
+            [.. SharedPlatformReferences.All, .. _framework.Value, .. references],
             new CSharpCompilationOptions(OutputKind.ConsoleApplication));
         compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         return new()
