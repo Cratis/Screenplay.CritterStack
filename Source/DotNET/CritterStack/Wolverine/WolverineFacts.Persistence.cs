@@ -75,8 +75,9 @@ internal static partial class WolverineFacts
         StateChangeInputs inputs) =>
         declaration.DescendantNodes()
             .OfType<InvocationExpressionSyntax>()
-            .Where(invocation => !IsExactEventStreamAppend(invocation, semanticModel, inputs.Project) && IsPersistenceAppend(invocation, semanticModel))
-            .Where(invocation => !inputs.ReadsOnlyStoredArguments || !IsUnusedStreamStart(invocation, semanticModel, inputs.Project))
+            .Where(invocation => !IsExactEventStreamAppend(invocation, semanticModel, inputs.Project) &&
+                IsPersistenceAppend(invocation, semanticModel) &&
+                (!inputs.ReadsOnlyStoredArguments || !IsUnusedStreamStart(invocation, semanticModel, inputs.Project)))
             .SelectMany(invocation => invocation.ArgumentList.Arguments)
             .Where(argument => !inputs.ReadsOnlyStoredArguments || !IsConvertedStreamIdentity(argument.Expression, semanticModel))
             .Select(argument => AuthoredEventType(semanticModel.GetTypeInfo(argument.Expression).Type, inputs.Project))
@@ -90,7 +91,8 @@ internal static partial class WolverineFacts
          string.Equals(converted.ToDisplayString(), "System.Guid", StringComparison.Ordinal));
 
     static bool IsStreamStartFactory(InvocationExpressionSyntax invocation, SemanticModel model, DotNetProjectCompilation project) =>
-        model.GetSymbolInfo(invocation).Symbol is IMethodSymbol { Name: "StartStream" } factory &&
+        model.GetSymbolInfo(invocation).Symbol is IMethodSymbol factory &&
+        string.Equals(factory.Name, "StartStream", StringComparison.Ordinal) &&
         IsExactNativeType(factory.ContainingType, WellKnownTypes.WolverineMartenOps, project);
 
     /// <summary>
