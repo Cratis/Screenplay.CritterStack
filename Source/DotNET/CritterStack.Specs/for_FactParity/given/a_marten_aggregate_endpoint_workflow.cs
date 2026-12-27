@@ -22,7 +22,12 @@ public abstract class a_marten_aggregate_endpoint_workflow : a_marten_aggregate_
         namespace Wolverine.Http.Marten
         {
             public class AggregateAttribute : Wolverine.Marten.WriteAggregateAttribute;
-            public sealed class ConsistentAggregateAttribute : AggregateAttribute;
+            [System.AttributeUsage(System.AttributeTargets.Parameter)]
+            public class ConsistentAggregateAttribute : Wolverine.Marten.ConsistentAggregateAttribute
+            {
+                public ConsistentAggregateAttribute() { }
+                public ConsistentAggregateAttribute(string? routeOrParameterName) : base(routeOrParameterName) { }
+            }
             public sealed class AggregateAttribute<T> : AggregateAttribute;
         }
         namespace Wolverine.Configuration

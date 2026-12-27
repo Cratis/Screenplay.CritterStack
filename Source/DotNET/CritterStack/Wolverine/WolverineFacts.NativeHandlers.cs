@@ -167,9 +167,8 @@ internal static partial class WolverineFacts
         var method = shape.Method;
         if (explicitState.Length > 0)
         {
-            var exactMartenState = isMartenAggregate &&
-                (HasExactNativeAttribute(aggregate, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
-                (isHttpEndpoint && HasExactNativeAttribute(aggregate, WellKnownTypes.WolverineHttpAggregateAttribute, project)));
+            var exactMartenState = isMartenAggregate && aggregate.GetAttributes().Any(attribute =>
+                IsExactMartenWriteAggregateAttribute(attribute, project, isHttpEndpoint));
             return HasExactDeciderState(aggregate, explicitState, project, exactMartenState) &&
                 (isHttpEndpoint || exactMartenState || HasNativeDeciderAttribute(method, project, isMartenAggregate));
         }
@@ -197,11 +196,11 @@ internal static partial class WolverineFacts
         (exactMartenState || HasExactNativeAttribute(aggregate, WellKnownTypes.WolverineWriteModelAttribute, project));
 
     static bool HasNativeDeciderAttribute(IMethodSymbol method, DotNetProjectCompilation project, bool isMartenAggregate) =>
-        HasExactNativeAttribute(method, WellKnownTypes.WolverineAggregateHandlerAttribute, project) ||
-        HasExactNativeAttribute(method.ContainingType, WellKnownTypes.WolverineAggregateHandlerAttribute, project) ||
-        (isMartenAggregate &&
-            (HasExactNativeAttribute(method, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project) ||
-             HasExactNativeAttribute(method.ContainingType, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project)));
+        HasNativeDeciderMetadata(method, project, isMartenAggregate) || HasNativeDeciderMetadata(method.ContainingType, project, isMartenAggregate);
+
+    static bool HasNativeDeciderMetadata(ISymbol symbol, DotNetProjectCompilation project, bool isMartenAggregate) =>
+        HasExactNativeAttribute(symbol, WellKnownTypes.WolverineAggregateHandlerAttribute, project) ||
+        (isMartenAggregate && symbol.GetAttributes().Any(attribute => IsExactMartenAggregateHandlerAttribute(attribute, project)));
 
     static bool IsEligibleDeciderState(IParameterSymbol parameter, IParameterSymbol? request, DotNetProjectCompilation project) =>
         !SymbolEqualityComparer.Default.Equals(parameter, request) &&

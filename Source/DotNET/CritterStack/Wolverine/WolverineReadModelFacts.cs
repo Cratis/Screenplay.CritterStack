@@ -102,8 +102,12 @@ internal static partial class WolverineFacts
     static void AddConsistentAggregateDiagnostics(WolverineFactScope scope, StateChangeShape shape)
     {
         var method = shape.Method;
-        AddConsistentAggregateDiagnostic(scope, method, method);
-        AddConsistentAggregateDiagnostic(scope, method, method.ContainingType);
+
+        // Plain attribute options were not reported by the standalone Wolverine pass. Keep its output unchanged.
+        var includeExplicit = (scope.NativeContext is null || scope.ProvesReturnedEvents) &&
+            (shape.ReturnEvents.Count > 0 || shape.WritesReturnToStream) && HasMartenAggregateWorkflow(method, scope.Project);
+        AddConsistentAggregateDiagnostic(scope, method, method, includeExplicit);
+        AddConsistentAggregateDiagnostic(scope, method, method.ContainingType, includeExplicit);
         foreach (var parameter in method.Parameters)
         {
             if (shape.ParameterBindings.Any(binding => SymbolEqualityComparer.Default.Equals(binding.Parameter, parameter)))
@@ -111,13 +115,14 @@ internal static partial class WolverineFacts
                 continue;
             }
 
-            AddConsistentAggregateDiagnostic(scope, method, parameter);
+            AddConsistentAggregateDiagnostic(scope, method, parameter, includeExplicit);
         }
     }
 
-    static void AddConsistentAggregateDiagnostic(WolverineFactScope scope, IMethodSymbol method, ISymbol symbol)
+    static void AddConsistentAggregateDiagnostic(WolverineFactScope scope, IMethodSymbol method, ISymbol symbol, bool includeExplicit)
     {
-        var attribute = WolverineReadModelParameters.ConsistentAttribute(symbol, scope.Project);
+        var attribute = WolverineReadModelParameters.ConsistentAttribute(symbol, scope.Project) ??
+            (includeExplicit ? ExplicitConsistencyAttribute(symbol, scope.Project) : null);
         if (attribute is null)
         {
             return;
@@ -144,6 +149,15 @@ internal static partial class WolverineFacts
             Subject = scope.Subjects.SubjectForType(scope.Project, method.ContainingType)
         });
     }
+
+    static AttributeData? ExplicitConsistencyAttribute(ISymbol symbol, DotNetProjectCompilation project) =>
+        symbol.GetAttributes().FirstOrDefault(attribute =>
+            attribute.NamedArguments.Any(argument => argument.Key == "AlwaysEnforceConsistency" && argument.Value.Value is true) &&
+            (IsSupportedMartenAggregateAttribute(symbol, attribute, project) ||
+             IsExactAuthoredAttribute(
+                 attribute,
+                 symbol is IParameterSymbol ? WellKnownTypes.WolverineWriteModelAttribute : WellKnownTypes.WolverineAggregateHandlerAttribute,
+                 project)));
 
     static void AddStandaloneBoundaryDiagnostics(WolverineFactScope scope, IMethodSymbol method)
     {

@@ -2,30 +2,51 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.Screenplay.Generation;
+using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 static class WolverineNaturalKeyDiscovery
 {
+    public static bool HasKey(INamedTypeSymbol aggregate) =>
+        Properties(aggregate).Any(property => DotNetSymbols.HasAttributeAssignableTo(property, WellKnownTypes.JasperFxNaturalKeyAttribute));
+
     public static void AddDiagnostics(WolverineFactScope scope, INamedTypeSymbol aggregate)
     {
-        var subject = scope.Subjects.SubjectForType(scope.Project, aggregate);
-        if (scope.Diagnostics.Exists(diagnostic => IsNaturalKeyDiagnostic(diagnostic) && diagnostic.Subject == subject))
+        foreach (var (property, attribute) in AuthoredKeys(aggregate, scope.Project))
         {
-            return;
-        }
-
-        foreach (var property in aggregate.GetMembers().OfType<IPropertySymbol>())
-        {
-            var attribute = WolverineReadModelParameters.AttributeFor(property, scope.Project, WellKnownTypes.JasperFxNaturalKeyAttribute);
-            if (attribute is not null)
+            var diagnostic = DiagnosticFor(scope, property, attribute);
+            if (!scope.Diagnostics.Exists(existing => IsNaturalKeyDiagnostic(existing) &&
+                existing.Subject == diagnostic.Subject && existing.Source == diagnostic.Source && existing.Message == diagnostic.Message))
             {
-                scope.Diagnostics.Add(DiagnosticFor(scope, property, attribute));
+                scope.Diagnostics.Add(diagnostic);
             }
         }
 
         OrderDiagnostics(scope.Diagnostics);
+    }
+
+    static IEnumerable<(IPropertySymbol Property, AttributeData Attribute)> AuthoredKeys(INamedTypeSymbol aggregate, DotNetProjectCompilation project)
+    {
+        foreach (var property in Properties(aggregate))
+        {
+            if (WolverineReadModelParameters.AttributeFor(property, project, WellKnownTypes.JasperFxNaturalKeyAttribute) is { } attribute)
+            {
+                yield return (property, attribute);
+            }
+        }
+    }
+
+    static IEnumerable<IPropertySymbol> Properties(INamedTypeSymbol aggregate)
+    {
+        for (var type = aggregate; type is not null; type = type.BaseType)
+        {
+            foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
+            {
+                yield return property;
+            }
+        }
     }
 
     static GenerationDiagnostic DiagnosticFor(WolverineFactScope scope, IPropertySymbol property, AttributeData attribute) => new()

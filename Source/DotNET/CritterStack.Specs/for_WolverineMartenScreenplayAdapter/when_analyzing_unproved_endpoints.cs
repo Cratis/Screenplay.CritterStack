@@ -9,6 +9,9 @@ public class when_analyzing_unproved_endpoints : a_marten_aggregate_endpoint_wor
 {
     const string Application = """
         public sealed record Order(System.Guid Id);
+        public sealed record OrderKey(string Value);
+        public sealed class CustomConsistentAggregateAttribute : Wolverine.Marten.ConsistentAggregateAttribute;
+        public sealed class CustomConsistentHandlerAttribute : Wolverine.Marten.ConsistentAggregateHandlerAttribute;
         public sealed record Receipt(System.Guid Id);
         public sealed record ShipOrder(System.Guid OrderId);
         public sealed record ConfirmOrder(System.Guid OrderId);
@@ -71,7 +74,12 @@ public class when_analyzing_unproved_endpoints : a_marten_aggregate_endpoint_wor
         { "side effect", Responding("Notify", "new()") },
         { "storage action", Responding("Stored", "new()") },
         { "saga", Responding("Shipment", "new()") },
-        { "consistent aggregate", Post("OrderShipped", "new(order.Id)", "[Wolverine.Http.Marten.ConsistentAggregate] Order order") },
+        { "consistent aggregate with no event", Endpoint($"{Route} public static OrderShipped Post(ShipOrder command, [Wolverine.Http.Marten.ConsistentAggregate] Order order) => new(order.Id);") },
+        { "consistent Marten aggregate selecting a natural key", Post("OrderShipped", "new(order.Id)", "[Wolverine.Marten.ConsistentAggregate(NaturalKey = typeof(OrderKey))] Order order") },
+        { "consistent HTTP aggregate selecting a natural key", Post("OrderShipped", "new(order.Id)", "[Wolverine.Http.Marten.ConsistentAggregate(NaturalKey = typeof(OrderKey))] Order order") },
+        { "HTTP aggregate selecting a natural key with explicit consistency", Post("OrderShipped", "new(order.Id)", "[Wolverine.Http.Marten.Aggregate(NaturalKey = typeof(OrderKey), AlwaysEnforceConsistency = true)] Order order") },
+        { "custom consistent aggregate", Post("OrderShipped", "new(order.Id)", "[CustomConsistentAggregate] Order order") },
+        { "custom consistent handler", Post("OrderShipped", "new(order.Id)", "Order order", "[CustomConsistentHandler]") },
         { "natural key aggregate", Post("OrderShipped", "new(order.Id)", "[Wolverine.Http.Marten.Aggregate<string>] Order order") },
         { "aggregate subclass", Post("OrderShipped", "new(order.Id)", "[CustomAggregate] Order order") },
         {

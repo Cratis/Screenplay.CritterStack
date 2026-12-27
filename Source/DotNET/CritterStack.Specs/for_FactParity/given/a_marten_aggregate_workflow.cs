@@ -9,14 +9,62 @@ public abstract class a_marten_aggregate_workflow : a_native_http_command_compar
     protected const string IntegrationFramework = """
         namespace Wolverine.Persistence.EventSourcing
         {
-            public class DeciderFunctionAttribute : System.Attribute;
-            public class WriteModelAttribute : System.Attribute;
+            public class DeciderFunctionAttribute : System.Attribute
+            {
+                public bool AlwaysEnforceConsistency { get; set; }
+            }
+            public class WriteModelAttribute : System.Attribute
+            {
+                public System.Type? NaturalKey { get; set; }
+                public bool AlwaysEnforceConsistency { get; set; }
+                protected System.Type? NaturalKeyTypeArgument { get; set; }
+                public WriteModelAttribute() { }
+                public WriteModelAttribute(string? routeOrParameterName) { }
+            }
         }
         namespace Wolverine.Marten
         {
-            public sealed class AggregateHandlerAttribute : Wolverine.Persistence.EventSourcing.DeciderFunctionAttribute;
-            public class WriteAggregateAttribute : Wolverine.Persistence.EventSourcing.WriteModelAttribute;
-            public sealed class ReadAggregateAttribute : Wolverine.Persistence.EventSourcing.ReadModelAttribute;
+            public enum ConcurrencyStyle { Optimistic, Exclusive }
+            [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method)]
+            public class AggregateHandlerAttribute : Wolverine.Persistence.EventSourcing.DeciderFunctionAttribute
+            {
+                public AggregateHandlerAttribute() { }
+                public AggregateHandlerAttribute(ConcurrencyStyle loadStyle) { }
+            }
+            [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Method)]
+            public class ConsistentAggregateHandlerAttribute : AggregateHandlerAttribute
+            {
+                public ConsistentAggregateHandlerAttribute() : this(ConcurrencyStyle.Optimistic) { }
+                public ConsistentAggregateHandlerAttribute(ConcurrencyStyle loadStyle) : base(loadStyle) => AlwaysEnforceConsistency = true;
+            }
+            [System.AttributeUsage(System.AttributeTargets.Parameter)]
+            public class WriteAggregateAttribute : Wolverine.Persistence.EventSourcing.WriteModelAttribute
+            {
+                public WriteAggregateAttribute() { }
+                public WriteAggregateAttribute(string? routeOrParameterName) : base(routeOrParameterName) { }
+            }
+            [System.AttributeUsage(System.AttributeTargets.Parameter)]
+            public class ConsistentAggregateAttribute : WriteAggregateAttribute
+            {
+                public ConsistentAggregateAttribute() => AlwaysEnforceConsistency = true;
+                public ConsistentAggregateAttribute(string? routeOrParameterName) : base(routeOrParameterName) => AlwaysEnforceConsistency = true;
+            }
+            [System.AttributeUsage(System.AttributeTargets.Parameter)]
+            public class WriteAggregateAttribute<TNaturalKey> : WriteAggregateAttribute where TNaturalKey : notnull
+            {
+                public WriteAggregateAttribute() => NaturalKeyTypeArgument = typeof(TNaturalKey);
+                public WriteAggregateAttribute(string? routeOrParameterName) : base(routeOrParameterName) => NaturalKeyTypeArgument = typeof(TNaturalKey);
+            }
+            public class ReadAggregateAttribute : Wolverine.Persistence.EventSourcing.ReadModelAttribute
+            {
+                public ReadAggregateAttribute() { }
+                public ReadAggregateAttribute(string argumentName) : base(argumentName) { }
+            }
+            public class ReadAggregateAttribute<TNaturalKey> : ReadAggregateAttribute where TNaturalKey : notnull
+            {
+                public ReadAggregateAttribute() => NaturalKeyTypeArgument = typeof(TNaturalKey);
+                public ReadAggregateAttribute(string argumentName) : base(argumentName) => NaturalKeyTypeArgument = typeof(TNaturalKey);
+            }
             public interface IMartenOutbox : Wolverine.IMessageBus
             {
                 global::Marten.IDocumentSession? Session { get; }

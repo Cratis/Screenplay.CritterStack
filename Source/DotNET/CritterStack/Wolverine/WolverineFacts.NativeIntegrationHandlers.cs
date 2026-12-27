@@ -59,8 +59,13 @@ internal static partial class WolverineFacts
         }
     }
 
-    static bool HasUnprovedPipeline(WolverineFactScope scope, IMethodSymbol method, ITypeSymbol requestType, bool isHttpEndpoint) =>
-        HasUnprovedIntegrationStages(scope, method, requestType, isHttpEndpoint) ||
+    static bool HasUnprovedPipeline(
+        WolverineFactScope scope,
+        IMethodSymbol method,
+        ITypeSymbol requestType,
+        bool isHttpEndpoint,
+        Func<IMethodSymbol, bool>? hasAdditionalStageEffects = null) =>
+        HasUnprovedIntegrationStages(scope, method, requestType, isHttpEndpoint, hasAdditionalStageEffects) ||
         WolverinePolicyDiscovery.HasUnresolvedMiddleware(method, scope.Project, scope.MiddlewareRegistrations, isHttpEndpoint);
 
     static bool UsesDefaultMartenStore(WolverineFactScope scope, IMethodSymbol method, BackendOwnership defaultOwnership) =>
@@ -127,7 +132,12 @@ internal static partial class WolverineFacts
             : shape.Method.Parameters.Any(parameter => HasExactNativeAttribute(parameter, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project));
     }
 
-    static bool HasUnprovedIntegrationStages(WolverineFactScope scope, IMethodSymbol method, ITypeSymbol requestType, bool isHttpEndpoint)
+    static bool HasUnprovedIntegrationStages(
+        WolverineFactScope scope,
+        IMethodSymbol method,
+        ITypeSymbol requestType,
+        bool isHttpEndpoint,
+        Func<IMethodSymbol, bool>? hasAdditionalStageEffects)
     {
         var validationStages = WolverineCompoundStages.ValidationMethodsFor(method, scope.Project)
             .Select(validation => new WolverineCompoundStage(validation, "before"));
@@ -137,7 +147,7 @@ internal static partial class WolverineFacts
                 unmatched.HasUnknownBinding || HasUnprovedConsequences(unmatched.Stage) || UnmatchedEffectsAreUnproved(unmatched.Stage.Method, method, scope.Project));
 
         bool HasUnprovedConsequences(WolverineCompoundStage stage) =>
-            IsPartialIntegrationMethod(stage.Method) || StageHasUnprovedConsequences(scope, stage) ||
+            hasAdditionalStageEffects?.Invoke(stage.Method) == true || IsPartialIntegrationMethod(stage.Method) || StageHasUnprovedConsequences(scope, stage) ||
             WolverineBusConsequences.Discover(stage.Method, scope.Project).Count > 0 ||
             HasUnsupportedPersistenceApi(scope, stage.Method, admittedAggregateHandlerType: method.ContainingType);
     }
@@ -156,9 +166,11 @@ internal static partial class WolverineFacts
         type is INamedTypeSymbol named && WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineOutgoingMessages);
 
     // A bus can publish through members the consequence discovery does not list.
-    static bool IsMessageBusParameter(IParameterSymbol parameter) =>
-        parameter.Type is INamedTypeSymbol type && (WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineMessageBus) ||
-            WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineCommandBus));
+    static bool IsMessageBusParameter(IParameterSymbol parameter) => IsMessageBusType(parameter.Type);
+
+    static bool IsMessageBusType(ITypeSymbol? type) =>
+        type is INamedTypeSymbol named && (WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineMessageBus) ||
+            WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineCommandBus));
 
     // Wolverine also stops the chain on nonempty validation messages, without a HandlerContinuation.
     static bool HasUnprovedStageContinuation(IMethodSymbol method) => WolverineReturnTypes.CreatedValues(method).Any(type =>
@@ -188,11 +200,20 @@ internal static partial class WolverineFacts
 
     static bool IsSupportedMartenAggregateAttribute(ISymbol symbol, AttributeData attribute, DotNetProjectCompilation project) =>
         symbol is IParameterSymbol parameter
-            ? IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
-              IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project) ||
-              (parameter.ContainingSymbol is IMethodSymbol method && IsHttpEndpoint(method) &&
-                  IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineHttpAggregateAttribute, project))
-            : IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project);
+            ? !attribute.NamedArguments.Any(argument => argument.Key == "NaturalKey" && argument.Value.Value is not null) &&
+              (IsExactMartenWriteAggregateAttribute(attribute, project, parameter.ContainingSymbol is IMethodSymbol method && IsHttpEndpoint(method)) ||
+               IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project))
+            : IsExactMartenAggregateHandlerAttribute(attribute, project);
+
+    static bool IsExactMartenWriteAggregateAttribute(AttributeData attribute, DotNetProjectCompilation project, bool isHttpEndpoint) =>
+        IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
+        IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyConsistentAggregateAttribute, project) ||
+        (isHttpEndpoint && (IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineHttpAggregateAttribute, project) ||
+            IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineHttpConsistentAggregateAttribute, project)));
+
+    static bool IsExactMartenAggregateHandlerAttribute(AttributeData attribute, DotNetProjectCompilation project) =>
+        IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project) ||
+        IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineConsistentAggregateHandlerAttribute, project);
 
     static void ReportUnprovedIntegrationHandler(WolverineFactScope scope, IMethodSymbol method) => ReportIntegrationOmission(
         scope,
