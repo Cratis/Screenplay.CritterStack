@@ -216,6 +216,26 @@ public class when_session_writes_are_not_proved : given.a_session_write_applicat
             .Replace("/orders", "/orders/{key}", StringComparison.Ordinal),
         declarations: "public sealed record NaturalKeyOrder([property: JasperFx.Events.Aggregation.NaturalKey] string Key);")));
 
+    [Fact]
+    void should_refuse_a_handler_helper_using_an_injected_bus() => ShouldOmit(Independent(Application(EntryPoint(
+        false,
+        Append + ExplicitSave + "Notify(command);",
+        members: "void Notify(PlaceOrder command) => _ = bus.PublishAsync(command);",
+        declaration: "class OrderHandler(IMessageBus bus)",
+        modifier: ""))));
+
+    [Fact]
+    void should_refuse_a_middleware_stage_helper_using_a_bus_field() => ShouldOmit(Independent(Application(
+        EntryPoint(true, Store + ExplicitSave, attribute: "[Middleware(typeof(Audit))]"),
+        declarations: """
+            public static class Audit
+            {
+                static IMessageBus _bus = null!;
+                public static void Before(PlaceOrder command) => Notify(command);
+                static void Notify(PlaceOrder command) => _ = _bus.PublishAsync(command);
+            }
+            """)));
+
     const string Helpers = """
         static void Use(object value) { }
         static void Replace(ref Marten.IDocumentSession value) => value = null!;

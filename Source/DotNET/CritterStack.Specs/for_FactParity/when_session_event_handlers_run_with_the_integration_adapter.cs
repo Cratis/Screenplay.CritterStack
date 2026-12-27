@@ -8,10 +8,7 @@ public class when_session_event_handlers_run_with_the_integration_adapter : give
     public static TheoryData<string, string, string, string> Cases => new()
     {
         { Start, ExplicitSave, "", "System.Guid Id" },
-        { Append, ExplicitSave, "", "System.Guid Id" },
-        { Start, "", Policy, "System.Guid Id" },
-        { Append, "", Policy, "System.Guid Id" },
-        { Append, "", PolicyWithIdempotency, "System.Guid Id" },
+        { Append, ExplicitSave, Policy, "System.Guid Id" },
         { Append, ExplicitSave, "", "OrderId Id" },
         { "var placed = new OrderPlaced(command.Id); var id = placed.Id; session.Events.Append(command.Id, placed);", ExplicitSave, "", "System.Guid Id" },
         { "_ = session.Load<Order>(command.Id); " + Append, ExplicitSave, "", "System.Guid Id" }

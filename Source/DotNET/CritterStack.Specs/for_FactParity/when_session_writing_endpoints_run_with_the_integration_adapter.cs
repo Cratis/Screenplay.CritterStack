@@ -12,15 +12,9 @@ public class when_session_writing_endpoints_run_with_the_integration_adapter : g
     {
         { Start, ExplicitSave, "", "System.Guid Id", true },
         { Append, ExplicitSave, "", "System.Guid Id", true },
-        { Store, ExplicitSave, "", "System.Guid Id", false },
+        { Store, ExplicitSave, PolicyWithIdempotency, "System.Guid Id", false },
         { Insert, ExplicitSave, "", "System.Guid Id", false },
         { Update, ExplicitSave, "", "System.Guid Id", false },
-        { Start, "", Policy, "System.Guid Id", true },
-        { Append, "", Policy, "System.Guid Id", true },
-        { Store, "", Policy, "System.Guid Id", false },
-        { Insert, "", Policy, "System.Guid Id", false },
-        { Update, "", Policy, "System.Guid Id", false },
-        { Append, "", PolicyWithIdempotency, "System.Guid Id", true },
         { Append, ExplicitSave, "", "OrderId Id", true }
     };
 

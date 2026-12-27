@@ -17,7 +17,7 @@ static class session_write_framework
         {
             public enum ExtensionDiscovery { Automatic }
             public class Saga;
-            public interface IMessageBus;
+            public interface IMessageBus { ValueTask PublishAsync<T>(T message); }
             public interface IWolverineExtension { void Configure(WolverineOptions options); }
             public interface IPolicies
             {
@@ -36,8 +36,7 @@ static class session_write_framework
         namespace Wolverine.Persistence { public enum IdempotencyStyle { None } }
         namespace Wolverine.Attributes
         {
-            public class TransactionalAttribute : Attribute;
-            public class NonTransactionalAttribute : Attribute;
+            public class MiddlewareAttribute(params Type[] types) : Attribute;
             public class WolverineIgnoreAttribute : Attribute;
         }
         namespace Wolverine.Http { public sealed class WolverinePostAttribute(string route) : Attribute; }
