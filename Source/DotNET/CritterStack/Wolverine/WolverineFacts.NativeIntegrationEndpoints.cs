@@ -28,10 +28,7 @@ internal static partial class WolverineFacts
         {
             if (endpoint.IsQuery)
             {
-                if (HasMartenAggregateWorkflow(endpoint.Method, scope.Project))
-                {
-                    ReportOmittedIntegrationEndpoint(scope, endpoint, "does not model HTTP queries", "query");
-                }
+                EmitIntegrationQueryForDefaultStore(scope, context, endpoint, validation, defaultOwnership);
             }
             else
             {

@@ -69,7 +69,7 @@ var generator = new CritterStackScreenplayGenerator(
 var result = generator.Generate(projects, options);
 ```
 
-`WOLVERINE0033` identifies the owning adapter for these handlers and endpoints. `WOLVERINE0040` means the integration adapter found a handler or endpoint but does not emit it, because it could not prove its complete aggregate workflow or, for an HTTP query, does not model it. An endpoint's first returned value is normally the response body, not an event; put `[EmptyResponse]` on the method or class when it is the event. See [Independent adapters and the combined adapter](Documentation/goals.md#independent-adapters-and-the-combined-adapter) for the remaining differences.
+`WOLVERINE0033` identifies the owning adapter for these handlers and endpoints. `WOLVERINE0040` means the integration adapter found a handler or endpoint but does not emit it, because it could not prove its complete aggregate workflow. For a GET endpoint returning the same aggregate it loads with `[ReadAggregate]`, the adapter models the query and its returned read model. Natural-key lookups are not supported. An endpoint's first returned value is normally the response body, not an event; put `[EmptyResponse]` on the method or class when it is the event. See [Independent adapters and the combined adapter](Documentation/goals.md#independent-adapters-and-the-combined-adapter) for the remaining differences.
 
 `WolverineScreenplayAdapter` requires Screenplay.Generation 0.45.2 or later. For a Wolverine application whose handlers are discovered only by convention, select the host project with `UseWolverine` along with its handler libraries. Convention-only handlers do not establish Wolverine use by themselves.
 

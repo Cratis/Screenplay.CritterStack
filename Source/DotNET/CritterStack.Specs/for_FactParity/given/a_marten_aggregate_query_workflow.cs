@@ -10,6 +10,7 @@ public abstract class a_marten_aggregate_query_workflow : a_marten_aggregate_end
     protected const string Get = "[Wolverine.Http.WolverineGet(\"/books/{bookId}\")]";
 
     const string QueryFramework = """
+        namespace Microsoft.Extensions.DependencyInjection { public interface IServiceCollection; }
         namespace Wolverine.Http
         {
             public sealed class WolverineQueryAttribute(string route) : System.Attribute;
