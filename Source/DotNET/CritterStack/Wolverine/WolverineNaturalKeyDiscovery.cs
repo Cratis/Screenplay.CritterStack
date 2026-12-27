@@ -10,22 +10,31 @@ static class WolverineNaturalKeyDiscovery
 {
     public static void AddDiagnostics(WolverineFactScope scope, INamedTypeSymbol aggregate)
     {
-        var subject = scope.Subjects.SubjectForType(scope.Project, aggregate);
-        if (scope.Diagnostics.Exists(diagnostic => IsNaturalKeyDiagnostic(diagnostic) && diagnostic.Subject == subject))
+        for (var type = aggregate; type is not null; type = type.BaseType)
         {
-            return;
-        }
-
-        foreach (var property in aggregate.GetMembers().OfType<IPropertySymbol>())
-        {
-            var attribute = WolverineReadModelParameters.AttributeFor(property, scope.Project, WellKnownTypes.JasperFxNaturalKeyAttribute);
-            if (attribute is not null)
-            {
-                scope.Diagnostics.Add(DiagnosticFor(scope, property, attribute));
-            }
+            AddDeclaredKeyDiagnostics(scope, type);
         }
 
         OrderDiagnostics(scope.Diagnostics);
+    }
+
+    static void AddDeclaredKeyDiagnostics(WolverineFactScope scope, INamedTypeSymbol type)
+    {
+        foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
+        {
+            var attribute = WolverineReadModelParameters.AttributeFor(property, scope.Project, WellKnownTypes.JasperFxNaturalKeyAttribute);
+            if (attribute is null)
+            {
+                continue;
+            }
+
+            var diagnostic = DiagnosticFor(scope, property, attribute);
+            if (!scope.Diagnostics.Exists(existing => IsNaturalKeyDiagnostic(existing) &&
+                existing.Subject == diagnostic.Subject && existing.Source == diagnostic.Source && existing.Message == diagnostic.Message))
+            {
+                scope.Diagnostics.Add(diagnostic);
+            }
+        }
     }
 
     static GenerationDiagnostic DiagnosticFor(WolverineFactScope scope, IPropertySymbol property, AttributeData attribute) => new()

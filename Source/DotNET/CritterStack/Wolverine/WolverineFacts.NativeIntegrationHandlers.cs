@@ -188,10 +188,11 @@ internal static partial class WolverineFacts
 
     static bool IsSupportedMartenAggregateAttribute(ISymbol symbol, AttributeData attribute, DotNetProjectCompilation project) =>
         symbol is IParameterSymbol parameter
-            ? IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
-              IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project) ||
-              (parameter.ContainingSymbol is IMethodSymbol method && IsHttpEndpoint(method) &&
-                  IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineHttpAggregateAttribute, project))
+            ? !attribute.NamedArguments.Any(argument => argument.Key == "NaturalKey" && argument.Value.Value is not null) &&
+              (IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
+               IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project) ||
+               (parameter.ContainingSymbol is IMethodSymbol method && IsHttpEndpoint(method) &&
+                   IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineHttpAggregateAttribute, project)))
             : IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project);
 
     static void ReportUnprovedIntegrationHandler(WolverineFactScope scope, IMethodSymbol method) => ReportIntegrationOmission(
