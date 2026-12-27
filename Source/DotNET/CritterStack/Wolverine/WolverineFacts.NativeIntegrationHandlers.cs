@@ -156,9 +156,11 @@ internal static partial class WolverineFacts
         type is INamedTypeSymbol named && WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineOutgoingMessages);
 
     // A bus can publish through members the consequence discovery does not list.
-    static bool IsMessageBusParameter(IParameterSymbol parameter) =>
-        parameter.Type is INamedTypeSymbol type && (WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineMessageBus) ||
-            WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineCommandBus));
+    static bool IsMessageBusParameter(IParameterSymbol parameter) => IsMessageBusType(parameter.Type);
+
+    static bool IsMessageBusType(ITypeSymbol type) =>
+        type is INamedTypeSymbol named && (WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineMessageBus) ||
+            WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineCommandBus));
 
     // Wolverine also stops the chain on nonempty validation messages, without a HandlerContinuation.
     static bool HasUnprovedStageContinuation(IMethodSymbol method) => WolverineReturnTypes.CreatedValues(method).Any(type =>

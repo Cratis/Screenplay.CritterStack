@@ -11,6 +11,17 @@ public abstract class a_marten_aggregate_query_workflow : a_marten_aggregate_end
 
     const string QueryFramework = """
         namespace Microsoft.Extensions.DependencyInjection { public interface IServiceCollection; }
+        namespace Wolverine
+        {
+            public partial interface IMessageBus
+            {
+                System.Threading.Tasks.Task InvokeForTenantAsync(
+                    string tenantId,
+                    object message,
+                    System.Threading.CancellationToken cancellation = default,
+                    System.TimeSpan? timeout = null);
+            }
+        }
         namespace Wolverine.Http
         {
             public sealed class WolverineQueryAttribute(string route) : System.Attribute;

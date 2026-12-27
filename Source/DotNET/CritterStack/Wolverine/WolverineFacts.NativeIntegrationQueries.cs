@@ -4,6 +4,7 @@
 using Cratis.CritterStack.Screenplay.Marten;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
@@ -86,7 +87,13 @@ internal static partial class WolverineFacts
             return "does not model HTTP queries whose result is not the single loaded aggregate type";
         }
 
-        return HasUnprovedPipeline(scope, method, RequestParameter(method, project)?.Type ?? method.ContainingType, isHttpEndpoint: true) ||
+        if (WolverineNaturalKeyDiscovery.HasAuthoredKey(candidate.Result.Model, project))
+        {
+            return "cannot prove the stream identity because [ReadAggregate] may load by natural key";
+        }
+
+        return method.Parameters.Any(IsMessageBusParameter) ||
+            HasUnprovedPipeline(scope, method, RequestParameter(method, project)?.Type ?? method.ContainingType, isHttpEndpoint: true) ||
             HasUnreadOwnBeforeMessages(scope, method) || HasIntegrationQueryEffects(scope, candidate) ||
             !WolverineAggregateQueryReturn.Proves(method, read, candidate.Result.IsOptional, project)
             ? "does not model HTTP queries without a proved aggregate return and pipeline"
@@ -118,8 +125,22 @@ internal static partial class WolverineFacts
         return compiledQueries.Links.Count > 0 || compiledQueries.Diagnostics.Count > 0 ||
             HasUnsupportedPersistenceApi(scope, method, isMartenAggregate: true) ||
             new MartenSessionReadDiscovery(project, scope.Adapter, scope.Resolver).Discover(method, scope.Ownership).Count > 0 ||
-            WolverineBusConsequences.Discover(method, project).Count > 0 ||
-            EndpointStages(scope, candidate.Endpoint).Any(stage =>
-                new MartenSessionReadDiscovery(project, scope.Adapter, scope.Resolver).Discover(stage.Method, scope.Ownership).Count > 0);
+            UsesMessageBusMember(method, project) || WolverineBusConsequences.Discover(method, project).Count > 0 ||
+            HasUnprovedQueryStageEffects(scope, candidate.Endpoint);
     }
+
+    static bool HasUnprovedQueryStageEffects(WolverineFactScope scope, HttpEndpoint endpoint) =>
+        UnmatchedBeforeStagesFor(scope, endpoint.Method).Any(stage => stage.Method.Parameters.Any(IsMessageBusParameter)) ||
+        EndpointStages(scope, endpoint).Any(stage => stage.Method.Parameters.Any(IsMessageBusParameter) ||
+            new MartenSessionReadDiscovery(scope.Project, scope.Adapter, scope.Resolver).Discover(stage.Method, scope.Ownership).Count > 0);
+
+    static bool UsesMessageBusMember(IMethodSymbol method, DotNetProjectCompilation project) =>
+        WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
+            declaration.Declaration.DescendantNodes().OfType<SimpleNameSyntax>().Any(name =>
+                declaration.SemanticModel.GetSymbolInfo(name).Symbol switch
+                {
+                    IFieldSymbol field => IsMessageBusType(field.Type),
+                    IPropertySymbol property => IsMessageBusType(property.Type),
+                    _ => false
+                }));
 }

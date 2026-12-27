@@ -2,37 +2,41 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.Screenplay.Generation;
+using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 static class WolverineNaturalKeyDiscovery
 {
+    public static bool HasAuthoredKey(INamedTypeSymbol aggregate, DotNetProjectCompilation project) =>
+        AuthoredKeys(aggregate, project).Any();
+
     public static void AddDiagnostics(WolverineFactScope scope, INamedTypeSymbol aggregate)
     {
-        for (var type = aggregate; type is not null; type = type.BaseType)
+        foreach (var (property, attribute) in AuthoredKeys(aggregate, scope.Project))
         {
-            AddDeclaredKeyDiagnostics(scope, type);
-        }
-
-        OrderDiagnostics(scope.Diagnostics);
-    }
-
-    static void AddDeclaredKeyDiagnostics(WolverineFactScope scope, INamedTypeSymbol type)
-    {
-        foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
-        {
-            var attribute = WolverineReadModelParameters.AttributeFor(property, scope.Project, WellKnownTypes.JasperFxNaturalKeyAttribute);
-            if (attribute is null)
-            {
-                continue;
-            }
-
             var diagnostic = DiagnosticFor(scope, property, attribute);
             if (!scope.Diagnostics.Exists(existing => IsNaturalKeyDiagnostic(existing) &&
                 existing.Subject == diagnostic.Subject && existing.Source == diagnostic.Source && existing.Message == diagnostic.Message))
             {
                 scope.Diagnostics.Add(diagnostic);
+            }
+        }
+
+        OrderDiagnostics(scope.Diagnostics);
+    }
+
+    static IEnumerable<(IPropertySymbol Property, AttributeData Attribute)> AuthoredKeys(INamedTypeSymbol aggregate, DotNetProjectCompilation project)
+    {
+        for (var type = aggregate; type is not null; type = type.BaseType)
+        {
+            foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
+            {
+                if (WolverineReadModelParameters.AttributeFor(property, project, WellKnownTypes.JasperFxNaturalKeyAttribute) is { } attribute)
+                {
+                    yield return (property, attribute);
+                }
             }
         }
     }
