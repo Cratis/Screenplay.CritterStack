@@ -46,21 +46,21 @@ internal static partial class WolverineFacts
             var returned = WolverineReturnTypes.ReturnedExpressions(scope.Declaration)
                 .Select(expression => ReturnedValue(expression, slot, scope)).ToArray();
             var calls = new HashSet<TextSpan>();
-            IMethodSymbol? factory = null;
+            var factories = new List<IMethodSymbol>();
             foreach (var expression in returned)
             {
                 if (ResolveReturnedOperation(expression, returned, scope) is not InvocationExpressionSyntax syntax ||
-                    ReturnedDocumentFactory(syntax, scope) is not { } returnedFactory ||
-                    (factory is not null && !MatchesFactory(factory, returnedFactory)))
+                    ReturnedDocumentFactory(syntax, scope) is not { } returnedFactory)
                 {
                     return null;
                 }
 
-                factory ??= returnedFactory;
+                factories.Add(returnedFactory);
                 calls.Add(syntax.Span);
             }
 
-            return factory is not null && AuthoredDocument(factory, scope.Project) is { } document &&
+            return factories is [var factory, ..] && factories.TrueForAll(other => MatchesFactory(factory, other)) &&
+                AuthoredDocument(factory, scope.Project) is { } document &&
                 !scope.Declaration.DescendantNodes().OfType<ExpressionSyntax>().Any(expression => IsOtherMartenOperation(expression, scope, calls))
                     ? new(slot, new(factory.Name, document), scope.Declaration.SyntaxTree, calls)
                     : null;
