@@ -204,8 +204,8 @@ public class when_session_writes_are_not_proved : given.a_session_write_applicat
     void should_refuse_an_inherited_natural_key() => ShouldOmit(Independent(Application(
         EntryPoint(true, "session.Events.Append(command.Key, new OrderPlaced(command.Id));" + ExplicitSave),
         request: "System.Guid Id",
-        requestBase: " : KeyedRequest",
-        declarations: "public record KeyedRequest { [JasperFx.Events.Aggregation.NaturalKey] public string Key { get; } = string.Empty; }")));
+        declarations: "public record KeyedRequest { [JasperFx.Events.Aggregation.NaturalKey] public string Key { get; } = string.Empty; }",
+        requestBase: " : KeyedRequest")));
 
     [Fact]
     void should_refuse_a_natural_key_selected_by_the_route() => ShouldOmit(Independent(Application(
