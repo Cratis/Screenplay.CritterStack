@@ -19,7 +19,6 @@ public abstract class a_stream_start_application : a_marten_aggregate_endpoint_w
         }
         namespace Wolverine.Http
         {
-            public sealed class WolverinePutAttribute(string route) : System.Attribute;
             public record CreationResponse(string Url);
         }
         namespace Wolverine.Marten
