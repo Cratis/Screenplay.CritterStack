@@ -120,6 +120,9 @@ public class when_an_aggregate_handler_adds_to_an_event_collection : a_returned_
             ("aliased local", "var alias = events;"),
             ("Add in lambda", $"System.Action ship = () => events.Add({Shipped}); ship();"),
             ("pattern alias", "if (events is { } alias) { alias.Clear(); }"),
+            ("Aggregate seed", $"System.Linq.Enumerable.Aggregate(new[] {{ 1 }}, events, (all, _) => {{ all.Add({Shipped}); return all; }});"),
+            ("Repeat element", "System.Linq.Enumerable.First(System.Linq.Enumerable.Repeat(events, 1)).Clear();"),
+            ("indexer deconstruction", $"(events[0], var count) = ({Shipped}, 1);"),
         })
         {
             yield return new(name, HandlerWithBody(collection, $"{create} {use} return events;"), ["OrderPacked"], 1);

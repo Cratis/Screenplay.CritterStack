@@ -74,9 +74,14 @@ internal static partial class WolverineFacts
         CommonForEachStatementSyntax loop => loop.Expression == use,
         IsPatternExpressionSyntax pattern => IsCollectionPropertyPattern(pattern, use),
         ElementAccessExpressionSyntax access => access.Expression == use && IsIndexerRead(access, model),
-        ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax invocation } => IsEnumerableQuery(model.GetSymbolInfo(invocation).Symbol),
+        ArgumentSyntax argument => IsQueriedSequence(argument, model),
         _ => false
     };
+
+    // A seed or an element has the type of a type parameter, and the query hands it on as an alias.
+    static bool IsQueriedSequence(ArgumentSyntax argument, SemanticModel model) =>
+        model.GetOperation(argument) is IArgumentOperation { Parameter.OriginalDefinition.Type: not ITypeParameterSymbol, Parent: IInvocationOperation invocation } &&
+        IsEnumerableQuery(invocation.TargetMethod);
 
     static bool IsCollectionPropertyPattern(IsPatternExpressionSyntax pattern, IdentifierNameSyntax use) =>
         pattern.Expression == use && pattern.Pattern is RecursivePatternSyntax { PropertyPatternClause: not null, Designation: null };
@@ -103,7 +108,7 @@ internal static partial class WolverineFacts
         indexer.Parent switch
         {
             IAssignmentOperation assignment => assignment.Target != indexer,
-            IIncrementOrDecrementOperation => false,
+            IIncrementOrDecrementOperation or ITupleOperation => false,
             _ => true
         };
 
