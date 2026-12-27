@@ -28,7 +28,9 @@ public class when_a_stream_start_is_created_but_not_returned : a_stream_start_ap
         ["discarded chain over an array"] =
             $"{Signature} {{ _ = MartenOps.StartStream<Order>(command.Id, new object[] {{ new OrderPlaced(command.Id) }}).With({Confirmed}); {Accepted} }}",
         ["unmentioned local with a chain"] = $"{Signature} {{ var unused = {Start}.With({Confirmed}); {Accepted} }}",
-        ["statement with a chain"] = $"{Signature} {{ {Start}.With({Confirmed}).With({Confirmed}); {Accepted} }}"
+        ["statement with a chain"] = $"{Signature} {{ {Start}.With({Confirmed}).With({Confirmed}); {Accepted} }}",
+        ["statement with a chain on parentheses"] = $"{Signature} {{ ({Start}).With({Confirmed}); {Accepted} }}",
+        ["parenthesized local with a chain"] = $"{Signature} {{ var unused = (({Start}).With({Confirmed})); {Accepted} }}"
     };
 
     static readonly Dictionary<string, string> _used = new()

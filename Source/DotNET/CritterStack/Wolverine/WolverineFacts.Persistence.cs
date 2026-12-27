@@ -111,13 +111,14 @@ internal static partial class WolverineFacts
     static bool IsUnusedStreamStart(InvocationExpressionSyntax invocation, SemanticModel model, DotNetProjectCompilation project)
     {
         var factory = invocation;
-        while (factory.Expression is MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax receiver } &&
+        while (factory.Expression is MemberAccessExpressionSyntax access &&
+            WithoutParentheses(access.Expression) is InvocationExpressionSyntax receiver &&
             IsStreamStartWith(factory, model, project))
         {
             factory = receiver;
         }
 
-        return IsStreamStartFactory(factory, model, project) && IsUnusedValue(OutermostStreamStart(factory, model, project), model);
+        return IsStreamStartFactory(factory, model, project) && IsUnusedValue(WithParentheses(OutermostStreamStart(factory, model, project)), model);
     }
 
     static InvocationExpressionSyntax OutermostStreamStart(
@@ -126,7 +127,7 @@ internal static partial class WolverineFacts
         DotNetProjectCompilation project)
     {
         var outermost = factory;
-        while (outermost.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } &&
+        while (WithParentheses(outermost).Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } &&
             IsStreamStartWith(call, model, project))
         {
             outermost = call;
@@ -134,6 +135,12 @@ internal static partial class WolverineFacts
 
         return outermost;
     }
+
+    static ExpressionSyntax WithoutParentheses(ExpressionSyntax expression) =>
+        expression is ParenthesizedExpressionSyntax parenthesized ? WithoutParentheses(parenthesized.Expression) : expression;
+
+    static ExpressionSyntax WithParentheses(ExpressionSyntax expression) =>
+        expression.Parent is ParenthesizedExpressionSyntax parenthesized ? WithParentheses(parenthesized) : expression;
 
     /// <summary>A user-defined conversion to the type of a local is authored code, which can use the value.</summary>
     static bool IsUnusedValue(ExpressionSyntax value, SemanticModel model) =>
