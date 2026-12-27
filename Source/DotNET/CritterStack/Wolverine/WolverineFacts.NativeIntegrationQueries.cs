@@ -82,23 +82,35 @@ internal static partial class WolverineFacts
             return "does not model HTTP queries with write state, natural-key loading or other inputs besides one plain read aggregate";
         }
 
+        if (read.Type is INamedTypeSymbol aggregate && WolverineNaturalKeyDiscovery.HasKey(aggregate))
+        {
+            return "cannot prove the stream identity because [ReadAggregate] may load by natural key";
+        }
+
         if (candidate is not { Result.IsCollection: false } || !SymbolEqualityComparer.Default.Equals(read.Type, candidate.Result.Model))
         {
             return "does not model HTTP queries whose result is not the single loaded aggregate type";
         }
 
-        if (WolverineNaturalKeyDiscovery.HasAuthoredKey(candidate.Result.Model, project))
-        {
-            return "cannot prove the stream identity because [ReadAggregate] may load by natural key";
-        }
-
-        return method.Parameters.Any(IsMessageBusParameter) ||
-            HasUnprovedPipeline(scope, method, RequestParameter(method, project)?.Type ?? method.ContainingType, isHttpEndpoint: true) ||
-            HasUnreadOwnBeforeMessages(scope, method) || HasIntegrationQueryEffects(scope, candidate) ||
-            !WolverineAggregateQueryReturn.Proves(method, read, candidate.Result.IsOptional, project)
+        return HasUnprovedQueryBehavior(scope, candidate, read)
             ? "does not model HTTP queries without a proved aggregate return and pipeline"
             : null;
     }
+
+    static bool HasUnprovedQueryBehavior(WolverineFactScope scope, WolverineQueryObservation candidate, IParameterSymbol read)
+    {
+        var method = candidate.Endpoint.Method;
+        return HasQueryMessageBusAccess(method, scope.Project) || HasUnprovedQueryPipeline(scope, method) ||
+            HasUnreadOwnBeforeMessages(scope, method) || HasIntegrationQueryEffects(scope, candidate) ||
+            !WolverineAggregateQueryReturn.Proves(method, read, candidate.Result.IsOptional, scope.Project);
+    }
+
+    static bool HasUnprovedQueryPipeline(WolverineFactScope scope, IMethodSymbol method) => HasUnprovedPipeline(
+        scope,
+        method,
+        RequestParameter(method, scope.Project)?.Type ?? method.ContainingType,
+        isHttpEndpoint: true,
+        hasAdditionalStageEffects: stage => HasQueryMessageBusAccess(stage, scope.Project));
 
     static bool HasExactGetVerb(HttpEndpoint endpoint, DotNetProjectCompilation project) =>
         endpoint.Verb == "GET" &&
@@ -125,22 +137,38 @@ internal static partial class WolverineFacts
         return compiledQueries.Links.Count > 0 || compiledQueries.Diagnostics.Count > 0 ||
             HasUnsupportedPersistenceApi(scope, method, isMartenAggregate: true) ||
             new MartenSessionReadDiscovery(project, scope.Adapter, scope.Resolver).Discover(method, scope.Ownership).Count > 0 ||
-            UsesMessageBusMember(method, project) || WolverineBusConsequences.Discover(method, project).Count > 0 ||
+            WolverineBusConsequences.Discover(method, project).Count > 0 ||
             HasUnprovedQueryStageEffects(scope, candidate.Endpoint);
     }
 
     static bool HasUnprovedQueryStageEffects(WolverineFactScope scope, HttpEndpoint endpoint) =>
-        UnmatchedBeforeStagesFor(scope, endpoint.Method).Any(stage => stage.Method.Parameters.Any(IsMessageBusParameter)) ||
-        EndpointStages(scope, endpoint).Any(stage => stage.Method.Parameters.Any(IsMessageBusParameter) ||
+        UnmatchedBeforeStagesFor(scope, endpoint.Method).Any(stage => HasQueryMessageBusAccess(stage.Method, scope.Project)) ||
+        EndpointStages(scope, endpoint).Any(stage => HasQueryMessageBusAccess(stage.Method, scope.Project) ||
             new MartenSessionReadDiscovery(scope.Project, scope.Adapter, scope.Resolver).Discover(stage.Method, scope.Ownership).Count > 0);
 
-    static bool UsesMessageBusMember(IMethodSymbol method, DotNetProjectCompilation project) =>
+    static bool HasQueryMessageBusAccess(IMethodSymbol method, DotNetProjectCompilation project) =>
+        method.Parameters.Any(IsMessageBusParameter) || HasMessageBusDependency(method.ContainingType) ||
         WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
-            declaration.Declaration.DescendantNodes().OfType<SimpleNameSyntax>().Any(name =>
-                declaration.SemanticModel.GetSymbolInfo(name).Symbol switch
+            ((SyntaxNode?)declaration.Declaration.Body ?? declaration.Declaration.ExpressionBody) is { } body &&
+            body.DescendantNodes().OfType<ExpressionSyntax>().Any(expression =>
+                IsMessageBusType(declaration.SemanticModel.GetTypeInfo(expression).Type)));
+
+    static bool HasMessageBusDependency(INamedTypeSymbol declaringType)
+    {
+        for (var type = declaringType; type is not null; type = type.BaseType)
+        {
+            if (type.InstanceConstructors.Any(constructor => constructor.Parameters.Any(IsMessageBusParameter)) ||
+                type.GetMembers().Any(member => IsMessageBusType(member switch
                 {
-                    IFieldSymbol field => IsMessageBusType(field.Type),
-                    IPropertySymbol property => IsMessageBusType(property.Type),
-                    _ => false
-                }));
+                    IFieldSymbol field => field.Type,
+                    IPropertySymbol property => property.Type,
+                    _ => null
+                })))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

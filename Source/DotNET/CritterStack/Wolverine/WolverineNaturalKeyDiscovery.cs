@@ -9,8 +9,8 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 static class WolverineNaturalKeyDiscovery
 {
-    public static bool HasAuthoredKey(INamedTypeSymbol aggregate, DotNetProjectCompilation project) =>
-        AuthoredKeys(aggregate, project).Any();
+    public static bool HasKey(INamedTypeSymbol aggregate) =>
+        Properties(aggregate).Any(property => DotNetSymbols.HasAttributeAssignableTo(property, WellKnownTypes.JasperFxNaturalKeyAttribute));
 
     public static void AddDiagnostics(WolverineFactScope scope, INamedTypeSymbol aggregate)
     {
@@ -29,14 +29,22 @@ static class WolverineNaturalKeyDiscovery
 
     static IEnumerable<(IPropertySymbol Property, AttributeData Attribute)> AuthoredKeys(INamedTypeSymbol aggregate, DotNetProjectCompilation project)
     {
+        foreach (var property in Properties(aggregate))
+        {
+            if (WolverineReadModelParameters.AttributeFor(property, project, WellKnownTypes.JasperFxNaturalKeyAttribute) is { } attribute)
+            {
+                yield return (property, attribute);
+            }
+        }
+    }
+
+    static IEnumerable<IPropertySymbol> Properties(INamedTypeSymbol aggregate)
+    {
         for (var type = aggregate; type is not null; type = type.BaseType)
         {
             foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
             {
-                if (WolverineReadModelParameters.AttributeFor(property, project, WellKnownTypes.JasperFxNaturalKeyAttribute) is { } attribute)
-                {
-                    yield return (property, attribute);
-                }
+                yield return property;
             }
         }
     }
