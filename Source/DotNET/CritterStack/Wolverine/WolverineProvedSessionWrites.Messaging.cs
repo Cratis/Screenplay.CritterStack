@@ -22,10 +22,6 @@ internal static partial class WolverineFacts
         EnrolledOutbox
     }
 
-    sealed record SessionWriteMessaging(IParameterSymbol Parameter, SessionWriteMessagingKind Kind);
-
-    sealed record SessionMessageCall(TextSpan Call, TextSpan Payload, ITypeSymbol Type, string Discriminator);
-
     // The stream host observer is read-only: its closed startup contains no additional registrations,
     // provider factory, options callbacks, or middleware configuration. The outbox needs the actual overloads too.
     static bool HasDefaultOutboxBinding(WolverineFactScope scope) =>
@@ -66,6 +62,7 @@ internal static partial class WolverineFacts
         project.Compilation.SyntaxTrees.Any(tree =>
         {
             var model = project.Compilation.GetSemanticModel(tree);
+
             // Global statements in the observed tree have already been checked by ObservePlainStreamHost.
             return tree.GetRoot().DescendantNodes(node => tree != startup || node is not GlobalStatementSyntax).Any(node => node switch
             {
@@ -82,6 +79,10 @@ internal static partial class WolverineFacts
          WolverineReturnTypes.IsAssignableTo(named, "Microsoft.Extensions.Hosting.IHostBuilder") ||
          WolverineReturnTypes.IsAssignableTo(named, "Microsoft.AspNetCore.Hosting.IWebHostBuilder") ||
          WolverineReturnTypes.IsAssignableTo(named, "Microsoft.AspNetCore.Hosting.IHostingStartup"));
+
+    sealed record SessionWriteMessaging(IParameterSymbol Parameter, SessionWriteMessagingKind Kind);
+
+    sealed record SessionMessageCall(TextSpan Call, TextSpan Payload, ITypeSymbol Type, string Discriminator);
 
     private sealed partial class WolverineProvedSessionWrites
     {
@@ -101,10 +102,6 @@ internal static partial class WolverineFacts
         public bool HasUnprovedStage(IMethodSymbol stage) => HasSessionWriteStageUse(stage, source.Project) ||
             (messaging is not null && !IsInertMessagingStage(stage));
 
-        bool IsInertMessagingStage(IMethodSymbol stage) => stage is { IsStatic: true, ReturnsVoid: true } &&
-            !stage.Parameters.Any(parameter => IsMessagingValueType(parameter.Type)) &&
-            WolverineMethodSyntax.Declarations(stage, source.Project).Take(2).ToArray() is [{ Declaration.Body.Statements.Count: 0 }];
-
         static bool TrySelectMessaging(IMethodSymbol method, WolverineFactScope scope, out SessionWriteMessaging? selection)
         {
             selection = null;
@@ -119,11 +116,15 @@ internal static partial class WolverineFacts
                 return false;
             }
 
-            selection = IsFrameworkMetadataType(parameter.Type, MartenOutboxContract, "Wolverine.Marten", scope.Project)
-                ? new(parameter, SessionWriteMessagingKind.EnrolledOutbox)
-                : IsFrameworkMetadataType(parameter.Type, WellKnownTypes.WolverineMessageBus, "Wolverine", scope.Project)
-                    ? new(parameter, SessionWriteMessagingKind.DirectBus)
-                    : null;
+            if (IsFrameworkMetadataType(parameter.Type, MartenOutboxContract, "Wolverine.Marten", scope.Project))
+            {
+                selection = new(parameter, SessionWriteMessagingKind.EnrolledOutbox);
+            }
+            else if (IsFrameworkMetadataType(parameter.Type, WellKnownTypes.WolverineMessageBus, "Wolverine", scope.Project))
+            {
+                selection = new(parameter, SessionWriteMessagingKind.DirectBus);
+            }
+
             return selection is not null;
         }
 
@@ -151,9 +152,15 @@ internal static partial class WolverineFacts
 
         static bool HasStorageOverride(ISymbol symbol) => DotNetSymbols.HasAttributeAssignableTo(symbol, "Wolverine.Persistence.StorageAttribute");
 
-        static bool IsMessagingValueType(ITypeSymbol? type) => IsMessageBusType(type) || type is INamedTypeSymbol named &&
+        static bool IsMessagingValueType(ITypeSymbol? type) => IsMessageBusType(type) || (type is INamedTypeSymbol named &&
             (WolverineReturnTypes.IsAssignableTo(named, MartenOutboxContract) ||
-             WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineDestinationEndpoint));
+             WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineDestinationEndpoint)));
+
+        static bool IsCollectionOrWrapper(INamedTypeSymbol type) => IsEventWrapper(type) || IsEventCollection(type) || IsDocumentCollection(type);
+
+        bool IsInertMessagingStage(IMethodSymbol stage) => stage is { IsStatic: true, ReturnsVoid: true } &&
+            !stage.Parameters.Any(parameter => IsMessagingValueType(parameter.Type)) &&
+            WolverineMethodSyntax.Declarations(stage, source.Project).Take(2).ToArray() is [{ Declaration.Body.Statements.Count: 0 }];
 
         bool HasCompleteMessaging(BlockSyntax body, WolverineFactScope scope)
         {
@@ -172,7 +179,7 @@ internal static partial class WolverineFacts
 
         // Constructor enrollment is not evidence that this outbox is enlisted with the session being saved here.
         bool HasProvedEnrollment(WolverineFactScope scope) => _enrollment >= 0 &&
-            _messages.All(message => message.Call.Start > _enrollment && message.Call.End < _explicitSave) &&
+            _messages.TrueForAll(message => message.Call.Start > _enrollment && message.Call.End < _explicitSave) &&
             IsUnmodifiedServiceParameter(session) && HasDefaultOutboxBinding(scope);
 
         bool IsUnprovedMessagingUse(ExpressionSyntax expression)
@@ -184,7 +191,7 @@ internal static partial class WolverineFacts
 
             var type = source.SemanticModel.GetTypeInfo(expression);
             return IsMessagingValueType(type.Type) || IsMessagingValueType(type.ConvertedType) ||
-                source.SemanticModel.GetSymbolInfo(expression).Symbol is IMethodSymbol method && IsMessagingValueType(method.ContainingType);
+                (source.SemanticModel.GetSymbolInfo(expression).Symbol is IMethodSymbol method && IsMessagingValueType(method.ContainingType));
         }
 
         bool TryAdmitOtherCall(InvocationExpressionSyntax call, IInvocationOperation? invocation, BlockSyntax body) =>
@@ -229,7 +236,8 @@ internal static partial class WolverineFacts
         bool CanEnroll(IMethodSymbol method) => messaging?.Kind == SessionWriteMessagingKind.EnrolledOutbox && _enrollment < 0 && IsEnrollment(method);
 
         bool IsEnrollment(IMethodSymbol method) =>
-            method is { Name: "Enroll", Arity: 0, ReturnsVoid: true, Parameters: [{ RefKind: RefKind.None } operand] } &&
+            string.Equals(method.Name, "Enroll", StringComparison.Ordinal) &&
+            method is { Arity: 0, ReturnsVoid: true, Parameters: [{ RefKind: RefKind.None } operand] } &&
             IsFrameworkMetadataType(method.ContainingType, MartenOutboxContract, "Wolverine.Marten", source.Project) &&
             IsFrameworkMetadataType(operand.Type, WellKnownTypes.MartenDocumentSession, "Marten", source.Project);
 
@@ -274,8 +282,6 @@ internal static partial class WolverineFacts
 
         bool IsOrdinaryMessageType(INamedTypeSymbol type) => IsAuthoredStateType(type, source.Project) && IsConcretePayload(type) &&
             IsEventPayloadType(type) && !IsCollectionOrWrapper(type) && !IsSpecialWolverineMessage(type);
-
-        static bool IsCollectionOrWrapper(INamedTypeSymbol type) => IsEventWrapper(type) || IsEventCollection(type) || IsDocumentCollection(type);
 
         bool IsSpecialWolverineMessage(INamedTypeSymbol type) => WolverineSagaTypes.IsSagaState(type, source.Project) ||
             WolverineReturnConsequences.IsTimeoutMessage(type) || WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineSendMyself);
