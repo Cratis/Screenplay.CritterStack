@@ -19,6 +19,8 @@ public class when_an_own_before_stage_does_not_return_its_outgoing_messages : gi
             public record OrderCancellationAudited;
             public record OrderReturnAudited;
             public record OrderPublished;
+            public record PackOrder;
+            public record OrderPacked;
             public record Marker;
             public static class ShipOrderHandler
             {
@@ -34,6 +36,11 @@ public class when_an_own_before_stage_does_not_return_its_outgoing_messages : gi
             {
                 public static (Marker, OutgoingMessages) Before() => (new Marker(), [new OrderCancellationAudited()]);
                 public static void Handle(CancelOrder command) { }
+            }
+            public static class PackOrderHandler
+            {
+                public static void Before(PackOrder command) { OutgoingMessages unused = [new Audit()]; }
+                public static OutgoingMessages Handle(PackOrder command) => [new OrderPacked()];
             }
             public static class ReturnOrderHandler
             {
@@ -67,6 +74,7 @@ public class when_an_own_before_stage_does_not_return_its_outgoing_messages : gi
     [Theory]
     [InlineData("Audit", false)]
     [InlineData("OrderShipped", true)]
+    [InlineData("OrderPacked", true)]
     [InlineData("OrderCancellationAudited", true)]
     [InlineData("OrderReturnAudited", true)]
     void should_list_only_captured_messages_in_the_combined_adapter(string message, bool sent) =>
@@ -75,6 +83,7 @@ public class when_an_own_before_stage_does_not_return_its_outgoing_messages : gi
     [Theory]
     [InlineData("Audit", false)]
     [InlineData("OrderShipped", true)]
+    [InlineData("OrderPacked", true)]
     [InlineData("OrderCancellationAudited", true)]
     [InlineData("OrderReturnAudited", true)]
     void should_list_only_captured_messages_in_the_independent_adapter(string message, bool sent) =>

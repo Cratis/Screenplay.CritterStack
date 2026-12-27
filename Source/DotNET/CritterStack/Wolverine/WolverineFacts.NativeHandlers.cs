@@ -388,7 +388,11 @@ internal static partial class WolverineFacts
 
     static bool HasUnreadOwnBeforeMessages(WolverineFactScope scope, IMethodSymbol method) =>
         WolverineCompoundStages.OwnRunnableBeforeStagesFor(method, scope.Project)
-            .Any(stage => OutgoingMessageSlots(stage.Method).Length > 0 && HasUnprovedOutgoingMessages(stage.Method, scope.Project));
+            .Any(stage => HasUnprovedReturnedMessages(stage, scope.Project));
+
+    // Wolverine captures only the messages a stage returns, so a collection it builds for itself needs no proof.
+    static bool HasUnprovedReturnedMessages(WolverineCompoundStage stage, DotNetProjectCompilation project) =>
+        OutgoingMessageSlots(stage.Method).Length > 0 && HasUnprovedOutgoingMessages(stage.Method, project);
 
     // A delete-only command lists no messages, so it cannot stand for an entry point whose before methods send any.
     static bool OwnBeforeStagesSend(WolverineFactScope scope, IMethodSymbol method) =>
@@ -398,7 +402,7 @@ internal static partial class WolverineFacts
             WolverineBusConsequences.Discover(stage.Method, scope.Project).Count > 0);
 
     static bool HasUnprovedStageReturns(WolverineFactScope scope, WolverineCompoundStage stage) =>
-        HasUnprovedOutgoingMessages(stage.Method, scope.Project) || WolverineReturnTypes.CreatedValues(stage.Method).Any(type =>
+        HasUnprovedReturnedMessages(stage, scope.Project) || WolverineReturnTypes.CreatedValues(stage.Method).Any(type =>
             type is INamedTypeSymbol named && WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineSideEffect));
 
     // An endpoint forwarding to a handler that would own this command must still defer to it, although the command is not emitted yet.
