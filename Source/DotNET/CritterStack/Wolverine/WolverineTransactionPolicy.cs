@@ -27,7 +27,9 @@ static class WolverineTransactionPolicy
         return setups is [var setup] && policies is [var policy] &&
             setup.Syntax is InvocationExpressionSyntax syntax && IsUnconditionalSetup(syntax) &&
             setup.Arguments.Select(argument => OptionsLambda(argument.Value, project)).OfType<IAnonymousFunctionOperation>().ToArray() is [var options] &&
-            IsDirectCall(policy, options) && !ReassignsOptions(options) && policy.Instance is IPropertyReferenceOperation { Property.Name: "Policies", Instance: IParameterReferenceOperation receiver } property &&
+            IsDirectCall(policy, options) && !ReassignsOptions(options) &&
+            policy.Instance is IPropertyReferenceOperation { Instance: IParameterReferenceOperation receiver } property &&
+            string.Equals(property.Property.Name, "Policies", StringComparison.Ordinal) &&
             IsExactType(property.Property.ContainingType, WellKnownTypes.WolverineOptions, project) &&
             SymbolEqualityComparer.Default.Equals(receiver.Parameter, options.Symbol.Parameters[0]);
     }
@@ -56,14 +58,14 @@ static class WolverineTransactionPolicy
             IsExactType(parameter.Type, WellKnownTypes.WolverineIdempotencyStyle, project)));
 
     static bool ReassignsOptions(IAnonymousFunctionOperation options) => options.Body.Descendants().OfType<IParameterReferenceOperation>()
-        .Where(reference => SymbolEqualityComparer.Default.Equals(reference.Parameter, options.Symbol.Parameters[0]))
-        .Any(reference => ParentsOf(reference).Any(parent => parent switch
-        {
-            IAssignmentOperation assignment => assignment.Target.Syntax.Span.Contains(reference.Syntax.Span),
-            IArgumentOperation { Syntax: ArgumentSyntax argument } => argument.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) ||
-                argument.RefKindKeyword.IsKind(SyntaxKind.OutKeyword),
-            _ => false
-        }));
+        .Any(reference => SymbolEqualityComparer.Default.Equals(reference.Parameter, options.Symbol.Parameters[0]) &&
+            ParentsOf(reference).Any(parent => parent switch
+            {
+                IAssignmentOperation assignment => assignment.Target.Syntax.Span.Contains(reference.Syntax.Span),
+                IArgumentOperation { Syntax: ArgumentSyntax argument } => argument.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) ||
+                    argument.RefKindKeyword.IsKind(SyntaxKind.OutKeyword),
+                _ => false
+            }));
 
     static IEnumerable<IOperation> ParentsOf(IOperation operation)
     {
@@ -85,7 +87,7 @@ static class WolverineTransactionPolicy
             switch (node)
             {
                 case StatementSyntax statement:
-                    return statement is (ExpressionStatementSyntax or LocalDeclarationStatementSyntax or ReturnStatementSyntax) &&
+                    return statement is ExpressionStatementSyntax or LocalDeclarationStatementSyntax or ReturnStatementSyntax &&
                         IsUnconditionalSetupStatement(statement);
                 case ArrowExpressionClauseSyntax arrow:
                     return arrow.Parent is BaseMethodDeclarationSyntax;

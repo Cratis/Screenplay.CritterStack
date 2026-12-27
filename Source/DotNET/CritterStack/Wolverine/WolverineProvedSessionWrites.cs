@@ -11,7 +11,7 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
-    sealed partial class WolverineProvedSessionWrites(WolverineProductionScope source, IParameterSymbol session)
+    private sealed partial class WolverineProvedSessionWrites(WolverineProductionScope source, IParameterSymbol session)
     {
         readonly HashSet<TextSpan> _calls = [];
         readonly HashSet<TextSpan> _receivers = [];
@@ -21,13 +21,9 @@ internal static partial class WolverineFacts
         int _lastWrite = -1;
         int _explicitSave = -1;
 
-        public IReadOnlySet<INamedTypeSymbol> EventTypes => _events;
+        public HashSet<INamedTypeSymbol> EventTypes => _events;
 
-        public IReadOnlySet<INamedTypeSymbol> DocumentTypes => _documents;
-
-        public bool Contains(InvocationExpressionSyntax call) => call.SyntaxTree == source.Declaration.SyntaxTree && _calls.Contains(call.Span);
-
-        public bool ContainsReceiver(ExpressionSyntax receiver) => receiver.SyntaxTree == source.Declaration.SyntaxTree && _receivers.Contains(receiver.Span);
+        public HashSet<INamedTypeSymbol> DocumentTypes => _documents;
 
         public static WolverineProvedSessionWrites? Discover(IMethodSymbol method, WolverineFactScope scope, bool isHttpEndpoint)
         {
@@ -44,9 +40,37 @@ internal static partial class WolverineFacts
             return proof.TryProve(body, method, isHttpEndpoint) ? proof : null;
         }
 
+        public bool Contains(InvocationExpressionSyntax call) => call.SyntaxTree == source.Declaration.SyntaxTree && _calls.Contains(call.Span);
+
+        public bool ContainsReceiver(ExpressionSyntax receiver) => receiver.SyntaxTree == source.Declaration.SyntaxTree && _receivers.Contains(receiver.Span);
+
         static bool IsExactSessionParameter(IParameterSymbol parameter, DotNetProjectCompilation project) =>
             parameter.RefKind == RefKind.None && !parameter.Type.Locations.Any(location => location.IsInSource) &&
             IsExactNativeType(parameter.Type, WellKnownTypes.MartenDocumentSession, project);
+
+        static bool IsDocumentCollection(INamedTypeSymbol type) => type.AllInterfaces.Any(contract =>
+            contract.SpecialType is SpecialType.System_Collections_IEnumerable ||
+            contract.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T);
+
+        static IArrayInitializerOperation? Payloads(IInvocationOperation call) =>
+            call.Arguments.FirstOrDefault(argument => argument.Parameter?.IsParams == true) is
+                { ArgumentKind: ArgumentKind.ParamArray, Value: IArrayCreationOperation { IsImplicit: true, Initializer: { ElementValues.Length: > 0 } payloads } }
+                    ? payloads
+                    : null;
+
+        static bool Record(HashSet<INamedTypeSymbol> types, INamedTypeSymbol type)
+        {
+            types.Add(type);
+            return true;
+        }
+
+        static IOperation UnwrapPayload(IOperation operation) => operation switch
+        {
+            IConversionOperation { IsImplicit: true, Conversion.IsUserDefined: false, Type.SpecialType: SpecialType.System_Object } conversion =>
+                UnwrapPayload(conversion.Operand),
+            IParenthesizedOperation parentheses => UnwrapPayload(parentheses.Operand),
+            _ => operation
+        };
 
         bool TryProve(BlockSyntax body, IMethodSymbol method, bool isHttpEndpoint) =>
             body.DescendantNodes().OfType<InvocationExpressionSyntax>().All(call => TryAdmit(call, body, isHttpEndpoint)) &&
@@ -125,35 +149,27 @@ internal static partial class WolverineFacts
             payloads.ElementValues.All(payload => TryAddPayload(payload, document));
 
         bool IsDocumentWrite(IMethodSymbol method, INamedTypeSymbol document) =>
-            method.Name is "Store" or "Insert" or "Update" &&
+            (string.Equals(method.Name, "Store", StringComparison.Ordinal) ||
+             string.Equals(method.Name, "Insert", StringComparison.Ordinal) ||
+             string.Equals(method.Name, "Update", StringComparison.Ordinal)) &&
             IsExactNativeType(method.ContainingType, WellKnownTypes.MartenDocumentOperations, source.Project) &&
             method.Parameters is [{ IsParams: true, Type: IArrayTypeSymbol { Rank: 1, ElementType: var element } }] &&
             SymbolEqualityComparer.Default.Equals(document, element) && IsAuthoredStateType(document, source.Project) &&
             !IsDocumentCollection(document) && !WolverineSagaTypes.IsSagaState(document, source.Project);
 
-        static bool IsDocumentCollection(INamedTypeSymbol type) => type.AllInterfaces.Any(contract =>
-            contract.SpecialType is SpecialType.System_Collections_IEnumerable ||
-            contract.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T);
-
         bool IsEventOperationSignature(IMethodSymbol method) =>
             (IsExactNativeType(method.ContainingType, WellKnownTypes.JasperFxEventOperations, source.Project) ||
              IsExactNativeType(method.ContainingType, WellKnownTypes.MartenEventStoreOperations, source.Project)) &&
             method.Parameters.LastOrDefault() is { IsParams: true, Type: IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Object } } &&
-            (method.Name switch
+            method.Name switch
             {
                 "StartStream" when method.Arity == 1 => method.Parameters.Length == 1 || HasStreamIdentity(method),
                 "Append" when method.Arity == 0 => HasStreamIdentity(method),
                 _ => false
-            });
+            };
 
         bool HasStreamIdentity(IMethodSymbol method) => method.Parameters is [var id, _] &&
             (id.Type.SpecialType == SpecialType.System_String || IsExactNativeType(id.Type, "System.Guid", source.Project));
-
-        static IArrayInitializerOperation? Payloads(IInvocationOperation call) =>
-            call.Arguments.FirstOrDefault(argument => argument.Parameter?.IsParams == true) is
-                { ArgumentKind: ArgumentKind.ParamArray, Value: IArrayCreationOperation { IsImplicit: true, Initializer: { ElementValues.Length: > 0 } payloads } }
-                    ? payloads
-                    : null;
 
         bool TryAddPayload(IOperation operation, INamedTypeSymbol? expectedDocument)
         {
@@ -189,19 +205,5 @@ internal static partial class WolverineFacts
             uses.Add(reference.Syntax.Span);
             return value;
         }
-
-        static bool Record(HashSet<INamedTypeSymbol> types, INamedTypeSymbol type)
-        {
-            types.Add(type);
-            return true;
-        }
-
-        static IOperation UnwrapPayload(IOperation operation) => operation switch
-        {
-            IConversionOperation { IsImplicit: true, Conversion.IsUserDefined: false, Type.SpecialType: SpecialType.System_Object } conversion =>
-                UnwrapPayload(conversion.Operand),
-            IParenthesizedOperation parentheses => UnwrapPayload(parentheses.Operand),
-            _ => operation
-        };
     }
 }

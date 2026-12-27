@@ -104,9 +104,12 @@ internal static partial class WolverineFacts
 
         if (scope.Facts.Count == firstFact)
         {
-            var reason = IsSessionWriteCandidate(endpoint.Method, scope.Project)
-                ? "could not prove its session writes and save"
-                : returnsOperation && !startsStream ? "could not prove its returned Marten operation" : "could not prove its complete aggregate workflow";
+            var reason = IsSessionWriteCandidate(endpoint.Method, scope.Project) switch
+            {
+                true => "could not prove its session writes and save",
+                _ when returnsOperation && !startsStream => "could not prove its returned Marten operation",
+                _ => "could not prove its complete aggregate workflow"
+            };
             ReportOmittedIntegrationEndpoint(scope, endpoint, reason, "command");
         }
     }
