@@ -6,6 +6,7 @@ using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
@@ -20,9 +21,9 @@ internal static partial class WolverineFacts
 {
     // Closed lists: warning about every unrecognized session call would warn about ordinary code.
     static readonly UnreadOperationFamily _eventStoreWrites = new(
-        [WellKnownTypes.JasperFxEventStoreOperations, WellKnownTypes.MartenEventStoreOperations],
+        [WellKnownTypes.JasperFxEventStoreOperations, WellKnownTypes.MartenEventStoreOperations, WellKnownTypes.WolverineStartStreamOperation],
         [
-            "ArchiveStream", "UnArchiveStream", "TombstoneStream", "AppendExclusive", "OverwriteEvent",
+            "With", "ArchiveStream", "UnArchiveStream", "TombstoneStream", "AppendExclusive", "OverwriteEvent",
             "CompletelyReplaceEvent", "CompactStreamAsync", "AssignTagWhere", "WriteToAggregate", "WriteExclusivelyToAggregate"
         ],
         WolverineDiagnosticCodes.EventStoreOperationOmitted,
@@ -108,7 +109,10 @@ internal static partial class WolverineFacts
     {
         var calls = ScannedDeclarations(method, scope.Project)
             .SelectMany(declaration => ReachableInvocations(declaration.Declaration, declaration.SemanticModel)
-                .Select(invocation => (Invocation: invocation, Name: UnreadOperation(invocation, declaration.SemanticModel, family))))
+                .Select(invocation => (
+                    Invocation: invocation,
+                    Name: UnreadOperation(invocation, declaration.SemanticModel, family) ??
+                        UnreadStreamStart(invocation, declaration.SemanticModel, family, scope.Project))))
             .Where(call => call.Name is not null)
             .ToArray();
         if (calls.Length == 0)
@@ -167,6 +171,23 @@ internal static partial class WolverineFacts
                 ? called.Name
                 : null;
     }
+
+    /// <summary>
+    /// Names a stream start that is given its events as an array or list rather than as separate values, which are not read.
+    /// </summary>
+    static string? UnreadStreamStart(
+        InvocationExpressionSyntax invocation,
+        SemanticModel model,
+        UnreadOperationFamily family,
+        DotNetProjectCompilation project) =>
+        family == _eventStoreWrites &&
+        model.GetOperation(invocation) is IInvocationOperation operation &&
+        operation.Arguments.Any(argument => argument.ArgumentKind == ArgumentKind.Explicit &&
+            string.Equals(argument.Parameter?.Name, "events", StringComparison.Ordinal)) &&
+        IsStreamStartFactory(invocation, model, project) &&
+        !IsUnusedStreamStart(invocation, model, project)
+            ? operation.TargetMethod.Name
+            : null;
 
     static void AddUnreadOutgoingMessagesDiagnostic(WolverineUnreadScope scope, IMethodSymbol method)
     {

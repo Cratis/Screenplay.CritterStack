@@ -41,12 +41,13 @@ internal static partial class WolverineFacts
             ? invoked.TypeArguments.FirstOrDefault() as INamedTypeSymbol
             : null;
 
-    static IEnumerable<ITypeSymbol> PersistenceEvents(IMethodSymbol method, DotNetProjectCompilation project, bool returnsStoreCollection)
+    static IEnumerable<ITypeSymbol> PersistenceEvents(StateChangeInputs inputs, bool returnsStoreCollection)
     {
+        var (method, project) = (inputs.Method, inputs.Project);
         var declarations = returnsStoreCollection ? ScannedDeclarations(method, project) : WolverineMethodSyntax.Declarations(method, project);
         foreach (var (declaration, semanticModel) in declarations)
         {
-            foreach (var eventType in AppendedEvents(declaration, semanticModel, method, project))
+            foreach (var eventType in AppendedEvents(declaration, semanticModel, inputs))
             {
                 yield return eventType;
             }
@@ -71,15 +72,49 @@ internal static partial class WolverineFacts
     static IEnumerable<INamedTypeSymbol> AppendedEvents(
         MethodDeclarationSyntax declaration,
         SemanticModel semanticModel,
-        IMethodSymbol method,
-        DotNetProjectCompilation project) =>
+        StateChangeInputs inputs) =>
         declaration.DescendantNodes()
             .OfType<InvocationExpressionSyntax>()
-            .Where(invocation => !IsExactEventStreamAppend(invocation, semanticModel, project) && IsPersistenceAppend(invocation, semanticModel))
+            .Where(invocation => !IsExactEventStreamAppend(invocation, semanticModel, inputs.Project) && IsPersistenceAppend(invocation, semanticModel))
+            .Where(invocation => !inputs.ReadsOnlyStoredArguments || !IsUnusedStreamStart(invocation, semanticModel, inputs.Project))
             .SelectMany(invocation => invocation.ArgumentList.Arguments)
-            .Select(argument => AuthoredEventType(semanticModel.GetTypeInfo(argument.Expression).Type, project))
+            .Where(argument => !inputs.ReadsOnlyStoredArguments || !IsConvertedStreamIdentity(argument.Expression, semanticModel))
+            .Select(argument => AuthoredEventType(semanticModel.GetTypeInfo(argument.Expression).Type, inputs.Project))
             .OfType<INamedTypeSymbol>()
-            .Where(eventType => !SymbolEqualityComparer.Default.Equals(eventType, method.ContainingType));
+            .Where(eventType => !SymbolEqualityComparer.Default.Equals(eventType, inputs.Method.ContainingType));
+
+    /// <summary>Determines whether an argument is converted to a stream identity, so it names a stream and is not an event.</summary>
+    static bool IsConvertedStreamIdentity(ExpressionSyntax argument, SemanticModel model) =>
+        model.GetTypeInfo(argument).ConvertedType is { } converted &&
+        (converted.SpecialType == SpecialType.System_String ||
+         string.Equals(converted.ToDisplayString(), "System.Guid", StringComparison.Ordinal));
+
+    static bool IsStreamStartFactory(InvocationExpressionSyntax invocation, SemanticModel model, DotNetProjectCompilation project) =>
+        model.GetSymbolInfo(invocation).Symbol is IMethodSymbol { Name: "StartStream" } factory &&
+        IsExactNativeType(factory.ContainingType, WellKnownTypes.WolverineMartenOps, project);
+
+    /// <summary>
+    /// Determines whether a <c>MartenOps.StartStream</c> operation is provably never used. The call only describes the write,
+    /// so such an operation stores nothing.
+    /// </summary>
+    static bool IsUnusedStreamStart(InvocationExpressionSyntax invocation, SemanticModel model, DotNetProjectCompilation project) =>
+        IsStreamStartFactory(invocation, model, project) &&
+        invocation.Parent switch
+        {
+            ExpressionStatementSyntax => true,
+            AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax } assignment =>
+                model.GetSymbolInfo(assignment.Left).Symbol is IDiscardSymbol,
+            EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent.Parent: LocalDeclarationStatementSyntax } declarator } =>
+                IsUnmentionedLocal(declarator, model),
+            _ => false
+        };
+
+    static bool IsUnmentionedLocal(VariableDeclaratorSyntax declarator, SemanticModel model) =>
+        model.GetDeclaredSymbol(declarator) is { } local &&
+        declarator.FirstAncestorOrSelf<MethodDeclarationSyntax>() is { } method &&
+        !method.DescendantNodes()
+            .OfType<IdentifierNameSyntax>()
+            .Any(name => SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(name).Symbol, local));
 
     static IEnumerable<INamedTypeSymbol> AssignedEvents(
         MethodDeclarationSyntax declaration,

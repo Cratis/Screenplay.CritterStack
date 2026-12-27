@@ -51,7 +51,7 @@ internal static partial class WolverineFacts
         var aggregate = dcb is null ? AggregateParameter(method, request, aggregateWorkflow, project) : null;
         var yieldsAggregateEvents = dcb is null && aggregateWorkflow && parameterBindings.Count == 0;
         var returnIdentity = ReturnIdentityOf(messageType, aggregate);
-        var inputs = new StateChangeInputs(method, project, isHttpEndpoint);
+        var inputs = new StateChangeInputs(method, project, isHttpEndpoint, scope.NativeContext is null);
         var followedAppends = scope.Implementations?.SessionAppends(method, request, project, scope.Diagnostics) ?? [];
         var returnConsequences = ReturnConsequencesFor(inputs, dcb, aggregateWorkflow, parameterBindings.Count > 0);
         var writesReturnToStream = yieldsAggregateEvents && WritesReturnToStream(inputs, returnConsequences);
@@ -114,7 +114,7 @@ internal static partial class WolverineFacts
             : null;
 
     static ITypeSymbol[] BodyEventsOf(StateChangeInputs inputs, WolverineDcbDiscovery? dcb, bool returnsStoreCollection) =>
-        dcb is null ? [.. PersistenceEvents(inputs.Method, inputs.Project, returnsStoreCollection)] : [];
+        dcb is null ? [.. PersistenceEvents(inputs, returnsStoreCollection)] : [];
 
     static IReadOnlyList<WolverineProduction> SessionAppendsOf(
         StateChangeInputs inputs,
@@ -593,7 +593,8 @@ internal static partial class WolverineFacts
     sealed record StateChangeInputs(
         IMethodSymbol Method,
         DotNetProjectCompilation Project,
-        bool IsHttpEndpoint);
+        bool IsHttpEndpoint,
+        bool ReadsOnlyStoredArguments);
 
     sealed class StateChangeShape
     {
