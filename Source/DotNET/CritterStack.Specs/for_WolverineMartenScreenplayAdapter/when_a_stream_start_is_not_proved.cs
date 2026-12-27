@@ -84,7 +84,13 @@ public class when_a_stream_start_is_not_proved : a_stream_start_application
         ["empty response"] = ($"({EndpointResponse}, IStartStream)", $"({Response}, {Start})", "[Wolverine.Http.EmptyResponse]"),
         ["unproved events"] = ($"({EndpointResponse}, IStartStream)", $"({Response}, MartenOps.StartStream<Order>(command.Id))", ""),
         ["beside a document operation"] = ($"({EndpointResponse}, IStartStream, IMartenOp)",
-            $"({Response}, {Start}, MartenOps.Store(new Order(command.Id)))", "")
+            $"({Response}, {Start}, MartenOps.Store(new Order(command.Id)))", ""),
+        ["before a message"] = ($"({EndpointResponse}, IStartStream, NotifyCustomer)",
+            $"({Response}, {Start}, new NotifyCustomer(command.Id))", ""),
+        ["after a message"] = ($"({EndpointResponse}, NotifyCustomer, IStartStream)",
+            $"({Response}, new NotifyCustomer(command.Id), {Start})", ""),
+        ["side effects in the response position"] = ("(System.Collections.Generic.List<ISideEffect>, IStartStream)",
+            $"(new System.Collections.Generic.List<ISideEffect>(), {Start})", "")
     };
 
     public static TheoryData<string> Cases => [.. _cases.Keys];
