@@ -21,7 +21,7 @@ internal static partial class WolverineFacts
         WolverineValidationAuthorizationDiscoveryResult validation,
         BackendOwnership defaultOwnership)
     {
-        var store = new IntegrationEndpointStore(defaultOwnership, new(() => HasUnconfiguredGuidStore(context, scope.Subjects)));
+        var store = new IntegrationEndpointStore(defaultOwnership, new(() => HasUnconfiguredGuidStore(context, scope)));
         var endpoints = ObserveEntryPoints(scope.Project, policy)
             .Select(entry => entry.Endpoint)
             .OfType<HttpEndpoint>();

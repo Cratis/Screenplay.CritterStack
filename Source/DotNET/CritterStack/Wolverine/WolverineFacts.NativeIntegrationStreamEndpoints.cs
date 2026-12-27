@@ -1,7 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using Cratis.CritterStack.Screenplay.Marten;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -11,22 +10,6 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
-    const string MartenRegistrationExtensions = "Marten.MartenServiceCollectionExtensions";
-    const string MartenIntegrationExtensions = "Wolverine.Marten.WolverineOptionsMartenExtensions";
-
-    static readonly string[] _storeConfigurationTypes =
-    [
-        WellKnownTypes.MartenStoreOptions,
-        WellKnownTypes.MartenDocumentStore,
-        WellKnownTypes.MartenEventStoreOptions,
-        "Marten.DocumentStore",
-        "Marten.Events.EventGraph",
-        "Marten.IConfigureMarten",
-        "Marten.IAsyncConfigureMarten",
-        "Wolverine.Marten.MartenIntegration",
-        MartenRegistrationExtensions + "+MartenConfigurationExpression"
-    ];
-
     /// <summary>Checks the HTTP-only stream shape before reusing the shared command and append emission.</summary>
     static bool HasMartenStreamEndpointProof(
         WolverineFactScope scope,
@@ -76,13 +59,21 @@ internal static partial class WolverineFacts
     static bool HasConventionalGuidStreamIdentity(WolverineStateBinding binding, INamedTypeSymbol request, DotNetProjectCompilation project) =>
         IsPlainStreamIdentityType(binding.ModelType, project) && IsPlainStreamIdentityType(request, project) &&
         HasConventionalMartenGuidId(binding.ModelType, project) &&
-        binding.IdentityMember is IPropertySymbol identity && IsGuidIdentityProperty(identity, project) &&
-        request.GetMembers().Count(member => IsIdentityMemberNamed(member, identity.Name)) == 1 &&
+        binding.IdentityMember is IPropertySymbol identity && IsGuidIdentityProperty(identity, project) && IsAutoProperty(identity) &&
+        HasOnlyConventionalRequestIdentity(request, binding.ModelType, identity) &&
         binding.VersionMember is null && !binding.HasAmbiguousConventionalVersion;
 
     static bool HasConventionalMartenGuidId(INamedTypeSymbol model, DotNetProjectCompilation project) =>
         model.GetMembers().Where(member => IsIdentityMemberNamed(member, "Id")).ToArray() is [IPropertySymbol identity] &&
         IsGuidIdentityProperty(identity, project);
+
+    // Wolverine checks the aggregate-specific name before Id, and HTTP can bind properties or fields.
+    static bool HasOnlyConventionalRequestIdentity(INamedTypeSymbol request, INamedTypeSymbol model, IPropertySymbol identity)
+    {
+        var modelIdentityName = model.Name + "Id";
+        return request.GetMembers().Where(member => IsIdentityMemberNamed(member, "Id") || IsIdentityMemberNamed(member, modelIdentityName)).ToArray()
+            is [var candidate] && SymbolEqualityComparer.Default.Equals(candidate, identity);
+    }
 
     static bool IsIdentityMemberNamed(ISymbol member, string name) =>
         member is IPropertySymbol or IFieldSymbol && string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase);
@@ -90,8 +81,11 @@ internal static partial class WolverineFacts
     static bool IsPlainStreamIdentityType(INamedTypeSymbol type, DotNetProjectCompilation project) =>
         type is { TypeKind: TypeKind.Class, Arity: 0, BaseType.SpecialType: SpecialType.System_Object } &&
         IsAuthoredStateType(type, project) && type.GetAttributes().Length == 0 && type.AllInterfaces.All(contract => IsRecordEquality(contract, type, project)) &&
-        !WolverineNaturalKeyDiscovery.HasKey(type) && !type.GetMembers().Any(member =>
-            DotNetSymbols.HasAttributeAssignableTo(member, WellKnownTypes.JasperFxIdentityAttribute));
+        !WolverineNaturalKeyDiscovery.HasKey(type) && !type.GetMembers().Any(HasIdentityMarker);
+
+    static bool HasIdentityMarker(ISymbol member) => member.GetAttributes().Any(attribute =>
+        string.Equals(attribute.AttributeClass?.Name, "IdentityAttribute", StringComparison.Ordinal)) ||
+        DotNetSymbols.HasAttributeAssignableTo(member, WellKnownTypes.JasperFxIdentityAttribute);
 
     static bool IsRecordEquality(INamedTypeSymbol contract, INamedTypeSymbol type, DotNetProjectCompilation project) =>
         type.IsRecord && IsExactNativeType(contract, "System.IEquatable`1", project) &&
@@ -105,6 +99,7 @@ internal static partial class WolverineFacts
         shape is { Aggregate: null, Dcb: null, SessionAppends.Count: 0, ReturnConsequences.Count: 0, ReturnEvents.Count: 0, BodyEvents.Length: 0,
             Yields.Count: 0, OutgoingMessages.Count: 0, BusConsequences.Count: 0, AppendsCollectionBesideStream: false } &&
         shape.AppendDiscovery is { HasDirectWrite: true, Appends.Count: > 0, Unresolved.Count: 0 } &&
+        shape.AppendDiscovery.Appends.All(append => append.EventTypes.All(type => ReadableStoreEventType(type, scope.Project) is not null)) &&
         !HasUnsupportedPersistenceApi(scope, shape.Method, isMartenAggregate: true) && HasOnlyProvedEventOperations(shape, scope.Project) &&
         WolverineMethodSyntax.Declarations(shape.Method, scope.Project).ToArray() is [({ Body: { } body }, var model)] &&
         body.Statements.Count == shape.AppendDiscovery.Appends.Count &&
@@ -133,60 +128,4 @@ internal static partial class WolverineFacts
     static bool IsFrameworkMetadataType(ITypeSymbol? type, string metadataName, string assembly, DotNetProjectCompilation project) =>
         type is INamedTypeSymbol named && named.OriginalDefinition.Locations.All(location => location.IsInMetadata) &&
         string.Equals(named.ContainingAssembly?.Name, assembly, StringComparison.Ordinal) && IsExactNativeType(named, metadataName, project);
-
-    // AddMarten(connectionString) creates fresh options with Guid streams; IntegrateWithWolverine registers
-    // the factory used by the transaction frame. Wolverine reads the aggregate Id type from that store's mapping.
-    static bool HasUnconfiguredGuidStore(DotNetAnalysisContext context, CritterStackSubjectResolver subjects) =>
-        MartenStoreRegistrations.Observe(context, subjects) is [var registration] &&
-        PlainGuidStoreChain(registration) is { } chain &&
-        context.Projects.All(project => !HasStreamStoreConfiguration(project, chain));
-
-    static ExpressionStatementSyntax? PlainGuidStoreChain(MartenStoreRegistration registration)
-    {
-        if (registration is not { Marker: null, Invocation.Parent: MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax integration } } ||
-            integration.ArgumentList.Arguments.Count != 0 ||
-            integration.Parent is not ExpressionStatementSyntax { Parent: GlobalStatementSyntax or BlockSyntax { Parent: BaseMethodDeclarationSyntax } } statement)
-        {
-            return null;
-        }
-
-        var project = registration.Project;
-        var model = project.Compilation.GetSemanticModel(registration.Invocation.SyntaxTree);
-        return IsConnectionStringRegistration(registration.Invocation, model, project) && IsDefaultWolverineIntegration(integration, model, project)
-            ? statement : null;
-    }
-
-    static bool IsConnectionStringRegistration(InvocationExpressionSyntax invocation, SemanticModel model, DotNetProjectCompilation project) =>
-        DefinitionOfCall(invocation, model) is { IsExtensionMethod: true, Parameters: [_, { Type.SpecialType: SpecialType.System_String }] } method &&
-        string.Equals(method.Name, "AddMarten", StringComparison.Ordinal) &&
-        IsFrameworkMetadataType(method.ContainingType, MartenRegistrationExtensions, "Marten", project);
-
-    static bool IsDefaultWolverineIntegration(InvocationExpressionSyntax invocation, SemanticModel model, DotNetProjectCompilation project) =>
-        DefinitionOfCall(invocation, model) is { IsExtensionMethod: true } method &&
-        string.Equals(method.Name, "IntegrateWithWolverine", StringComparison.Ordinal) &&
-        IsFrameworkMetadataType(method.ContainingType, MartenIntegrationExtensions, "Wolverine.Marten", project);
-
-    static IMethodSymbol? DefinitionOfCall(ExpressionSyntax expression, SemanticModel model) =>
-        expression is InvocationExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IMethodSymbol called ? called.ReducedFrom ?? called : null;
-
-    static bool HasStreamStoreConfiguration(DotNetProjectCompilation project, ExpressionStatementSyntax chain) =>
-        project.Compilation.SyntaxTrees.Any(tree =>
-        {
-            var model = project.Compilation.GetSemanticModel(tree);
-            return tree.GetRoot().DescendantNodes().OfType<ExpressionSyntax>().Any(expression =>
-                (expression.SyntaxTree != chain.SyntaxTree || !chain.Span.Contains(expression.Span)) && IsStreamStoreConfiguration(expression, model));
-        });
-
-    static bool IsStreamStoreConfiguration(ExpressionSyntax expression, SemanticModel model) =>
-        (model.GetTypeInfo(expression).Type is INamedTypeSymbol named &&
-            _storeConfigurationTypes.Any(metadataName => DotNetSymbols.IsOrInheritsFrom(named, metadataName))) ||
-        (DefinitionOfCall(expression, model) is { } called &&
-            IsStoreConfigurationExtensionType(called.ContainingType));
-
-    static bool IsStoreConfigurationExtensionType(INamedTypeSymbol type)
-    {
-        var metadataName = DotNetSubjectIds.MetadataName(type);
-        return string.Equals(metadataName, MartenRegistrationExtensions, StringComparison.Ordinal) ||
-            string.Equals(metadataName, MartenIntegrationExtensions, StringComparison.Ordinal);
-    }
 }
