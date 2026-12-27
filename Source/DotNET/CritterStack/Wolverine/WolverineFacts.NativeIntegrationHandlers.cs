@@ -189,11 +189,19 @@ internal static partial class WolverineFacts
     static bool IsSupportedMartenAggregateAttribute(ISymbol symbol, AttributeData attribute, DotNetProjectCompilation project) =>
         symbol is IParameterSymbol parameter
             ? !attribute.NamedArguments.Any(argument => argument.Key == "NaturalKey" && argument.Value.Value is not null) &&
-              (IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
-               IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project) ||
-               (parameter.ContainingSymbol is IMethodSymbol method && IsHttpEndpoint(method) &&
-                   IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineHttpAggregateAttribute, project)))
-            : IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project);
+              (IsExactMartenWriteAggregateAttribute(attribute, project, parameter.ContainingSymbol is IMethodSymbol method && IsHttpEndpoint(method)) ||
+               IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project))
+            : IsExactMartenAggregateHandlerAttribute(attribute, project);
+
+    static bool IsExactMartenWriteAggregateAttribute(AttributeData attribute, DotNetProjectCompilation project, bool isHttpEndpoint) =>
+        IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyWriteAggregateAttribute, project) ||
+        IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyConsistentAggregateAttribute, project) ||
+        (isHttpEndpoint && (IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineHttpAggregateAttribute, project) ||
+            IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineHttpConsistentAggregateAttribute, project)));
+
+    static bool IsExactMartenAggregateHandlerAttribute(AttributeData attribute, DotNetProjectCompilation project) =>
+        IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project) ||
+        IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineConsistentAggregateHandlerAttribute, project);
 
     static void ReportUnprovedIntegrationHandler(WolverineFactScope scope, IMethodSymbol method) => ReportIntegrationOmission(
         scope,
