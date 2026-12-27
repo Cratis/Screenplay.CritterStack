@@ -49,9 +49,9 @@ internal static partial class WolverineFacts
         return ownerships.Distinct();
     }
 
-    static bool HasMartenOperations(WolverineFactScope scope, IMethodSymbol method) =>
+    static bool HasMartenOperations(WolverineFactScope scope, IMethodSymbol method, WolverineProvedSessionWrites? provedWrites = null) =>
         WolverineMethodSyntax.Declarations(method, scope.Project).Any(declaration =>
             declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(invocation =>
-                declaration.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol called &&
+                provedWrites?.Contains(invocation) != true && declaration.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol called &&
                 called.ContainingNamespace.ToDisplayString().StartsWith("Marten", StringComparison.Ordinal)));
 }

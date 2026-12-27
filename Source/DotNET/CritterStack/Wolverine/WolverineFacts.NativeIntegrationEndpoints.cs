@@ -70,7 +70,8 @@ internal static partial class WolverineFacts
     {
         var startsStream = HasStreamStartResult(endpoint.Method, scope.Project);
         var returnsOperation = HasReturnedMartenOperation(endpoint.Method);
-        if (!returnsOperation && !HasMartenAggregateWorkflow(endpoint.Method, scope.Project))
+        if (!returnsOperation && !HasMartenAggregateWorkflow(endpoint.Method, scope.Project) &&
+            !IsSessionWriteCandidate(endpoint.Method, scope.Project))
         {
             return;
         }
@@ -103,7 +104,9 @@ internal static partial class WolverineFacts
 
         if (scope.Facts.Count == firstFact)
         {
-            var reason = returnsOperation && !startsStream ? "could not prove its returned Marten operation" : "could not prove its complete aggregate workflow";
+            var reason = IsSessionWriteCandidate(endpoint.Method, scope.Project)
+                ? "could not prove its session writes and save"
+                : returnsOperation && !startsStream ? "could not prove its returned Marten operation" : "could not prove its complete aggregate workflow";
             ReportOmittedIntegrationEndpoint(scope, endpoint, reason, "command");
         }
     }
@@ -117,6 +120,11 @@ internal static partial class WolverineFacts
         if (HasUnprovedEndpointInvocation(scope, command.Endpoint, request))
         {
             return false;
+        }
+
+        if (IsSessionWriteCandidate(command.Endpoint.Method, project))
+        {
+            return HasIntegrationSessionWriteProof(scope, shape, request, isHttpEndpoint: true);
         }
 
         if (startsStream)

@@ -28,9 +28,12 @@ internal static partial class WolverineFacts
     static readonly string[] _eventStoreReads = ["FetchLatest", "ProjectLatest", "EventsExistAsync", "QueryByTagsAsync", "AggregateByTagsAsync"];
 
     internal static bool HasUnprovedSessionCalls(IMethodSymbol method, DotNetProjectCompilation project) =>
-        HasUnprovedSessionTransfers(method, project) || WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
+        HasUnprovedSessionCalls(method, project, provedWrites: null);
+
+    static bool HasUnprovedSessionCalls(IMethodSymbol method, DotNetProjectCompilation project, WolverineProvedSessionWrites? provedWrites) =>
+        HasUnprovedSessionTransfers(method, project, provedWrites) || WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
             declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>()
-                .Any(invocation => IsUnprovedSessionCall(invocation, declaration.SemanticModel)));
+                .Any(invocation => provedWrites?.Contains(invocation) != true && IsUnprovedSessionCall(invocation, declaration.SemanticModel)));
 
     static bool IsUnprovedSessionCall(InvocationExpressionSyntax syntax, SemanticModel model)
     {

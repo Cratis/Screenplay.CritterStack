@@ -83,6 +83,7 @@ internal static partial class WolverineFacts
             ProvedReturnedEvents = provedEvents,
             ProvedStreamStart = provedStart,
             ProvedDocumentOperation = provedDocument,
+            ProvedSessionWrites = scope.ProvesReturnedEvents ? WolverineProvedSessionWrites.Discover(method, scope, isHttpEndpoint) : null,
             AppendsCollectionBesideStream = AppendsCollectionBesideStream(inputs, aggregateWorkflow, parameterBindings.Count > 0),
             OutgoingMessages = DiscoverOutgoingMessages(method, project),
             BusConsequences = WolverineBusConsequences.Discover(method, project)
@@ -640,6 +641,8 @@ internal static partial class WolverineFacts
         public WolverineProvedStreamStart? ProvedStreamStart { get; init; }
 
         public WolverineProvedDocumentOperation? ProvedDocumentOperation { get; init; }
+
+        public WolverineProvedSessionWrites? ProvedSessionWrites { get; init; }
 
         public bool AppendsCollectionBesideStream { get; init; }
 
