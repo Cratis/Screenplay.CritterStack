@@ -9,6 +9,7 @@ public class when_a_handler_returns_provable_events : a_returned_event_collectio
 {
     const string Events = "Wolverine.Marten.Events";
     const string EventsToAppend = "Wolverine.Persistence.EventSourcing.EventsToAppend";
+    const string Shipped = "new OrderShipped(command.OrderId)";
     const string Objects = "System.Collections.Generic.IEnumerable<object>";
 
     const string OutgoingMessages = """
@@ -29,6 +30,10 @@ public class when_a_handler_returns_provable_events : a_returned_event_collectio
         { $"System.Threading.Tasks.Task<{Events}>", $"return System.Threading.Tasks.Task.FromResult<{Events}>([new OrderShipped(command.OrderId)]);", ["OrderShipped"] },
         { Events, $"{Events} events = [new OrderPacked(command.OrderId)]; events += new OrderShipped(command.OrderId); return events;", ["OrderPacked", "OrderShipped"] },
         { EventsToAppend, $"var events = new {EventsToAppend}(); if (order.Id == default) {{ events += new OrderShipped(command.OrderId); }} return events;", ["OrderShipped"] },
+        { Events, $"{Events} events = [{Shipped}]; events.Add(new OrderPacked(command.OrderId)); return events;", ["OrderPacked", "OrderShipped"] },
+        { EventsToAppend, $"var events = new {EventsToAppend}(); if (order.Id == default) {{ events.Add(new OrderShipped(command.OrderId)); }} return events;", ["OrderShipped"] },
+        { "System.Collections.Generic.List<object>", "System.Collections.Generic.List<object> events = []; events.Add(new OrderShipped(command.OrderId)); return events;", ["OrderShipped"] },
+        { Events, $"{Events} events = []; events.Add(new OrderPacked(command.OrderId)); events += new OrderShipped(command.OrderId); return events;", ["OrderPacked", "OrderShipped"] },
         { Events, "return order.Id == default ? [new OrderShipped(command.OrderId)] : [];", ["OrderShipped"] },
         {
             $"({Events}, Wolverine.OutgoingMessages)",

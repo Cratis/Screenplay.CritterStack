@@ -41,9 +41,10 @@ internal static partial class WolverineFacts
             ? invoked.TypeArguments.FirstOrDefault() as INamedTypeSymbol
             : null;
 
-    static IEnumerable<ITypeSymbol> PersistenceEvents(IMethodSymbol method, DotNetProjectCompilation project)
+    static IEnumerable<ITypeSymbol> PersistenceEvents(IMethodSymbol method, DotNetProjectCompilation project, bool returnsStoreCollection)
     {
-        foreach (var (declaration, semanticModel) in WolverineMethodSyntax.Declarations(method, project))
+        var declarations = returnsStoreCollection ? ScannedDeclarations(method, project) : WolverineMethodSyntax.Declarations(method, project);
+        foreach (var (declaration, semanticModel) in declarations)
         {
             foreach (var eventType in AppendedEvents(declaration, semanticModel, method, project))
             {
@@ -51,6 +52,11 @@ internal static partial class WolverineFacts
             }
 
             foreach (var eventType in AssignedEvents(declaration, semanticModel, project))
+            {
+                yield return eventType;
+            }
+
+            foreach (var eventType in AddedEvents(declaration, semanticModel, project))
             {
                 yield return eventType;
             }
@@ -81,10 +87,33 @@ internal static partial class WolverineFacts
         DotNetProjectCompilation project) =>
         declaration.DescendantNodes()
             .OfType<AssignmentExpressionSyntax>()
-            .Where(assignment => assignment.IsKind(SyntaxKind.AddAssignmentExpression) &&
-                                 IsEventCollectionType(semanticModel.GetTypeInfo(assignment.Left).Type))
+            .Where(assignment => IsStoreCollectionAddition(assignment, semanticModel))
             .Select(assignment => AuthoredEventType(semanticModel.GetTypeInfo(assignment.Right).Type, project))
             .OfType<INamedTypeSymbol>();
+
+    static bool IsStoreCollectionAddition(AssignmentExpressionSyntax assignment, SemanticModel model) =>
+        assignment.IsKind(SyntaxKind.AddAssignmentExpression) && IsEventCollectionType(model.GetTypeInfo(assignment.Left).Type);
+
+    static IEnumerable<INamedTypeSymbol> AddedEvents(
+        MethodDeclarationSyntax declaration,
+        SemanticModel semanticModel,
+        DotNetProjectCompilation project) =>
+        declaration.DescendantNodes()
+            .OfType<InvocationExpressionSyntax>()
+            .Where(invocation => WolverineProductionLinks.IsInHandlerBody(invocation, declaration))
+            .Select(invocation => AddedEvent(invocation, semanticModel, project))
+            .OfType<INamedTypeSymbol>();
+
+    static INamedTypeSymbol? AddedEvent(
+        InvocationExpressionSyntax invocation,
+        SemanticModel model,
+        DotNetProjectCompilation project) =>
+        invocation is { Expression: MemberAccessExpressionSyntax access, ArgumentList.Arguments: [var argument] } &&
+        IsEventCollectionType(model.GetTypeInfo(access.Expression).Type) &&
+        model.GetOperation(invocation) is IInvocationOperation { TargetMethod: { IsStatic: false } target } &&
+        string.Equals(target.Name, "Add", StringComparison.Ordinal)
+            ? ReadableStoreEventType(model.GetTypeInfo(argument.Expression).Type, project)
+            : null;
 
     static IEnumerable<INamedTypeSymbol> CollectionExpressionEvents(
         MethodDeclarationSyntax declaration,
@@ -105,6 +134,9 @@ internal static partial class WolverineFacts
         semanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol invoked &&
         _persistenceMethods.Contains(invoked.Name) &&
         IsPersistenceNamespace(invoked);
+
+    static INamedTypeSymbol? ReadableStoreEventType(ITypeSymbol? type, DotNetProjectCompilation project) =>
+        AuthoredEventType(type, project) is { } eventType && IsConcretePayload(eventType) && !IsEventWrapper(eventType) ? eventType : null;
 
     static INamedTypeSymbol? AuthoredEventType(ITypeSymbol? type, DotNetProjectCompilation project) =>
         type is INamedTypeSymbol eventType &&

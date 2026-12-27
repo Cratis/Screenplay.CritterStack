@@ -17,11 +17,6 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 /// <param name="AreYielded">Whether the handler yields the events instead of returning a collection.</param>
 sealed record WolverineProvedReturnedEvents(int Slot, IReadOnlyList<INamedTypeSymbol> EventTypes, bool AreYielded)
 {
-    static readonly HashSet<string> _eventWrappers =
-    [
-        "JasperFx.Events.IEvent", "JasperFx.Events.IEvent`1", "Marten.Events.IEvent", "Marten.Events.IEvent`1"
-    ];
-
     /// <summary>
     /// Gets the event types that are not yielded; the yield reader describes the yielded ones.
     /// </summary>
@@ -104,7 +99,7 @@ sealed record WolverineProvedReturnedEvents(int Slot, IReadOnlyList<INamedTypeSy
             var value => [value]
         };
 
-    // The local may only be created, added to with +=, and returned. Any other use can change or share it unseen.
+    // The local may only be created, added to with += or Add, and returned. Any other use can change or share it unseen.
     static bool IsProvedLocal(
         ILocalSymbol local,
         WolverineProductionScope scope,
@@ -122,8 +117,21 @@ sealed record WolverineProvedReturnedEvents(int Slot, IReadOnlyList<INamedTypeSy
     }
 
     static bool IsProvedAddition(IdentifierNameSyntax identifier, WolverineProductionScope scope, List<INamedTypeSymbol> events) =>
-        identifier.Parent is AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax } assignment &&
-        assignment.IsKind(SyntaxKind.AddAssignmentExpression) && assignment.Left == identifier &&
+        identifier.Parent switch
+        {
+            AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax } assignment when assignment.Left == identifier =>
+                IsProvedAssignment(assignment, scope, events),
+            MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax { Parent: ExpressionStatementSyntax } invocation } access
+                when access.Expression == identifier && invocation.Expression == access =>
+                WolverineProductionLinks.IsInHandlerBody(invocation, scope.Declaration) &&
+                scope.SemanticModel.GetOperation(invocation) is IInvocationOperation { TargetMethod.IsStatic: false } addition &&
+                (addition.TargetMethod.ReturnsVoid || addition.TargetMethod.ReturnType.SpecialType == SpecialType.System_Boolean) &&
+                IsProvedElement(addition, scope.Project, events),
+            _ => false
+        };
+
+    static bool IsProvedAssignment(AssignmentExpressionSyntax assignment, WolverineProductionScope scope, List<INamedTypeSymbol> events) =>
+        assignment.IsKind(SyntaxKind.AddAssignmentExpression) &&
         WolverineProductionLinks.IsInHandlerBody(assignment, scope.Declaration) &&
         scope.SemanticModel.GetOperation(assignment) is ICompoundAssignmentOperation { OperatorMethod.ContainingType: { } store } addition &&
         WolverineEventCollections.IsExactStoreCollection(store) &&
@@ -163,7 +171,7 @@ sealed record WolverineProvedReturnedEvents(int Slot, IReadOnlyList<INamedTypeSy
     static bool IsProvedEvent(IOperation? operation, DotNetProjectCompilation project, List<INamedTypeSymbol> events)
     {
         if (operation is null || WolverineEventStreams.DirectPayload(operation) is not { } eventType ||
-            WolverineSagaTypes.IsSagaState(eventType, project) || eventType.AllInterfaces.Any(IsEventWrapper))
+            WolverineSagaTypes.IsSagaState(eventType, project) || WolverineFacts.IsEventWrapper(eventType))
         {
             return false;
         }
@@ -171,9 +179,6 @@ sealed record WolverineProvedReturnedEvents(int Slot, IReadOnlyList<INamedTypeSy
         events.Add(eventType);
         return true;
     }
-
-    // Marten stores the data such a wrapper carries, not the wrapper.
-    static bool IsEventWrapper(INamedTypeSymbol type) => _eventWrappers.Contains(DotNetSubjectIds.MetadataName(type.OriginalDefinition));
 
     // An application's own collection type can add or drop events in its constructor or its Add method.
     static bool IsKnownCollection(ITypeSymbol? type) => type switch

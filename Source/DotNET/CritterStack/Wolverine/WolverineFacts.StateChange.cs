@@ -10,6 +10,7 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 internal static partial class WolverineFacts
 {
     const string UnreadCollectionReason = "returns a collection that Wolverine appends to the event stream, but its events could not be read";
+    const string PartiallyUnreadCollectionReason = "returns a collection that Wolverine appends to the event stream, but some of its events could not be read";
 
     internal static IPropertySymbol? IdentityProperty(INamedTypeSymbol command, INamedTypeSymbol? aggregate)
     {
@@ -66,7 +67,7 @@ internal static partial class WolverineFacts
             AppendDiscovery = WolverineEventStreams.Appends(method, project, streamBindings),
             Aggregate = aggregate,
             ReturnEvents = ReturnEvents(inputs, dcb, yieldsAggregateEvents),
-            BodyEvents = provedEvents is null ? BodyEventsOf(inputs, dcb) : provedEvents.CollectionEvents,
+            BodyEvents = provedEvents is null ? BodyEventsOf(inputs, dcb, returnConsequences.Any(IsAppendedStoreCollection)) : provedEvents.CollectionEvents,
             ReturnIdentity = returnIdentity,
             SessionAppends = [.. SessionAppendsOf(inputs, request, dcb), .. followedAppends],
             Yields = YieldsOf(inputs, returnIdentity, yieldsAggregateEvents),
@@ -108,8 +109,8 @@ internal static partial class WolverineFacts
             ? IdentityProperty(messageType, identityAggregate)
             : null;
 
-    static ITypeSymbol[] BodyEventsOf(StateChangeInputs inputs, WolverineDcbDiscovery? dcb) =>
-        dcb is null ? [.. PersistenceEvents(inputs.Method, inputs.Project)] : [];
+    static ITypeSymbol[] BodyEventsOf(StateChangeInputs inputs, WolverineDcbDiscovery? dcb, bool returnsStoreCollection) =>
+        dcb is null ? [.. PersistenceEvents(inputs.Method, inputs.Project, returnsStoreCollection)] : [];
 
     static IReadOnlyList<WolverineProduction> SessionAppendsOf(
         StateChangeInputs inputs,
@@ -219,7 +220,6 @@ internal static partial class WolverineFacts
             ? slot
             : null;
 
-    // The store's own collections are not reported: their readable contents become events elsewhere.
     static string? UnreadEventCollectionReason(DotNetProjectCompilation project, StateChangeShape shape)
     {
         var values = WolverineReturnTypes.CreatedValues(shape.Method);
@@ -228,7 +228,12 @@ internal static partial class WolverineFacts
             return UnselectedCollectionReason(shape.Method, values);
         }
 
-        return WolverineEventCollections.IsStoreCollection(values[slot]) ? null : UnreadCollectionReason;
+        if (!WolverineEventCollections.IsStoreCollection(values[slot]))
+        {
+            return UnreadCollectionReason;
+        }
+
+        return ReadsReturnedStoreCollection(shape.Method, slot, project) ? null : PartiallyUnreadCollectionReason;
     }
 
     static string UnselectedCollectionReason(IMethodSymbol method, IReadOnlyList<ITypeSymbol> values)

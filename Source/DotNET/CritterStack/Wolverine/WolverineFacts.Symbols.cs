@@ -10,6 +10,11 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
+    static readonly HashSet<string> _eventWrappers =
+    [
+        "JasperFx.Events.IEvent", "JasperFx.Events.IEvent`1", "Marten.Events.IEvent", "Marten.Events.IEvent`1"
+    ];
+
     // Reflection also finds attributes that derive from the ignore attribute.
     internal static bool IsIgnoreAttribute(INamedTypeSymbol type) =>
         DotNetSymbols.IsOrInheritsFrom(type, WellKnownTypes.WolverineIgnoreAttribute) ||
@@ -53,6 +58,9 @@ internal static partial class WolverineFacts
         return true;
     }
 
+    // Marten stores the data such a wrapper carries, not the wrapper.
+    internal static bool IsEventWrapper(INamedTypeSymbol type) => IsWrapperType(type) || type.AllInterfaces.Any(IsWrapperType);
+
     static bool IsIgnored(ISymbol symbol) =>
         symbol.GetAttributes().Any(attribute => attribute.AttributeClass is { } type && IsIgnoreAttribute(type));
 
@@ -85,6 +93,10 @@ internal static partial class WolverineFacts
         INamedTypeSymbol named when IsSourceType(named) => named,
         _ => null
     };
+
+    static bool IsWrapperType(INamedTypeSymbol type) => _eventWrappers.Contains(DotNetSubjectIds.MetadataName(type.OriginalDefinition));
+
+    static bool IsConcretePayload(ITypeSymbol? type) => type is { IsAbstract: false, TypeKind: TypeKind.Class or TypeKind.Struct };
 
     static bool IsEventPayloadType(ITypeSymbol type) =>
         type is INamedTypeSymbol named &&

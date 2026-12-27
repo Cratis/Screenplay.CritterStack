@@ -50,6 +50,7 @@ public class when_an_endpoint_returns_an_event_collection : a_returned_event_col
         { "", $"(Receipt, {Events})", $"return (new(order.Id), [{Shipped}]);", ["OrderShipped"] },
         { "", $"({Events}, ItemPacked)", $"return ([{Shipped}], new(order.Id));", ["OrderShipped"] },
         { EmptyResponse, ObjectList, $"return [{Shipped}];", ["OrderShipped"] },
+        { EmptyResponse, ObjectList, $"{ObjectList} events = []; events.Add({Shipped}); return events;", ["OrderShipped"] },
         { EmptyResponse, "OrderShipped[]", $"return [{Shipped}];", ["OrderShipped"] }
     };
 
@@ -59,7 +60,6 @@ public class when_an_endpoint_returns_an_event_collection : a_returned_event_col
         { "", Events, "return [];" },
         { "", $"(Receipt, {Events})", "return (new(order.Id), Pack());" },
         { "", "ShipmentEvents", $"return [{Shipped}];" },
-        { EmptyResponse, ObjectList, $"{ObjectList} events = []; events.Add({Shipped}); return events;" },
         { "", ObjectList, $"return [{Shipped}];" },
         { "", "OrderShipped[]", $"return [{Shipped}];" },
         { "", "System.Collections.Generic.IEnumerable<OrderShipped>", YieldShipped },

@@ -8,6 +8,7 @@ namespace Cratis.CritterStack.Screenplay.for_WolverineMartenScreenplayAdapter;
 public class when_a_handler_returns_unprovable_events : a_returned_event_collection_application
 {
     const string Events = "Wolverine.Marten.Events";
+    const string ImmutableList = "System.Collections.Immutable.ImmutableList<object>";
     const string Objects = "System.Collections.Generic.IEnumerable<object>";
     const string Shipped = "new OrderShipped(command.OrderId)";
 
@@ -22,7 +23,10 @@ public class when_a_handler_returns_unprovable_events : a_returned_event_collect
         { "sequence query", Objects, $"return System.Linq.Enumerable.Select(new[] {{ 1, 2 }}, _ => (object){Shipped});", string.Empty },
         { "field", Events, "return Packed;", $"static readonly {Events} Packed = [new OrderPacked(System.Guid.Empty)];" },
         { "switch expression", Events, $"return order.Id == default ? [] : command.OrderId switch {{ _ => [{Shipped}] }};", string.Empty },
-        { "Add", Events, $"{Events} events = [{Shipped}]; events.Add(new OrderPacked(command.OrderId)); return events;", string.Empty },
+        { "discarded immutable Add", ImmutableList, $"{ImmutableList} events = [{Shipped}]; events.Add(new OrderPacked(command.OrderId)); return events;", string.Empty },
+        { "Add of a variable", Events, $"{Events} events = [{Shipped}]; var packed = new OrderPacked(command.OrderId); events.Add(packed); return events;", string.Empty },
+        { "Add of a helper result", Events, $"{Events} events = [{Shipped}]; events.Add(Pack()); return events;", "static object Pack() => new();" },
+        { "Add through an alias", Events, $"{Events} events = [{Shipped}]; var alias = events; alias.Add(new OrderPacked(command.OrderId)); return events;", string.Empty },
         { "AddRange", Events, $"{Events} events = [{Shipped}]; events.AddRange(order.Id == default ? [] : [events]); return events;", string.Empty },
         { "reassigned local", Events, $"{Events} events = [{Shipped}]; events = []; return events;", string.Empty },
         { "aliased local", Events, $"{Events} events = [{Shipped}]; var alias = events; alias += new OrderPacked(command.OrderId); return events;", string.Empty },
