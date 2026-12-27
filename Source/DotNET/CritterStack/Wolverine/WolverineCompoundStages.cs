@@ -118,8 +118,12 @@ internal static partial class WolverineCompoundStages
                 !SymbolEqualityComparer.Default.Equals(stage.Method, handler));
 
     /// <summary>
-    /// Gets the before methods of the entry point's own type that Wolverine can run for this entry point.
+    /// Gets the before methods of the entry point's own type that the adapter lists for this entry point.
     /// </summary>
+    /// <remarks>
+    /// Wolverine also selects a before method that takes the message of another entry point of the type. The adapter
+    /// does not list it here: it assumes that nothing else, such as dependency injection, supplies that message.
+    /// </remarks>
     /// <param name="handler">The entry point method.</param>
     /// <param name="project">The project that declares the entry point.</param>
     /// <returns>The before methods, without those that take the message of another entry point of the type.</returns>

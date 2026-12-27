@@ -90,8 +90,7 @@ internal static partial class WolverineFacts
             return null;
         }
 
-        var messageType = (string.Equals(elementType.Name, "DeliveryMessage", StringComparison.Ordinal) ||
-                           string.Equals(elementType.Name, "ScheduledMessage", StringComparison.Ordinal)) && elementType.TypeArguments.FirstOrDefault() is INamedTypeSymbol delivered
+        var messageType = IsWolverineDeliveryEnvelope(elementType) && elementType.TypeArguments.FirstOrDefault() is INamedTypeSymbol delivered
             ? delivered
             : elementType;
         if (!IsEventPayloadType(messageType) || WolverineSagaTypes.IsSagaState(messageType, project))
@@ -103,6 +102,13 @@ internal static partial class WolverineFacts
             .OfType<InvocationExpressionSyntax>()
             .Any(_ => _.Expression.ToString().Contains("Delayed", StringComparison.Ordinal) || IsScheduledAt(_, semanticModel));
         return new(messageType, delayed);
+    }
+
+    static bool IsWolverineDeliveryEnvelope(INamedTypeSymbol type)
+    {
+        var name = DotNetSubjectIds.MetadataName(type.OriginalDefinition);
+        return string.Equals(name, WellKnownTypes.WolverineDeliveryMessage, StringComparison.Ordinal) ||
+            string.Equals(name, WellKnownTypes.WolverineScheduledMessage, StringComparison.Ordinal);
     }
 
     static bool IsScheduledAt(InvocationExpressionSyntax invocation, SemanticModel semanticModel) =>
@@ -250,7 +256,7 @@ internal static partial class WolverineFacts
             return;
         }
 
-        foreach (var outgoing in DiscoverOutgoingMessages(stage.Method, emission.Project))
+        foreach (var outgoing in DiscoverStageOutgoingMessages(stage.Method, emission.Project))
         {
             AddStageCascade(emission, stage, outgoing.MessageType);
             if (outgoing.Delayed)
@@ -259,6 +265,10 @@ internal static partial class WolverineFacts
             }
         }
     }
+
+    // Wolverine captures only what a stage returns, so a collection built in one that returns none is never sent.
+    static List<WolverineOutgoingMessageConsequence> DiscoverStageOutgoingMessages(IMethodSymbol method, DotNetProjectCompilation project) =>
+        OutgoingMessageSlots(method).Length > 0 ? DiscoverOutgoingMessages(method, project) : [];
 
     static bool CapturesReturnedMessages(WolverineCompoundStage stage) =>
         !stage.DiscardsReturnedMessages && _messageCapturingStages.Contains(stage.StageKind, StringComparer.Ordinal);

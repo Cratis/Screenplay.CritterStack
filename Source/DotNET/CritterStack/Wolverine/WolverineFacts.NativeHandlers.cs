@@ -388,13 +388,13 @@ internal static partial class WolverineFacts
 
     static bool HasUnreadOwnBeforeMessages(WolverineFactScope scope, IMethodSymbol method) =>
         WolverineCompoundStages.OwnRunnableBeforeStagesFor(method, scope.Project)
-            .Any(stage => HasUnprovedOutgoingMessages(stage.Method, scope.Project));
+            .Any(stage => OutgoingMessageSlots(stage.Method).Length > 0 && HasUnprovedOutgoingMessages(stage.Method, scope.Project));
 
     // A delete-only command lists no messages, so it cannot stand for an entry point whose before methods send any.
     static bool OwnBeforeStagesSend(WolverineFactScope scope, IMethodSymbol method) =>
         HasUnreadOwnBeforeMessages(scope, method) ||
         WolverineCompoundStages.OwnRunnableBeforeStagesFor(method, scope.Project).Any(stage =>
-            DiscoverOutgoingMessages(stage.Method, scope.Project).Count > 0 ||
+            DiscoverStageOutgoingMessages(stage.Method, scope.Project).Count > 0 ||
             WolverineBusConsequences.Discover(stage.Method, scope.Project).Count > 0);
 
     static bool HasUnprovedStageReturns(WolverineFactScope scope, WolverineCompoundStage stage) =>

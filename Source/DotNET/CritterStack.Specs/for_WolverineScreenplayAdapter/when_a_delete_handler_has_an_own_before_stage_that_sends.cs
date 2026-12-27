@@ -10,10 +10,22 @@ public class when_a_delete_handler_has_an_own_before_stage_that_sends : a_return
     const string Outgoing = "namespace Wolverine { public class OutgoingMessages : System.Collections.Generic.List<object>; }";
     const string Sends = "public static Wolverine.OutgoingMessages Before() => [new OrderPacked(System.Guid.Empty)];";
 
-    [Theory]
-    [InlineData("", 1)]
-    [InlineData(Sends, 0)]
-    void should_emit_a_delete_only_command_only_when_it_sends_nothing(string before, int commands)
+    AdapterContribution _silent = null!;
+    AdapterContribution _sending = null!;
+
+    void Because()
+    {
+        _silent = DeleteHandler("");
+        _sending = DeleteHandler(Sends);
+    }
+
+    [Fact] void should_emit_a_delete_only_command_when_it_sends_nothing() => Commands(_silent).ShouldEqual(1);
+    [Fact] void should_not_emit_a_delete_only_command_when_it_sends() => Commands(_sending).ShouldEqual(0);
+
+    static int Commands(AdapterContribution result) =>
+        result.Facts.OfType<ArtifactDeclarationFact>().Count(fact => fact.Definition.Artifact.Kind == ArtifactKind.Command);
+
+    static AdapterContribution DeleteHandler(string before)
     {
         var source = $$"""
             public static class ShipOrderHandler
@@ -24,8 +36,6 @@ public class when_a_delete_handler_has_an_own_before_stage_that_sends : a_return
             """;
         var project = AggregateProject(Types + source, EndpointFramework + Outgoing);
 
-        var result = new WolverineScreenplayAdapter().Analyze(new([project]), new());
-
-        result.Facts.OfType<ArtifactDeclarationFact>().Count(fact => fact.Definition.Artifact.Kind == ArtifactKind.Command).ShouldEqual(commands);
+        return new WolverineScreenplayAdapter().Analyze(new([project]), new());
     }
 }

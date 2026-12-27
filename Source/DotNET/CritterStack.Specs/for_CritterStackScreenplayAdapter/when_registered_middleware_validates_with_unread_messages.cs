@@ -5,12 +5,35 @@ namespace Cratis.CritterStack.Screenplay.for_CritterStackScreenplayAdapter;
 
 public class when_registered_middleware_validates_with_unread_messages : given.a_wolverine_attribute_middleware_application
 {
-    [Theory]
-    [InlineData("", 1)]
-    [InlineData("public static void Finally() { }", 0)]
-    void should_report_only_messages_that_are_sent(string finallyMethod, int count)
+    DotNetProjectCompilation _project = null!;
+    DotNetProjectCompilation _wrapped = null!;
+    AdapterContribution _result = null!;
+    AdapterContribution _wrappedResult = null!;
+
+    void Establish()
     {
-        var project = CreateProject($$"""
+        _project = Application("");
+        _wrapped = Application("public static void Finally() { }");
+    }
+
+    void Because()
+    {
+        _result = Analyze(_project);
+        _wrappedResult = Analyze(_wrapped);
+    }
+
+    [Fact] void should_compile_the_input() => Errors(_project).ShouldBeEmpty();
+    [Fact] void should_compile_the_input_with_a_finally_method() => Errors(_wrapped).ShouldBeEmpty();
+    [Fact] void should_report_messages_that_are_sent() => Unresolved(_result).ShouldEqual(1);
+    [Fact] void should_not_report_messages_a_finally_method_keeps_from_being_sent() => Unresolved(_wrappedResult).ShouldEqual(0);
+
+    static IEnumerable<Diagnostic> Errors(DotNetProjectCompilation project) =>
+        project.Compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(_ => _.Severity == DiagnosticSeverity.Error);
+
+    static int Unresolved(AdapterContribution result) =>
+        result.Diagnostics.Count(_ => _.Code == WolverineDiagnosticCodes.OutgoingMessagesUnresolved);
+
+    static DotNetProjectCompilation Application(string finallyMethod) => CreateProject($$"""
             namespace Registered
             {
                 using Wolverine;
@@ -34,10 +57,4 @@ public class when_registered_middleware_validates_with_unread_messages : given.a
                 }
             }
             """);
-        project.Compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(_ => _.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
-
-        var result = Analyze(project);
-
-        result.Diagnostics.Count(_ => _.Code == WolverineDiagnosticCodes.OutgoingMessagesUnresolved).ShouldEqual(count);
-    }
 }
