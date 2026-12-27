@@ -94,6 +94,10 @@ static class WolverineReturnConsequences
     public static bool IsTimeoutMessage(INamedTypeSymbol type) =>
         WolverineReturnTypes.IsAssignableTo(type, WellKnownTypes.WolverineTimeoutMessage);
 
+    // HttpChain only reserves the first slot for the body when its type is eligible and the response is not empty.
+    internal static bool WritesResponseBody(IMethodSymbol method, ITypeSymbol type) =>
+        !HasEmptyResponse(method) && IsResponseBodyCollection(type) && !IsReturnAction(type);
+
     static WolverineReturnConsequence? MartenOperation(IMethodSymbol method, DotNetProjectCompilation project, ITypeSymbol type, int slot)
     {
         if (type is not INamedTypeSymbol named || !WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineMartenOp))
@@ -215,6 +219,18 @@ static class WolverineReturnConsequences
 
         return IsPayload(named) ? WolverineReturnConsequenceKind.Cascade : WolverineReturnConsequenceKind.Unknown;
     }
+
+    static bool IsReturnAction(ITypeSymbol type) => type switch
+    {
+        IArrayTypeSymbol array => IsSideEffect(array.ElementType),
+        INamedTypeSymbol named => WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineReturnType) ||
+            named.AllInterfaces.Append(named).Any(contract =>
+                contract.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T && IsSideEffect(contract.TypeArguments[0])),
+        _ => false
+    };
+
+    static bool IsSideEffect(ITypeSymbol type) =>
+        type is INamedTypeSymbol named && WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineSideEffect);
 
     // Wolverine reads the attribute by reflection, which also finds it on overridden methods and base classes.
     static bool HasEmptyResponse(IMethodSymbol method) =>

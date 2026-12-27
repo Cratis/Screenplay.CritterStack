@@ -56,7 +56,7 @@ internal static partial class WolverineFacts
         var returnConsequences = ReturnConsequencesFor(inputs, dcb, aggregateWorkflow, parameterBindings.Count > 0);
         var writesReturnToStream = yieldsAggregateEvents && WritesReturnToStream(inputs, returnConsequences);
         var provedEvents = scope.ProvesReturnedEvents && writesReturnToStream ? WolverineProvedReturnedEvents.Discover(method, project) : null;
-        var provedStart = scope.ProvesReturnedEvents && !isHttpEndpoint && WolverineProvedStreamStart.HasReturnedOperation(method)
+        var provedStart = scope.ProvesReturnedEvents && WolverineProvedStreamStart.HasReturnedOperation(method)
             ? WolverineProvedStreamStart.Discover(method, project)
             : null;
         return new StateChangeShape

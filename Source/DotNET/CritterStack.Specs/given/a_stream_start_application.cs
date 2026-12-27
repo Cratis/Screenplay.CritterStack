@@ -5,7 +5,7 @@ using Cratis.CritterStack.Screenplay.for_FactParity.given;
 
 namespace Cratis.CritterStack.Screenplay.given;
 
-/// <summary>Message handlers that return a Marten operation.</summary>
+/// <summary>Message handlers and HTTP endpoints that return a Marten operation.</summary>
 public abstract class a_stream_start_application : a_marten_aggregate_endpoint_workflow
 {
     protected const string StreamFramework = """
@@ -19,6 +19,7 @@ public abstract class a_stream_start_application : a_marten_aggregate_endpoint_w
         }
         namespace Wolverine.Http
         {
+            public sealed class WolverinePutAttribute(string route) : System.Attribute;
             public record CreationResponse(string Url);
         }
         namespace Wolverine.Marten
@@ -85,6 +86,8 @@ public abstract class a_stream_start_application : a_marten_aggregate_endpoint_w
     /// <param name="members">The handler members.</param>
     /// <returns>The source.</returns>
     protected static string Handlers(string members) => $"public static partial class PlaceOrderHandler {{ {members} }}";
+
+    protected static string Endpoints(string members) => $"public static class PlaceOrderEndpoint {{ {members} }}";
 
     /// <summary>An application made of the command, its types and a case.</summary>
     /// <param name="source">The case source.</param>

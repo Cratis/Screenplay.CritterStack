@@ -35,23 +35,37 @@ public class when_a_handler_starts_a_stream : a_proved_stream_start
         result.Diagnostics.Select(diagnostic => diagnostic.Code).ShouldEqual(["WOLVERINE0033"]);
     }
 
-    [Fact]
-    void should_leave_an_endpoint_that_starts_a_stream_to_a_later_change()
+    [Theory]
+    [MemberData(nameof(EndpointCases))]
+    void should_emit_the_endpoint_with_its_request_events_and_started_stream(string name)
     {
-        const string endpoint = """
-            public static class PlaceOrderEndpoint
-            {
-                [Wolverine.Http.WolverinePost("/orders")]
-                public static (Wolverine.Http.CreationResponse, IStartStream) Post(PlaceOrder command) =>
-                    (new("/orders"), MartenOps.StartStream<Order>(command.Id, new OrderPlaced(command.Id)));
-            }
-            """;
-        var project = StreamProject(endpoint);
+        var (members, validation) = EndpointCase(name);
+        var project = StreamProject(Endpoints(members));
         CompilationErrors(project).ShouldBeEmpty();
 
         var result = Analyze(new WolverineMartenScreenplayAdapter(), project);
 
-        Declared(result, ArtifactKind.Command).ShouldBeEmpty();
-        Targets(result, RelationshipKind.StartsStream).ShouldBeEmpty();
+        Declared(result, ArtifactKind.Command).ShouldEqual(["PlaceOrder"]);
+        Declared(result, ArtifactKind.Event).ShouldEqual(["OrderPlaced"]);
+        Declared(result, ArtifactKind.Aggregate).ShouldEqual(["Order"]);
+        Targets(result, RelationshipKind.StartsStream).ShouldEqual(["Order"]);
+        result.Facts.OfType<ArtifactMemberDeclarationFact>()
+            .Where(fact => fact.Definition.Member.Artifact.Kind == ArtifactKind.Command)
+            .Select(fact => fact.Definition.Member.Name).ShouldEqual(["id"]);
+        result.Diagnostics.Any(diagnostic => diagnostic.Code == "WOLVERINE0005").ShouldEqual(validation);
+        result.Diagnostics.Any(diagnostic => diagnostic.Code == "WOLVERINE0040").ShouldBeFalse();
+    }
+
+    [Theory]
+    [MemberData(nameof(EndpointCases))]
+    void should_leave_the_endpoint_to_the_integration_adapter(string name)
+    {
+        var project = StreamProject(Endpoints(EndpointCase(name).Members));
+        var result = Analyze(new WolverineScreenplayAdapter(), project);
+
+        result.Facts.ShouldBeEmpty();
+        var diagnostic = result.Diagnostics.Single();
+        diagnostic.Code.ShouldEqual("WOLVERINE0033");
+        diagnostic.Message.ShouldContain(nameof(WolverineMartenScreenplayAdapter));
     }
 }

@@ -68,17 +68,17 @@ internal static partial class WolverineFacts
 
     static bool HasIntegrationHandlerProof(WolverineFactScope scope, StateChangeShape shape, IParameterSymbol request, INamedTypeSymbol requestType) =>
         WolverineProvedStreamStart.HasReturnedOperation(shape.Method)
-            ? HasIntegrationStreamStartProof(scope, shape, requestType)
+            ? HasIntegrationStreamStartProof(scope, shape) && !HasUnprovedPipeline(scope, shape.Method, requestType, isHttpEndpoint: false)
             : HasIntegrationAggregateProof(scope, shape, request, requestType);
 
-    static bool HasIntegrationStreamStartProof(WolverineFactScope scope, StateChangeShape shape, INamedTypeSymbol requestType)
+    static bool HasIntegrationStreamStartProof(WolverineFactScope scope, StateChangeShape shape)
     {
         var project = scope.Project;
         var method = shape.Method;
         return shape.ProvedStreamStart is { } proved &&
             HasStandaloneStreamStart(shape, proved, project) &&
             !HasUnsupportedPersistenceApi(scope, method, provedStart: proved) && HasOnlyProvedEventOperations(shape, project) &&
-            !HasUnprovedReturns(shape, project) && !HasUnprovedPipeline(scope, method, requestType, isHttpEndpoint: false);
+            !HasUnprovedReturns(shape, project);
     }
 
     static bool HasStandaloneStreamStart(StateChangeShape shape, WolverineProvedStreamStart proved, DotNetProjectCompilation project) =>

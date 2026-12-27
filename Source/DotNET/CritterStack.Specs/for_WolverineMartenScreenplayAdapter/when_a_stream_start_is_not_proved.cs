@@ -74,7 +74,22 @@ public class when_a_stream_start_is_not_proved : a_stream_start_application
             $"{Signature} {{ var start = {Start}; start = {Start}; return start; }}"
     };
 
+    const string EndpointResponse = "Wolverine.Http.CreationResponse";
+    const string Response = "new(\"/orders\")";
+
+    static readonly Dictionary<string, (string Type, string Return, string Attributes)> _endpoints = new()
+    {
+        ["first"] = ($"(IStartStream, {EndpointResponse})", $"({Start}, {Response})", ""),
+        ["only"] = ("IStartStream", Start, ""),
+        ["empty response"] = ($"({EndpointResponse}, IStartStream)", $"({Response}, {Start})", "[Wolverine.Http.EmptyResponse]"),
+        ["unproved events"] = ($"({EndpointResponse}, IStartStream)", $"({Response}, MartenOps.StartStream<Order>(command.Id))", ""),
+        ["beside a document operation"] = ($"({EndpointResponse}, IStartStream, IMartenOp)",
+            $"({Response}, {Start}, MartenOps.Store(new Order(command.Id)))", "")
+    };
+
     public static TheoryData<string> Cases => [.. _cases.Keys];
+
+    public static TheoryData<string> EndpointCases => [.. _endpoints.Keys];
 
     [Theory]
     [MemberData(nameof(Cases))]
@@ -95,6 +110,24 @@ public class when_a_stream_start_is_not_proved : a_stream_start_application
     {
         var result = Analyze(new WolverineScreenplayAdapter(), StreamProject(Handlers(_cases[name])));
 
+        result.Facts.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(EndpointCases))]
+    void should_report_the_endpoint_and_emit_nothing(string name)
+    {
+        var (type, value, attributes) = _endpoints[name];
+        var project = StreamProject(Endpoints($"""
+            [Wolverine.Http.WolverinePost("/orders")]
+            {attributes}
+            public static {type} Post(PlaceOrder command) => {value};
+            """));
+        CompilationErrors(project).ShouldBeEmpty();
+
+        var result = Analyze(new WolverineMartenScreenplayAdapter(), project);
+
+        result.Diagnostics.Select(diagnostic => diagnostic.Code).ShouldEqual(["WOLVERINE0040"]);
         result.Facts.ShouldBeEmpty();
     }
 }

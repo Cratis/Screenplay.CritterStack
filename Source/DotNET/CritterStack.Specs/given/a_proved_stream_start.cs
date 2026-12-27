@@ -3,7 +3,7 @@
 
 namespace Cratis.CritterStack.Screenplay.given;
 
-/// <summary>Handlers whose complete stream start can be read from source.</summary>
+/// <summary>Handlers and endpoints whose complete stream start can be read from source.</summary>
 public abstract class a_proved_stream_start : a_stream_start_application
 {
     const string Placed = "new OrderPlaced(command.Id)";
@@ -45,7 +45,27 @@ public abstract class a_proved_stream_start : a_stream_start_application
             ["NotifyCustomer"])
     };
 
+    static readonly Dictionary<string, (string Members, bool Validation)> _endpoints = new()
+    {
+        ["post with a creation response"] = ("""
+            [Wolverine.Http.WolverinePost("/orders")]
+            public static (Wolverine.Http.CreationResponse, IStartStream) Post(PlaceOrder command) =>
+                (new("/orders"), MartenOps.StartStream<Order>(command.Id, new OrderPlaced(command.Id)));
+            """, false),
+        ["put with a route, body and validation"] = ("""
+            [Wolverine.Http.WolverinePut("/orders/{orderId}")]
+            public static (Wolverine.Http.CreationResponse, IMartenOp) Put(PlaceOrder command, System.Guid orderId) =>
+                (new($"/orders/{orderId}"), MartenOps.StartStream<Order>(orderId, new OrderPlaced(command.Id)));
+
+            public static void Validate(PlaceOrder command) { }
+            """, true)
+    };
+
     public static TheoryData<string> Cases => [.. _cases.Keys];
 
+    public static TheoryData<string> EndpointCases => [.. _endpoints.Keys];
+
     protected static (string Members, string[] Events, string[] Cascaded) Case(string name) => _cases[name];
+
+    protected static (string Members, bool Validation) EndpointCase(string name) => _endpoints[name];
 }

@@ -5,6 +5,7 @@ using Cratis.CritterStack.Screenplay.Marten;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Cratis.CritterStack.Screenplay.Wolverine;
 
@@ -22,13 +23,15 @@ internal static partial class WolverineFacts
     {
         var endpoints = ObserveEntryPoints(scope.Project, policy)
             .Select(entry => entry.Endpoint)
-            .OfType<HttpEndpoint>()
-            .Where(endpoint => HasMartenAggregateWorkflow(endpoint.Method, scope.Project));
+            .OfType<HttpEndpoint>();
         foreach (var endpoint in endpoints)
         {
             if (endpoint.IsQuery)
             {
-                ReportOmittedIntegrationEndpoint(scope, endpoint, "does not model HTTP queries", "query");
+                if (HasMartenAggregateWorkflow(endpoint.Method, scope.Project))
+                {
+                    ReportOmittedIntegrationEndpoint(scope, endpoint, "does not model HTTP queries", "query");
+                }
             }
             else
             {
@@ -37,6 +40,27 @@ internal static partial class WolverineFacts
         }
     }
 
+    // Document-only returns also implement IMartenOp. Ownership here requires evidence of a stream start.
+    static bool HasStreamStartResult(IMethodSymbol method, DotNetProjectCompilation project) =>
+        WolverineProvedStreamStart.HasReturnedOperation(method) &&
+        (WolverineReturnTypes.CreatedValues(method).Any(IsStreamStartResult) || CallsStreamStart(method, project));
+
+    static bool CallsStreamStart(IMethodSymbol method, DotNetProjectCompilation project) =>
+        WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
+            declaration.Declaration.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(invocation =>
+                declaration.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol called &&
+                string.Equals(called.Name, "StartStream", StringComparison.Ordinal) && IsExactNativeType(called.ContainingType, WellKnownTypes.WolverineMartenOps, project)));
+
+    static bool IsStreamStartResult(ITypeSymbol type) => type switch
+    {
+        IArrayTypeSymbol array => IsStreamStartResult(array.ElementType),
+        INamedTypeSymbol named => WolverineReturnTypes.IsAssignableTo(named, WellKnownTypes.WolverineStartStream) ||
+            named.AllInterfaces.Append(named).Any(contract =>
+                contract.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T &&
+                contract.TypeArguments[0] is INamedTypeSymbol element && WolverineReturnTypes.IsAssignableTo(element, WellKnownTypes.WolverineStartStream)),
+        _ => false
+    };
+
     static void EmitIntegrationEndpoint(
         WolverineFactScope scope,
         DotNetAnalysisContext context,
@@ -44,18 +68,24 @@ internal static partial class WolverineFacts
         WolverineValidationAuthorizationDiscoveryResult validation,
         BackendOwnership defaultOwnership)
     {
+        var startsStream = HasStreamStartResult(endpoint.Method, scope.Project);
+        if (!startsStream && !HasMartenAggregateWorkflow(endpoint.Method, scope.Project))
+        {
+            return;
+        }
+
         var legacy = scope.WithOwnership(BackendOwnership.Legacy);
         var stages = EndpointStages(legacy, endpoint);
         var command = DescribeEndpointCommand(legacy, endpoint);
 
         // The Wolverine adapter emits an exact document delete whatever attributes it carries.
-        if (stages.Count == 0 && IsDocumentDeleteEndpointCommand(legacy, command))
+        if (!startsStream && stages.Count == 0 && IsDocumentDeleteEndpointCommand(legacy, command))
         {
             return;
         }
 
         var firstFact = scope.Facts.Count;
-        if (UsesDefaultMartenStore(scope, endpoint.Method, defaultOwnership) && HasIntegrationEndpointProof(legacy, command))
+        if (UsesDefaultMartenStore(scope, endpoint.Method, defaultOwnership) && HasIntegrationEndpointProof(legacy, command, startsStream))
         {
             AnalyzeWithSlicePattern(scope, endpoint.Method, endpoint, owned =>
                 EmitEndpointCommand(
@@ -76,13 +106,23 @@ internal static partial class WolverineFacts
         }
     }
 
-    static bool HasIntegrationEndpointProof(WolverineFactScope scope, EndpointCommand command)
+    static bool HasIntegrationEndpointProof(WolverineFactScope scope, EndpointCommand command, bool startsStream)
     {
         var project = scope.Project;
         var method = command.Endpoint.Method;
         var shape = command.Shape;
         var request = RequestParameter(method, project);
-        if (HasUnprovedEndpointInvocation(scope, command.Endpoint, request) || HasUnprovedEndpointEffects(scope, shape))
+        if (HasUnprovedEndpointInvocation(scope, command.Endpoint, request))
+        {
+            return false;
+        }
+
+        if (startsStream)
+        {
+            return HasEndpointStreamStartProof(scope, shape);
+        }
+
+        if (HasUnprovedEndpointEffects(scope, shape))
         {
             return false;
         }
@@ -95,6 +135,12 @@ internal static partial class WolverineFacts
         return method.Parameters.Any(parameter => HasExactNativeAttribute(parameter, WellKnownTypes.WolverineLegacyReadAggregateAttribute, project)) &&
             (command.CommandType is not { } commandType || !ForwardsOnlyCommand(project, shape, commandType));
     }
+
+    static bool HasEndpointStreamStartProof(WolverineFactScope scope, StateChangeShape shape) =>
+        shape.ProvedStreamStart is { Slot: 1 } &&
+        shape.ReturnConsequences is [{ Kind: WolverineReturnConsequenceKind.HttpResponse } response, _] &&
+        WolverineReturnConsequences.WritesResponseBody(shape.Method, response.Type) &&
+        HasIntegrationStreamStartProof(scope, shape);
 
     // Wolverine throws for an [AggregateHandler] that has no request to find the stream identity on.
     static bool HasUnprovedEndpointInvocation(WolverineFactScope scope, HttpEndpoint endpoint, IParameterSymbol? request) =>

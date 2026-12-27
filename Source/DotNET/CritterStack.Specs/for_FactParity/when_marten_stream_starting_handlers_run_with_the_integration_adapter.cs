@@ -11,9 +11,16 @@ public class when_marten_stream_starting_handlers_run_with_the_integration_adapt
 
     [Theory]
     [MemberData(nameof(Cases))]
-    void should_match_the_combined_adapter_in_every_order(string name)
+    void should_match_the_combined_adapter_in_every_order(string name) =>
+        ShouldMatchInEveryOrder(StreamProject(Handlers(Case(name).Members)));
+
+    [Theory]
+    [MemberData(nameof(EndpointCases))]
+    void should_match_the_combined_endpoint_in_every_order(string name) =>
+        ShouldMatchInEveryOrder(StreamProject(Endpoints(EndpointCase(name).Members)));
+
+    static void ShouldMatchInEveryOrder(DotNetProjectCompilation project)
     {
-        var project = StreamProject(Handlers(Case(name).Members));
         var combined = new CritterStackScreenplayGenerator().Generate([project], _options);
         var marten = new MartenScreenplayAdapter();
         var wolverine = new WolverineScreenplayAdapter();
