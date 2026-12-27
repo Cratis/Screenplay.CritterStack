@@ -128,13 +128,15 @@ internal static partial class WolverineFacts
         var command = DescribeEndpointCommand(scope, endpoint);
         var stagesHaveUnprovedConsequences = stages.Any(stage => StageHasUnprovedConsequences(scope, stage)) ||
             HasUnreadOwnBeforeMessages(scope, endpoint.Method);
-        var supported = !stagesHaveUnprovedConsequences && IsSupportedEndpointCommand(scope, command);
-        var deletesDocuments = !supported && stages.Count == 0 && !OwnBeforeStagesSend(scope, endpoint.Method) && IsDocumentDeleteEndpointCommand(scope, command);
+        var startsStream = HasStreamStartResult(endpoint.Method, scope.Project);
+        var supported = !startsStream && !stagesHaveUnprovedConsequences && IsSupportedEndpointCommand(scope, command);
+        var deletesDocuments = !supported && !startsStream && stages.Count == 0 && !OwnBeforeStagesSend(scope, endpoint.Method) && IsDocumentDeleteEndpointCommand(scope, command);
         if (!supported && !deletesDocuments)
         {
-            scope.Diagnostics.Add(NativeHttpCommandOmitted(scope, endpoint, stagesHaveUnprovedConsequences
+            var reason = stagesHaveUnprovedConsequences
                 ? "has compound-stage consequences"
-                : "has persistence, state-input, bus, return or Marten consequences"));
+                : "has persistence, state-input, bus, return or Marten consequences";
+            scope.Diagnostics.Add(NativeHttpCommandOmitted(scope, endpoint, reason, startsStream));
             return;
         }
 
@@ -230,11 +232,11 @@ internal static partial class WolverineFacts
             or WolverineReturnConsequenceKind.StorageAction
             or WolverineReturnConsequenceKind.PersistedEvent);
 
-    static GenerationDiagnostic NativeHttpCommandOmitted(WolverineFactScope scope, HttpEndpoint endpoint, string reason) => NativeOmitted(
+    static GenerationDiagnostic NativeHttpCommandOmitted(WolverineFactScope scope, HttpEndpoint endpoint, string reason, bool startsStream) => NativeOmitted(
         $"HTTP {endpoint.Verb} endpoint '{endpoint.Method.ContainingType.Name}.{endpoint.Method.Name}' {reason}",
         MethodEvidence(endpoint.Method, scope.Project, scope.Adapter, EvidenceStrength.Exact, "Wolverine HTTP endpoint").Source,
         MethodSubject(scope.Project, endpoint.Method, "command"),
-        HasMartenAggregateWorkflow(endpoint.Method, scope.Project));
+        startsStream || HasMartenAggregateWorkflow(endpoint.Method, scope.Project));
 
     static ArtifactDeclarationFact NativeCommandDeclaration(WolverineFactScope scope, ArtifactKey key, string name, Evidence evidence) => new()
     {

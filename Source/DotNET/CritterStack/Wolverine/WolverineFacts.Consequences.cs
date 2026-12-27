@@ -180,13 +180,23 @@ internal static partial class WolverineFacts
         {
             Explanation = $"Wolverine returned MartenOps.{operation.FactoryName} operation for {operation.ModelType.Name}"
         };
-        emission.Facts.Add(Artifact(
-            $"wolverine:marten-op:{(startsStream ? "aggregate" : "document")}:{targetSubject.Value}",
-            BackendOccurrenceKeys.Artifact(targetSubject, startsStream ? ArtifactKind.Aggregate : ArtifactKind.ReadModel, emission.Ownership),
-            operation.ModelType.Name,
-            SourceFileOf(operation.ModelType, emission.Project),
-            DotNetTypeShapes.PropertiesOf(operation.ModelType),
-            evidence));
+        var key = BackendOccurrenceKeys.Artifact(targetSubject, startsStream ? ArtifactKind.Aggregate : ArtifactKind.ReadModel, emission.Ownership);
+        var file = SourceFileOf(operation.ModelType, emission.Project);
+        if (emission.NativeContext is { } context)
+        {
+            DeclareNativeArtifact(emission.Facts, context, new(key, operation.ModelType.Name, file, operation.ModelType, evidence));
+        }
+        else
+        {
+            emission.Facts.Add(Artifact(
+                $"wolverine:marten-op:{(startsStream ? "aggregate" : "document")}:{targetSubject.Value}",
+                key,
+                operation.ModelType.Name,
+                file,
+                DotNetTypeShapes.PropertiesOf(operation.ModelType),
+                evidence));
+        }
+
         var kind = operation.FactoryName switch
         {
             "Delete" => RelationshipKind.Deletes,
