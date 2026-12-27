@@ -4,6 +4,7 @@
 namespace Cratis.CritterStack.Screenplay.for_FactParity.given;
 
 /// <summary>Minimal framework contracts used as metadata for the session write scenarios.</summary>
+/// <remarks>Hosting contracts come from the shared platform references.</remarks>
 static class session_write_framework
 {
     internal const string Source = """
@@ -12,7 +13,6 @@ static class session_write_framework
         using System.Threading;
         using System.Threading.Tasks;
 
-        namespace Microsoft.Extensions.Hosting { public interface IHostBuilder; }
         namespace Wolverine
         {
             public enum ExtensionDiscovery { Automatic }
