@@ -7,7 +7,7 @@ namespace Cratis.CritterStack.Screenplay.for_FactParity.given;
 /// <remarks>Hosting contracts come from the shared platform references.</remarks>
 static class session_write_framework
 {
-    internal const string Source = """
+    internal const string Wolverine = """
         using System;
         using System.Collections.Generic;
         using System.Threading;
@@ -15,9 +15,15 @@ static class session_write_framework
 
         namespace Wolverine
         {
-            public enum ExtensionDiscovery { Automatic }
+            public enum ExtensionDiscovery { Automatic, ManualOnly }
             public class Saga;
-            public interface IMessageBus { ValueTask PublishAsync<T>(T message); }
+            public sealed class DeliveryOptions { public TimeSpan? ScheduleDelay { get; set; } }
+            public interface ICommandBus { Task InvokeAsync(object message, CancellationToken cancellation = default, TimeSpan? timeout = null); }
+            public interface IMessageBus : ICommandBus
+            {
+                ValueTask PublishAsync<T>(T message, DeliveryOptions options = null);
+                ValueTask SendAsync<T>(T message, DeliveryOptions options = null);
+            }
             public interface IWolverineExtension { void Configure(WolverineOptions options); }
             public interface IPolicies
             {
@@ -39,7 +45,50 @@ static class session_write_framework
             public class MiddlewareAttribute(params Type[] types) : Attribute;
             public class WolverineIgnoreAttribute : Attribute;
         }
-        namespace Wolverine.Http { public sealed class WolverinePostAttribute(string route) : Attribute; }
+        namespace Wolverine.Runtime { public interface IWolverineRuntime; }
+        namespace Wolverine.Persistence.Durability { public interface IMessageStore; }
+        """;
+
+    internal const string Web = """
+        using Microsoft.AspNetCore.Routing;
+        using Microsoft.Extensions.DependencyInjection;
+        using Microsoft.Extensions.Hosting;
+        namespace Microsoft.AspNetCore.Routing { public interface IEndpointRouteBuilder; }
+        namespace Microsoft.AspNetCore.Builder
+        {
+            public sealed class WebApplication : IEndpointRouteBuilder
+            {
+                public static WebApplicationBuilder CreateBuilder() => new();
+                public void Run(string url = null) { }
+            }
+            public sealed class WebApplicationBuilder
+            {
+                public IServiceCollection Services { get; }
+                public IHostBuilder Host { get; }
+                public WebApplication Build() => new();
+            }
+        }
+        """;
+
+    internal const string Http = """
+        using System;
+        using Microsoft.AspNetCore.Routing;
+        using Microsoft.Extensions.DependencyInjection;
+        namespace Wolverine.Http
+        {
+            public sealed class WolverinePostAttribute(string route) : Attribute;
+            public sealed class WolverineHttpOptions;
+            public static class WolverineHttpEndpointRouteBuilderExtensions
+            {
+                public static IServiceCollection AddWolverineHttp(this IServiceCollection services) => services;
+                public static void MapWolverineEndpoints(this IEndpointRouteBuilder endpoints, Action<WolverineHttpOptions> configure = null) { }
+            }
+        }
+        """;
+
+    internal const string Integration = """
+        using System;
+        using System.Collections.Generic;
         namespace Wolverine.Marten
         {
             public class AggregateHandlerAttribute : Attribute;
@@ -47,17 +96,31 @@ static class session_write_framework
             public class MartenStoreAttribute(Type store) : Attribute;
             public interface IMartenOp;
             public class Events : List<object>;
+            public interface IMartenOutbox : IMessageBus, ICommandBus
+            {
+                global::Marten.IDocumentSession Session { get; }
+                void Enroll(global::Marten.IDocumentSession session);
+            }
+            public sealed class MartenIntegration;
             public static class MartenOps { public static IMartenOp Store<T>(T document) => null; }
             public static class WolverineOptionsMartenExtensions
             {
                 public static global::Marten.MartenServiceCollectionExtensions.MartenConfigurationExpression IntegrateWithWolverine(
-                    this global::Marten.MartenServiceCollectionExtensions.MartenConfigurationExpression configuration) => configuration;
+                    this global::Marten.MartenServiceCollectionExtensions.MartenConfigurationExpression configuration,
+                    Action<MartenIntegration> configure = null) => configuration;
             }
         }
+        """;
+
+    internal const string Marten = """
+        using System;
+        using System.Collections.Generic;
+        using System.Threading;
+        using System.Threading.Tasks;
+        using Microsoft.Extensions.DependencyInjection;
         namespace Marten
         {
             public static class SessionExtensions { public static void UseSession(this IDocumentSession session) { } }
-            public class ServiceCollection;
             public interface IDocumentStore;
             public interface IQuerySession
             {
@@ -83,7 +146,7 @@ static class session_write_framework
             public static class MartenServiceCollectionExtensions
             {
                 public class MartenConfigurationExpression;
-                public static MartenConfigurationExpression AddMarten(this ServiceCollection services, string connectionString) => new();
+                public static MartenConfigurationExpression AddMarten(this IServiceCollection services, string connectionString) => new();
             }
         }
         namespace Marten.Events

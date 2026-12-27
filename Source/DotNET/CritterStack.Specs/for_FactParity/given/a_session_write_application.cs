@@ -9,6 +9,7 @@ namespace Cratis.CritterStack.Screenplay.for_FactParity.given;
 /// <summary>Session writes analyzed through the public adapters against a metadata reference matching the pinned API surface.</summary>
 public abstract class a_session_write_application
 {
+    protected const string IntegratedStore = "builder.Services.AddMarten(\"Host=localhost\").IntegrateWithWolverine();";
     protected const string ExplicitSave = "await session.SaveChangesAsync();";
     protected const string Start = "session.Events.StartStream<Order>(command.Id, new OrderPlaced(command.Id));";
     protected const string Append = "session.Events.Append(command.Id, new OrderPlaced(command.Id));";
@@ -18,6 +19,7 @@ public abstract class a_session_write_application
 
     const string Imports = """
         using Marten;
+        using Microsoft.Extensions.DependencyInjection;
         using Wolverine;
         using Wolverine.Attributes;
         using Wolverine.Http;
@@ -35,7 +37,15 @@ public abstract class a_session_write_application
         """;
 
     static readonly CritterStackScreenplayOptions _options = new() { Domain = "FactParity" };
-    static readonly Lazy<MetadataReference> _framework = new(() => Reference("CritterStackFramework", session_write_framework.Source, image: true));
+    static readonly Lazy<MetadataReference[]> _framework = new(() =>
+    {
+        var wolverine = Reference("Wolverine", session_write_framework.Wolverine, image: true);
+        var marten = Reference("Marten", session_write_framework.Marten, image: true);
+        var web = Reference("Microsoft.AspNetCore", session_write_framework.Web, image: true);
+        return [wolverine, marten, web,
+            Reference("Wolverine.Marten", session_write_framework.Integration, true, wolverine, marten),
+            Reference("Wolverine.Http", session_write_framework.Http, true, web)];
+    });
 
     protected static string Host(string setup) => $$"""
         builder.UseWolverine(options => { {{setup}} });
@@ -86,7 +96,7 @@ public abstract class a_session_write_application
                 {
                     public static void Configure(Microsoft.Extensions.Hosting.IHostBuilder builder)
                     {
-                        new Marten.ServiceCollection().AddMarten("Host=localhost").IntegrateWithWolverine();
+                        new ServiceCollection().AddMarten("Host=localhost").IntegrateWithWolverine();
                         {{(setup.Length == 0 ? Host("") : setup)}}
                     }
                 }
@@ -96,7 +106,61 @@ public abstract class a_session_write_application
                 path: "/workspace/FactParity/Application.cs"),
             CSharpSyntaxTree.ParseText(additionalSource, path: "/workspace/FactParity/Additional.cs")
         ],
-        [_framework.Value, .. references]);
+        [.. _framework.Value, .. references]);
+
+    protected static DotNetProjectCompilation HostedApplication(
+        string entryPoint, string store = IntegratedStore, string additionalStartup = "", params MetadataReference[] references)
+    {
+        var startup = CSharpSyntaxTree.ParseText(
+            $$"""
+            {{Imports}}
+            using Microsoft.AspNetCore.Builder;
+            using Microsoft.Extensions.DependencyInjection.Extensions;
+
+            var builder = WebApplication.CreateBuilder();
+            {{store}}
+            builder.Host.UseWolverine(discovery: ExtensionDiscovery.ManualOnly);
+            {{additionalStartup}}
+            builder.Services.AddWolverineHttp();
+            var app = builder.Build();
+            app.MapWolverineEndpoints();
+            app.Run();
+            """,
+            path: "/workspace/FactParity/Program.cs");
+        var application = CSharpSyntaxTree.ParseText(
+            $$"""
+            {{Imports}}
+            namespace FactParity;
+
+            {{Types}}
+            public sealed record PlaceOrder(System.Guid Id);
+            public sealed record OrderNotice(System.Guid Id);
+            {{entryPoint}}
+            """,
+            path: "/workspace/FactParity/Application.cs");
+        SyntaxTree[] trees = [startup, application];
+        var compilation = CSharpCompilation.Create(
+            "FactParity", trees, [.. SharedPlatformReferences.All, .. _framework.Value, .. references],
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication));
+        compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
+        return new()
+        {
+            Name = "FactParity",
+            ProjectPath = "/workspace/FactParity/FactParity.csproj",
+            SourceRoot = "/workspace",
+            SourceContext = DotNetSourcePaths.Create(
+                "FactParity/FactParity",
+                new() { Version = 1, DisplayRoot = DotNetSourceDisplayRoot.Workspace, CasePolicy = DotNetSourcePathCasePolicy.Ordinal },
+                [.. trees.Select(tree => new DotNetSourceDocument
+                {
+                    SyntaxTree = tree,
+                    ProjectRelativePath = Path.GetFileName(tree.FilePath),
+                    WorkspaceRelativePath = $"FactParity/{Path.GetFileName(tree.FilePath)}"
+                })]),
+            Compilation = compilation,
+            AuthoredSyntaxTrees = trees.ToHashSet()
+        };
+    }
 
     protected static GeneratedScreenplayDefinition Combined(DotNetProjectCompilation project) =>
         new CritterStackScreenplayGenerator().Generate([project], _options);
