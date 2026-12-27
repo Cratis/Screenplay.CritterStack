@@ -52,7 +52,7 @@ public class when_an_aggregate_query_has_a_natural_key_outside_the_endpoint_proj
             }
             """);
         using var image = new MemoryStream();
-        library.Compilation.Emit(image).Success.ShouldBeTrue();
+        library.Compilation.Emit(image, cancellationToken: TestContext.Current.CancellationToken).Success.ShouldBeTrue();
 
         ShouldOmitQuery(QueryProject(
             "public sealed record Order(System.Guid Id, Library.OrderCode Code) : Library.OrderIdentity(Code);" + Endpoint,
