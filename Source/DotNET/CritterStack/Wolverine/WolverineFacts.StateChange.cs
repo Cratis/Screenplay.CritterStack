@@ -67,7 +67,7 @@ internal static partial class WolverineFacts
             AppendDiscovery = WolverineEventStreams.Appends(method, project, streamBindings),
             Aggregate = aggregate,
             ReturnEvents = ReturnEvents(inputs, dcb, yieldsAggregateEvents),
-            BodyEvents = provedEvents is null ? BodyEventsOf(inputs, dcb) : provedEvents.CollectionEvents,
+            BodyEvents = provedEvents is null ? BodyEventsOf(inputs, dcb, returnConsequences.Any(IsAppendedStoreCollection)) : provedEvents.CollectionEvents,
             ReturnIdentity = returnIdentity,
             SessionAppends = [.. SessionAppendsOf(inputs, request, dcb), .. followedAppends],
             Yields = YieldsOf(inputs, returnIdentity, yieldsAggregateEvents),
@@ -109,8 +109,8 @@ internal static partial class WolverineFacts
             ? IdentityProperty(messageType, identityAggregate)
             : null;
 
-    static ITypeSymbol[] BodyEventsOf(StateChangeInputs inputs, WolverineDcbDiscovery? dcb) =>
-        dcb is null ? [.. PersistenceEvents(inputs.Method, inputs.Project)] : [];
+    static ITypeSymbol[] BodyEventsOf(StateChangeInputs inputs, WolverineDcbDiscovery? dcb, bool returnsStoreCollection) =>
+        dcb is null ? [.. PersistenceEvents(inputs.Method, inputs.Project, returnsStoreCollection)] : [];
 
     static IReadOnlyList<WolverineProduction> SessionAppendsOf(
         StateChangeInputs inputs,

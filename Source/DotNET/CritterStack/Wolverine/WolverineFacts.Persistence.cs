@@ -41,9 +41,10 @@ internal static partial class WolverineFacts
             ? invoked.TypeArguments.FirstOrDefault() as INamedTypeSymbol
             : null;
 
-    static IEnumerable<ITypeSymbol> PersistenceEvents(IMethodSymbol method, DotNetProjectCompilation project)
+    static IEnumerable<ITypeSymbol> PersistenceEvents(IMethodSymbol method, DotNetProjectCompilation project, bool returnsStoreCollection)
     {
-        foreach (var (declaration, semanticModel) in WolverineMethodSyntax.Declarations(method, project))
+        var declarations = returnsStoreCollection ? ScannedDeclarations(method, project) : WolverineMethodSyntax.Declarations(method, project);
+        foreach (var (declaration, semanticModel) in declarations)
         {
             foreach (var eventType in AppendedEvents(declaration, semanticModel, method, project))
             {
@@ -111,7 +112,7 @@ internal static partial class WolverineFacts
         IsEventCollectionType(model.GetTypeInfo(access.Expression).Type) &&
         model.GetOperation(invocation) is IInvocationOperation { TargetMethod: { IsStatic: false } target } &&
         string.Equals(target.Name, "Add", StringComparison.Ordinal)
-            ? AuthoredEventType(model.GetTypeInfo(argument.Expression).Type, project)
+            ? ReadableStoreEventType(model.GetTypeInfo(argument.Expression).Type, project)
             : null;
 
     static IEnumerable<INamedTypeSymbol> CollectionExpressionEvents(
@@ -133,6 +134,9 @@ internal static partial class WolverineFacts
         semanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol invoked &&
         _persistenceMethods.Contains(invoked.Name) &&
         IsPersistenceNamespace(invoked);
+
+    static INamedTypeSymbol? ReadableStoreEventType(ITypeSymbol? type, DotNetProjectCompilation project) =>
+        AuthoredEventType(type, project) is { } eventType && IsConcretePayload(eventType) && !IsEventWrapper(eventType) ? eventType : null;
 
     static INamedTypeSymbol? AuthoredEventType(ITypeSymbol? type, DotNetProjectCompilation project) =>
         type is INamedTypeSymbol eventType &&

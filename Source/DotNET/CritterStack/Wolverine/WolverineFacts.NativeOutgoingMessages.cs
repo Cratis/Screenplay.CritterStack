@@ -121,6 +121,5 @@ internal static partial class WolverineFacts
 
     static bool IsResolvedOutgoingCollection(CollectionExpressionSyntax collection, SemanticModel model, DotNetProjectCompilation project) =>
         IsOutgoingMessagesCollection(model.GetTypeInfo(collection).ConvertedType) && collection.Elements.All(element =>
-            element is ExpressionElementSyntax expression && OutgoingMessage(expression, model, project)?.MessageType is
-                { IsAbstract: false, TypeKind: TypeKind.Class or TypeKind.Struct });
+            element is ExpressionElementSyntax expression && IsConcretePayload(OutgoingMessage(expression, model, project)?.MessageType));
 }

@@ -18,12 +18,14 @@ public class when_an_aggregate_handler_adds_to_an_event_collection : a_returned_
         {
             public class OutgoingMessages : System.Collections.Generic.List<object>, Wolverine.Configuration.IWolverineReturnType;
         }
+        namespace Marten.Events
+        {
+            public interface IEvent;
+            public interface IEvent<T> : IEvent;
+        }
         """;
 
     static readonly string[] CollectionTypes = [Events, EventsToAppend];
-
-    Dictionary<(string Collection, string Name), scenario> _scenarios = null!;
-    Dictionary<(string Collection, string Name), case_result> _results = null!;
 
     public static TheoryData<string, string> Cases
     {
@@ -62,6 +64,18 @@ public class when_an_aggregate_handler_adds_to_an_event_collection : a_returned_
         yield return new("conditional empty", Handler(collection, "order.Id == default ? [] : new()"), []);
         yield return new("outgoing expression", $"{HandlerWithBody($"({collection}, {Messages})", $"{create} {Add} {Messages} messages = [new NotifyCustomer(order.Id)]; return (events, messages);")} public sealed record NotifyCustomer(System.Guid Id);", ["OrderPacked"], Cascaded: ["NotifyCustomer"]);
         yield return new("imperative outgoing", $"{HandlerWithBody($"({collection}, {Messages})", $"{create} {Add} {Messages} messages = []; messages.Add(new NotifyCustomer(order.Id)); return (events, messages);")} public sealed record NotifyCustomer(System.Guid Id);", ["OrderPacked"], UnreadOutgoing: 1);
+        foreach (var scenario in CollectionUses(collection))
+        {
+            yield return scenario;
+        }
+
+        foreach (var scenario in UnreadPayloads(collection))
+        {
+            yield return scenario;
+        }
+
+        yield return new("partial Add", PartialHandler(collection, $"{create} {Add} return events;"), ["OrderPacked"]);
+        yield return new("partial helper", PartialHandler(collection, "return Pack();", pack), [], 1);
         var noWorkflow = $$"""
             public static class CaseHandler
             {
@@ -76,6 +90,81 @@ public class when_an_aggregate_handler_adds_to_an_event_collection : a_returned_
         yield return new("endpoint helper beside a response", EndpointWithBody($"(Receipt, {collection})", "return (new(order.Id), Pack());", pack), [], 1);
     }
 
+    static IEnumerable<scenario> CollectionUses(string collection)
+    {
+        var create = $"{collection} events = [{Packed}];";
+        foreach (var (name, use) in new (string Name, string Use)[]
+        {
+            ("Count property", "_ = events.Count;"),
+            ("LINQ Any", "_ = System.Linq.Enumerable.Any(events);"),
+            ("LINQ Count", "_ = System.Linq.Enumerable.Count(events, item => item is OrderPacked);"),
+            ("Contains", $"_ = events.Contains({Packed});"),
+            ("FindIndex", "_ = events.FindIndex(item => item is OrderPacked);"),
+            ("foreach", "foreach (var item in events) { _ = item; }"),
+            ("indexer read", "var first = events[0];"),
+            ("property pattern", "_ = events is { Count: 0 };"),
+        })
+        {
+            yield return new(name, HandlerWithBody(collection, $"{create} {use} return events;"), ["OrderPacked"]);
+        }
+
+        foreach (var (name, use) in new (string Name, string Use)[]
+        {
+            ("Remove", $"events.Remove({Packed});"),
+            ("RemoveAll", "events.RemoveAll(item => item is OrderPacked);"),
+            ("RemoveAt", "events.RemoveAt(0);"),
+            ("Clear", "events.Clear();"),
+            ("Insert", $"events.Insert(0, {Shipped});"),
+            ("indexer write", $"events[0] = {Shipped};"),
+            ("reassigned local", "events = [];"),
+            ("aliased local", "var alias = events;"),
+            ("Add in lambda", $"System.Action ship = () => events.Add({Shipped}); ship();"),
+            ("pattern alias", "if (events is { } alias) { alias.Clear(); }"),
+        })
+        {
+            yield return new(name, HandlerWithBody(collection, $"{create} {use} return events;"), ["OrderPacked"], 1);
+        }
+
+        yield return new("null-forgiving return", HandlerWithBody(collection, $"{create} return events!;"), ["OrderPacked"]);
+        yield return new("null-forgiving tuple slot", HandlerWithBody($"({collection}, {Messages})", $"{create} return (events!, []);"), ["OrderPacked"]);
+        yield return new("object initializer", Handler(collection, $"new() {{ {Packed} }}"), [], 1);
+    }
+
+    static IEnumerable<scenario> UnreadPayloads(string collection)
+    {
+        const string types = "public interface IOrderEvent; public abstract record OrderEvent; public sealed record Envelope : Marten.Events.IEvent<OrderPacked>;";
+        foreach (var (type, name) in new (string Type, string Name)[]
+        {
+            ("IOrderEvent", "IOrderEvent"),
+            ("OrderEvent", "OrderEvent"),
+            ("Marten.Events.IEvent", "IEvent"),
+            ("Marten.Events.IEvent<OrderPacked>", "IEvent<T>"),
+            ("Envelope", "Envelope"),
+        })
+        {
+            var decide = $"static {type} Decide(Order order) => throw new System.NotSupportedException();";
+            yield return new($"Add {name}", types + HandlerWithBody(collection, $"{collection} events = []; events.Add(Decide(order)); return events;", decide), [], 1);
+        }
+
+        const string decideAbstract = "static OrderEvent Decide(Order order) => throw new System.NotSupportedException();";
+        yield return new("+= abstract type", types + HandlerWithBody(collection, $"{collection} events = []; events += Decide(order); return events;", decideAbstract), ["OrderEvent"], 1);
+        yield return new("collection expression with abstract type", types + HandlerWithBody(collection, "return [Decide(order)];", decideAbstract), ["OrderEvent"], 1);
+    }
+
+    static string PartialHandler(string collection, string body, string members = "") => $$"""
+        [Wolverine.Marten.AggregateHandler]
+        public static partial class CaseHandler
+        {
+            public static partial {{collection}} Handle(ShipOrder command, Order order);
+        }
+
+        public static partial class CaseHandler
+        {
+            public static partial {{collection}} Handle(ShipOrder command, Order order) { {{body}} }
+            {{members}}
+        }
+        """;
+
     static string EndpointWithBody(string returns, string body, string members) => $$"""
         public sealed record Receipt(System.Guid Id);
         public static class CaseEndpoint
@@ -86,18 +175,12 @@ public class when_an_aggregate_handler_adds_to_an_event_collection : a_returned_
         }
         """;
 
-    void Establish() => _scenarios = CollectionTypes
-        .SelectMany(collection => Scenarios(collection).Select(scenario => (Collection: collection, Scenario: scenario)))
-        .ToDictionary(row => (row.Collection, row.Scenario.Name), row => row.Scenario);
-
-    void Because() => _results = _scenarios.ToDictionary(row => row.Key, row => Analyze(row.Value.Source, Framework));
-
     [Theory]
     [MemberData(nameof(Cases))]
     void should_read_events_and_report_unread_contents_once(string collection, string name)
     {
-        var scenario = _scenarios[(collection, name)];
-        var result = _results[(collection, name)];
+        var scenario = Scenarios(collection).Single(scenario => scenario.Name == name);
+        var result = Analyze(scenario.Source, Framework);
 
         result.Commands.ShouldEqual(scenario.HasCommand ? ["ShipOrder"] : []);
         result.Events.ShouldEqual(scenario.Events);
