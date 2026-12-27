@@ -10,12 +10,29 @@ public abstract class a_marten_aggregate_workflow : a_native_http_command_compar
         namespace Wolverine.Persistence.EventSourcing
         {
             public class DeciderFunctionAttribute : System.Attribute;
-            public class WriteModelAttribute : System.Attribute;
+            public class WriteModelAttribute : System.Attribute
+            {
+                public System.Type? NaturalKey { get; set; }
+                protected System.Type? NaturalKeyTypeArgument { get; set; }
+                public WriteModelAttribute() { }
+                public WriteModelAttribute(string? routeOrParameterName) { }
+            }
         }
         namespace Wolverine.Marten
         {
             public sealed class AggregateHandlerAttribute : Wolverine.Persistence.EventSourcing.DeciderFunctionAttribute;
-            public class WriteAggregateAttribute : Wolverine.Persistence.EventSourcing.WriteModelAttribute;
+            [System.AttributeUsage(System.AttributeTargets.Parameter)]
+            public class WriteAggregateAttribute : Wolverine.Persistence.EventSourcing.WriteModelAttribute
+            {
+                public WriteAggregateAttribute() { }
+                public WriteAggregateAttribute(string? routeOrParameterName) : base(routeOrParameterName) { }
+            }
+            [System.AttributeUsage(System.AttributeTargets.Parameter)]
+            public class WriteAggregateAttribute<TNaturalKey> : WriteAggregateAttribute where TNaturalKey : notnull
+            {
+                public WriteAggregateAttribute() => NaturalKeyTypeArgument = typeof(TNaturalKey);
+                public WriteAggregateAttribute(string? routeOrParameterName) : base(routeOrParameterName) => NaturalKeyTypeArgument = typeof(TNaturalKey);
+            }
             public sealed class ReadAggregateAttribute : Wolverine.Persistence.EventSourcing.ReadModelAttribute;
             public interface IMartenOutbox : Wolverine.IMessageBus
             {
