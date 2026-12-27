@@ -55,6 +55,11 @@ internal static partial class WolverineFacts
                 yield return eventType;
             }
 
+            foreach (var eventType in AddedEvents(declaration, semanticModel, project))
+            {
+                yield return eventType;
+            }
+
             foreach (var eventType in CollectionExpressionEvents(declaration, semanticModel, project))
             {
                 yield return eventType;
@@ -81,10 +86,33 @@ internal static partial class WolverineFacts
         DotNetProjectCompilation project) =>
         declaration.DescendantNodes()
             .OfType<AssignmentExpressionSyntax>()
-            .Where(assignment => assignment.IsKind(SyntaxKind.AddAssignmentExpression) &&
-                                 IsEventCollectionType(semanticModel.GetTypeInfo(assignment.Left).Type))
+            .Where(assignment => IsStoreCollectionAddition(assignment, semanticModel))
             .Select(assignment => AuthoredEventType(semanticModel.GetTypeInfo(assignment.Right).Type, project))
             .OfType<INamedTypeSymbol>();
+
+    static bool IsStoreCollectionAddition(AssignmentExpressionSyntax assignment, SemanticModel model) =>
+        assignment.IsKind(SyntaxKind.AddAssignmentExpression) && IsEventCollectionType(model.GetTypeInfo(assignment.Left).Type);
+
+    static IEnumerable<INamedTypeSymbol> AddedEvents(
+        MethodDeclarationSyntax declaration,
+        SemanticModel semanticModel,
+        DotNetProjectCompilation project) =>
+        declaration.DescendantNodes()
+            .OfType<InvocationExpressionSyntax>()
+            .Where(invocation => WolverineProductionLinks.IsInHandlerBody(invocation, declaration))
+            .Select(invocation => AddedEvent(invocation, semanticModel, project))
+            .OfType<INamedTypeSymbol>();
+
+    static INamedTypeSymbol? AddedEvent(
+        InvocationExpressionSyntax invocation,
+        SemanticModel model,
+        DotNetProjectCompilation project) =>
+        invocation is { Expression: MemberAccessExpressionSyntax access, ArgumentList.Arguments: [var argument] } &&
+        IsEventCollectionType(model.GetTypeInfo(access.Expression).Type) &&
+        model.GetOperation(invocation) is IInvocationOperation { TargetMethod: { IsStatic: false } target } &&
+        string.Equals(target.Name, "Add", StringComparison.Ordinal)
+            ? AuthoredEventType(model.GetTypeInfo(argument.Expression).Type, project)
+            : null;
 
     static IEnumerable<INamedTypeSymbol> CollectionExpressionEvents(
         MethodDeclarationSyntax declaration,

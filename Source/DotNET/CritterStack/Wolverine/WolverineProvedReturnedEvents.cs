@@ -104,7 +104,7 @@ sealed record WolverineProvedReturnedEvents(int Slot, IReadOnlyList<INamedTypeSy
             var value => [value]
         };
 
-    // The local may only be created, added to with +=, and returned. Any other use can change or share it unseen.
+    // The local may only be created, added to with += or Add, and returned. Any other use can change or share it unseen.
     static bool IsProvedLocal(
         ILocalSymbol local,
         WolverineProductionScope scope,
@@ -122,8 +122,20 @@ sealed record WolverineProvedReturnedEvents(int Slot, IReadOnlyList<INamedTypeSy
     }
 
     static bool IsProvedAddition(IdentifierNameSyntax identifier, WolverineProductionScope scope, List<INamedTypeSymbol> events) =>
-        identifier.Parent is AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax } assignment &&
-        assignment.IsKind(SyntaxKind.AddAssignmentExpression) && assignment.Left == identifier &&
+        identifier.Parent switch
+        {
+            AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax } assignment when assignment.Left == identifier =>
+                IsProvedAssignment(assignment, scope, events),
+            MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax { Parent: ExpressionStatementSyntax } invocation } access
+                when access.Expression == identifier && invocation.Expression == access =>
+                WolverineProductionLinks.IsInHandlerBody(invocation, scope.Declaration) &&
+                scope.SemanticModel.GetOperation(invocation) is IInvocationOperation { TargetMethod.IsStatic: false } addition &&
+                IsProvedElement(addition, scope.Project, events),
+            _ => false
+        };
+
+    static bool IsProvedAssignment(AssignmentExpressionSyntax assignment, WolverineProductionScope scope, List<INamedTypeSymbol> events) =>
+        assignment.IsKind(SyntaxKind.AddAssignmentExpression) &&
         WolverineProductionLinks.IsInHandlerBody(assignment, scope.Declaration) &&
         scope.SemanticModel.GetOperation(assignment) is ICompoundAssignmentOperation { OperatorMethod.ContainingType: { } store } addition &&
         WolverineEventCollections.IsExactStoreCollection(store) &&

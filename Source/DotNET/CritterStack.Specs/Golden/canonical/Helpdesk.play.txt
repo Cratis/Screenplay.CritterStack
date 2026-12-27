@@ -77,13 +77,6 @@ module HelpdeskApi
         closedBy Uuid
         closedAt DateTime
 
-    slice StateView IncidentPrioritised
-
-      event IncidentPrioritised
-        file Helpdesk.Api/Incident.cs
-        priority IncidentPriority
-        userId Uuid
-
     slice StateView IncidentResolved
 
       event IncidentResolved
@@ -154,6 +147,11 @@ module HelpdeskApi
         reads IncidentDetails
         handler
           file Helpdesk.Api/TryAssignPriorityHandler.cs
+
+      event IncidentPrioritised
+        file Helpdesk.Api/Incident.cs
+        priority IncidentPriority
+        userId Uuid
 
   feature LogIncident
 
