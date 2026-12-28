@@ -1,5 +1,5 @@
 # JasperFx/CritterStackSamples @ e28ef4a3c502e9b9983d0018c570a64e79046faa
-source-sha256: 7370a79800b02e503a39fd8803bcc308e387f4687219a077abe4133966ec51ca
+source-sha256: 5bc95bb51df0bf202d49d97b1869201339d4736e231c45a25752fd59524cdae0
 source: command CreateStudentRequest
 source: command UpdateStudentRequest
 source: command DeleteStudent

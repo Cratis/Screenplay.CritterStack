@@ -10,12 +10,12 @@ concept Direction : Enum
 type Movement
   file MartenWithProjectAspire/TripDomain/Movement.cs
   direction Direction
-  distance Decimal
+  distance  Decimal
 
 type Stop
   file MartenWithProjectAspire/TripDomain/Stop.cs
-  time TimeOnly
-  state String
+  time     TimeOnly
+  state    String
   duration Int
 
 module TripBuildingService
@@ -27,14 +27,14 @@ module TripBuildingService
       readmodel Day
         file MartenWithProjectAspire/TripBuildingService/Day.cs
         version Int
-        id Int
+        id      Int
         started Int
-        ended Int
-        stops Int
-        north Decimal
-        east Decimal
-        west Decimal
-        south Decimal
+        ended   Int
+        stops   Int
+        north   Decimal
+        east    Decimal
+        west    Decimal
+        south   Decimal
 
       reducer DayProjection => Day
         on IDayEvent
@@ -56,7 +56,7 @@ module TripBuildingService
 
       event Arrival
         file MartenWithProjectAspire/TripDomain/Arrival.cs
-        day Int
+        day   Int
         state String
 
     slice StateView Breakdown
@@ -76,23 +76,23 @@ module TripBuildingService
       event Movement
         file MartenWithProjectAspire/TripDomain/Movement.cs
         direction Direction
-        distance Decimal
+        distance  Decimal
 
     slice StateView Stop
 
       event Stop
         file MartenWithProjectAspire/TripDomain/Stop.cs
-        time TimeOnly
-        state String
+        time     TimeOnly
+        state    String
         duration Int
 
     slice StateView Travel
 
       event Travel
         file MartenWithProjectAspire/TripDomain/Travel.cs
-        day Int
+        day       Int
         movements Movement[]
-        stops Stop[]
+        stops     Stop[]
 
     slice StateView TripAborted
 
@@ -103,7 +103,7 @@ module TripBuildingService
 
       event TripEnded
         file MartenWithProjectAspire/TripDomain/TripEnded.cs
-        day Int
+        day   Int
         state String
 
     slice StateView TripStarted
@@ -123,11 +123,11 @@ module TripBuildingService
 
       readmodel Trip
         file MartenWithProjectAspire/TripDomain/Trip.cs
-        endedOn Int
-        traveled Decimal
-        state String
-        active Bool
-        startedOn Int
+        endedOn      Int
+        traveled     Decimal
+        state        String
+        active       Bool
+        startedOn    Int
         repairShopId Uuid optional
 
       reducer TripProjection => Trip

@@ -7,11 +7,11 @@ module CqrsMinimalApi
     slice StateChange CreateStudentRequest
 
       command CreateStudentRequest
-        name String
-        address String optional
-        email String optional
+        name        String
+        address     String optional
+        email       String optional
         dateOfBirth DateTime optional
-        active Bool
+        active      Bool
         handler
           file CqrsMinimalApi/StudentEndpoints.cs
 
@@ -48,23 +48,23 @@ module CqrsMinimalApi
 
       readmodel Student
         file CqrsMinimalApi/Student.cs
-        id Int
-        name String
-        address String optional
-        email String optional
+        id          Int
+        name        String
+        address     String optional
+        email       String optional
         dateOfBirth DateTime optional
-        active Bool
+        active      Bool
 
   feature UpdateStudentRequest
 
     slice StateChange UpdateStudentRequest
 
       command UpdateStudentRequest
-        name String
-        address String optional
-        email String optional
+        name        String
+        address     String optional
+        email       String optional
         dateOfBirth DateTime optional
-        active Bool
+        active      Bool
         reads Student
         handler
           file CqrsMinimalApi/StudentEndpoints.cs

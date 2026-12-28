@@ -160,7 +160,8 @@ jobs:
             adapter/Source/DotNET/Canonical/bin/Release/net11.0/Cratis.CritterStack.Screenplay.Canonical.dll \
             adapter/Integration/Canonical/CommunityKitchen/CommunityKitchen.csproj \
             adapter/Integration/Canonical/CommunityKitchen.expected \
-            "${RUNNER_TEMP}/CommunityKitchen.play"
+            "${RUNNER_TEMP}/CommunityKitchen.play" \
+            adapter/Source/DotNET/CritterStack.Specs/Golden/canonical/CommunityKitchen
 
       - name: Generate and verify IncidentService
         if: ${{ !cancelled() && steps.samples.outcome == 'success' }}
@@ -171,7 +172,8 @@ jobs:
             adapter/Source/DotNET/Canonical/bin/Release/net11.0/Cratis.CritterStack.Screenplay.Canonical.dll \
             adapter/Integration/Canonical/IncidentService/IncidentService.csproj \
             adapter/Integration/Canonical/IncidentService.expected \
-            "${RUNNER_TEMP}/IncidentService.play"
+            "${RUNNER_TEMP}/IncidentService.play" \
+            adapter/Source/DotNET/CritterStack.Specs/Golden/canonical/IncidentService
 
       - name: Generate and verify Vogen concepts
         if: ${{ !cancelled() && steps.samples.outcome == 'success' }}
@@ -182,7 +184,8 @@ jobs:
             adapter/Source/DotNET/Canonical/bin/Release/net11.0/Cratis.CritterStack.Screenplay.Canonical.dll \
             adapter/Integration/Canonical/VogenConcepts/VogenConcepts.csproj \
             adapter/Integration/Canonical/VogenConcepts.expected \
-            "${RUNNER_TEMP}/VogenConcepts.play"
+            "${RUNNER_TEMP}/VogenConcepts.play" \
+            adapter/Source/DotNET/CritterStack.Specs/Golden/canonical/VogenConcepts
 
       - name: Generate and verify legacy HelpDesk
         if: ${{ !cancelled() && steps.samples.outcome == 'success' }}
