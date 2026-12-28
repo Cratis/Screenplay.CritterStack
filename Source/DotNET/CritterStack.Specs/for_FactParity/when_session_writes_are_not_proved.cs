@@ -153,6 +153,15 @@ public class when_session_writes_are_not_proved : given.a_session_write_applicat
         declarations: "public interface INamedStore : Marten.IDocumentStore;")));
 
     [Theory]
+    [InlineData(false, Append)]
+    [InlineData(true, Append)]
+    [InlineData(true, Store)]
+    void should_refuse_a_keyed_session(bool http, string write) => ShouldOmit(Independent(Application(EntryPoint(
+        http,
+        write + ExplicitSave,
+        parameters: "[Microsoft.Extensions.DependencyInjection.FromKeyedServices(\"billing\")] Marten.IDocumentSession session"))));
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     void should_refuse_a_store_specific_session(bool image)
