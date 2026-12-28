@@ -1,0 +1,104 @@
+domain VogenConcepts
+
+concept CorrelationId : Uuid
+  file Integration/Canonical/VogenConcepts/Concepts.cs
+  validate
+    rule Validate
+      file Integration/Canonical/VogenConcepts/Concepts.cs
+
+concept CustomerCode : String
+  file Integration/Canonical/VogenConcepts/Concepts.cs
+  validate
+    rule Validate message "Customer codes cannot be blank"
+      file Integration/Canonical/VogenConcepts/Concepts.cs
+
+concept NormalizedCode : String
+  file Integration/Canonical/VogenConcepts/Concepts.cs
+  validate
+    rule Validate
+      file Integration/Canonical/VogenConcepts/Concepts.cs
+
+concept OrderKey : Uuid
+  file Integration/Canonical/VogenConcepts/Concepts.cs
+  validate
+    rule Validate
+      file Integration/Canonical/VogenConcepts/Concepts.cs
+
+module VogenConcepts
+
+  feature BatchOrder
+
+    slice StateChange CancelOrders
+
+      command CancelOrders
+        ids Uuid[]
+        handler
+          file Integration/Canonical/VogenConcepts/Conventions.cs
+
+      event BatchOrderCancelled
+        file Integration/Canonical/VogenConcepts/Conventions.cs
+
+    slice Automation RebalanceOrders
+
+      command RebalanceOrders
+        fromId Uuid
+        toId   Uuid
+        handler
+          file Integration/Canonical/VogenConcepts/Conventions.cs
+
+      event BatchOrderCredited
+        file Integration/Canonical/VogenConcepts/Conventions.cs
+
+      event BatchOrderDebited
+        file Integration/Canonical/VogenConcepts/Conventions.cs
+
+  feature Order
+
+    slice StateChange TransferBetweenOrders
+
+      command TransferBetweenOrders
+        sourceOrder      OrderKey
+        destinationOrder OrderKey
+        amount           Decimal
+        handler
+          file Integration/Canonical/VogenConcepts/EventStreams.cs
+
+      event OrderCredited
+        file Integration/Canonical/VogenConcepts/EventStreams.cs
+        amount Decimal
+
+      event OrderDebited
+        file Integration/Canonical/VogenConcepts/EventStreams.cs
+        amount Decimal
+
+  feature OrderBoundary
+
+    slice StateChange ReviewOrderBoundary
+
+      command ReviewOrderBoundary
+        order OrderKey
+        produces OrderBoundaryReviewed
+
+      event OrderBoundaryReviewed
+        file Integration/Canonical/VogenConcepts/Dcb.cs
+        order OrderKey
+
+  feature RegisterOrder
+
+    slice StateChange RegisterOrder
+
+      command RegisterOrder
+        key            OrderKey
+        correlationId  CorrelationId
+        customerCode   CustomerCode
+        referralCode   CustomerCode optional
+        normalizedCode NormalizedCode
+        handler
+          file Integration/Canonical/VogenConcepts/Ordering.cs
+
+      event OrderRegistered
+        file Integration/Canonical/VogenConcepts/Ordering.cs
+        correlationId  CorrelationId
+        customerCode   CustomerCode
+        referralCode   CustomerCode optional
+        normalizedCode NormalizedCode

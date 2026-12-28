@@ -1,0 +1,84 @@
+domain CommunityKitchen
+
+module CommunityKitchen
+
+  feature AdjustTarget
+
+    slice StateChange AdjustTarget
+
+      command AdjustTarget
+        slot           String
+        targetPortions Int
+        handler
+          file Integration/Canonical/CommunityKitchen/Kitchen/Preparation/PreparePortions.cs
+
+      event TargetAdjusted
+        file Integration/Canonical/CommunityKitchen/Kitchen/Events.cs
+        targetPortions Int
+
+  feature BatchCard
+
+    slice StateView BatchCard
+
+      query BatchCard => BatchCard optional
+        by id Uuid
+        performer
+          file Integration/Canonical/CommunityKitchen/Kitchen/Cards/BatchCardEndpoint.cs
+
+      readmodel BatchCard
+        file Integration/Canonical/CommunityKitchen/Kitchen/Cards/BatchCard.cs
+        id               Uuid
+        recipe           String
+        targetPortions   Int
+        preparedPortions Int
+        served           Bool
+
+      reducer BatchCardProjection => BatchCard
+        on BatchPlanned
+          file Integration/Canonical/CommunityKitchen/Kitchen/Cards/BatchCardProjection.cs
+        on BatchServed
+          file Integration/Canonical/CommunityKitchen/Kitchen/Cards/BatchCardProjection.cs
+        on PortionsPrepared
+          file Integration/Canonical/CommunityKitchen/Kitchen/Cards/BatchCardProjection.cs
+
+  feature PlanBatch
+
+    slice StateChange PlanBatch
+
+      command PlanBatch
+        id             Uuid identifier
+        recipe         String
+        targetPortions Int
+        produces BatchPlanned
+
+      event BatchPlanned
+        file Integration/Canonical/CommunityKitchen/Kitchen/Events.cs
+        recipe         String
+        targetPortions Int
+
+  feature PreparePortions
+
+    slice StateChange PreparePortions
+
+      command PreparePortions
+        id       Uuid identifier
+        portions Int
+        produces PortionsPrepared
+
+      event PortionsPrepared
+        file Integration/Canonical/CommunityKitchen/Kitchen/Events.cs
+        portions Int
+
+  feature SoupBatch
+
+    slice StateChange ServeBatch
+
+      command ServeBatch
+        id Uuid identifier
+        reads SoupBatch by id
+        handler
+          file Integration/Canonical/CommunityKitchen/Kitchen/Serving/ServeBatch.cs
+
+      event BatchServed
+        file Integration/Canonical/CommunityKitchen/Kitchen/Events.cs
+        portions Int

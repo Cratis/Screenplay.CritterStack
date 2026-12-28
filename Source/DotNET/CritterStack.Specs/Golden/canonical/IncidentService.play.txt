@@ -1,0 +1,178 @@
+domain IncidentService
+
+concept ContactChannel : Enum
+  file Integration/Canonical/IncidentService/Incident.cs
+  email
+  phone
+  inPerson
+  generatedBySystem
+
+concept IncidentCategory : Enum
+  file Integration/Canonical/IncidentService/Incident.cs
+  software
+  hardware
+  network
+  database
+
+concept IncidentStatus : Enum
+  file Integration/Canonical/IncidentService/Incident.cs
+  pending = 1
+  resolved = 8
+  resolutionAcknowledgedByCustomer = 16
+  closed = 32
+
+concept ResolutionType : Enum
+  file Integration/Canonical/IncidentService/Incident.cs
+  temporary
+  permanent
+  notAnIncident
+
+type Contact
+  file Integration/Canonical/IncidentService/Incident.cs
+  contactChannel ContactChannel
+  firstName      String optional
+  lastName       String optional
+  emailAddress   String optional
+  phoneNumber    String optional
+
+type FromAgent
+  file Integration/Canonical/IncidentService/Incident.cs
+  agentId           Uuid
+  visibleToCustomer Bool
+  content           String
+
+type FromCustomer
+  file Integration/Canonical/IncidentService/Incident.cs
+  customerId Uuid
+  content    String
+
+module IncidentService
+
+  feature ArchiveIncident
+
+    slice StateChange ArchiveIncident
+
+      command ArchiveIncident
+        incidentId Uuid identifier
+        produces Archived
+
+      event Archived
+        reason String
+
+  feature Events
+
+    slice StateView AgentRespondedToIncident
+
+      event AgentRespondedToIncident
+        file Integration/Canonical/IncidentService/Incident.cs
+        incidentId  Uuid
+        response    FromAgent
+        respondedAt DateTime
+
+    slice StateView CustomerRespondedToIncident
+
+      event CustomerRespondedToIncident
+        file Integration/Canonical/IncidentService/Incident.cs
+        incidentId  Uuid
+        response    FromCustomer
+        respondedAt DateTime
+
+    slice StateView IncidentResolved
+
+      event IncidentResolved
+        file Integration/Canonical/IncidentService/Incident.cs
+        incidentId Uuid
+        resolution ResolutionType
+        resolvedBy Uuid
+        resolvedAt DateTime
+
+    slice StateView ResolutionAcknowledgedByCustomer
+
+      event ResolutionAcknowledgedByCustomer
+        file Integration/Canonical/IncidentService/Incident.cs
+        incidentId     Uuid
+        acknowledgedBy Uuid
+        acknowledgedAt DateTime
+
+  feature Incident
+
+    slice StateChange CategoriseIncident
+
+      command CategoriseIncident
+        category      IncidentCategory
+        categorisedBy Uuid
+        version       Int
+        reads Incident
+        handler
+          file Integration/Canonical/IncidentService/CategoriseIncident.cs
+
+      event IncidentCategorised
+        file Integration/Canonical/IncidentService/Incident.cs
+        incidentId    Uuid
+        category      IncidentCategory
+        categorisedBy Uuid
+
+    slice StateChange CloseIncident
+
+      command CloseIncident
+        closedBy Uuid
+        version  Int
+        reads Incident
+        handler
+          file Integration/Canonical/IncidentService/CloseIncident.cs
+
+      event IncidentClosed
+        file Integration/Canonical/IncidentService/Incident.cs
+        closedBy Uuid
+
+    slice StateView GetIncident
+
+      query GetIncident => Incident optional
+        by id Uuid
+        performer
+          file Integration/Canonical/IncidentService/GetIncidentEndpoint.cs
+
+    slice StateView Incident
+
+      readmodel Incident
+        file Integration/Canonical/IncidentService/Incident.cs
+        id                               Uuid
+        version                          Int
+        status                           IncidentStatus
+        category                         IncidentCategory optional
+        hasOutstandingResponseToCustomer Bool
+
+      reducer IncidentSnapshot => Incident
+        on AgentRespondedToIncident
+          file Integration/Canonical/IncidentService/Incident.cs
+        on Archived
+          file Integration/Canonical/IncidentService/Incident.cs
+        on CustomerRespondedToIncident
+          file Integration/Canonical/IncidentService/Incident.cs
+        on IncidentClosed
+          file Integration/Canonical/IncidentService/Incident.cs
+        on IncidentLogged
+          file Integration/Canonical/IncidentService/Incident.cs
+        on IncidentResolved
+          file Integration/Canonical/IncidentService/Incident.cs
+        on ResolutionAcknowledgedByCustomer
+          file Integration/Canonical/IncidentService/Incident.cs
+
+  feature LogIncident
+
+    slice StateChange LogIncident
+
+      command LogIncident
+        customerId  Uuid
+        contact     Contact
+        description String
+        loggedBy    Uuid
+        handler
+          file Integration/Canonical/IncidentService/LogIncident.cs
+
+      event IncidentLogged
+        file Integration/Canonical/IncidentService/Incident.cs
+        customerId  Uuid
+        contact     Contact
+        description String
+        loggedBy    Uuid

@@ -225,6 +225,8 @@ It does not print these newer constructs, even when your application has somethi
 | v87 | The caller's user name in policy state conditions |
 | v88 | Tests of whether an optional command property was supplied, in `produces when` |
 
+It also does not print the `service` declarations and `external` sink blocks that came with Screenplay 7.62.0. They have no model version of their own.
+
 A newer `Cratis.Screenplay` package keeps the compiler that checks the printed source current. It does not add any of these constructs to the output.
 
 ## Declared Wolverine slice patterns
