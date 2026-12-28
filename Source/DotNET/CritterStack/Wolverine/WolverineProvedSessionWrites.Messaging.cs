@@ -88,6 +88,7 @@ internal static partial class WolverineFacts
     {
         readonly List<SessionMessageCall> _messages = [];
         readonly HashSet<TextSpan> _admittedBusUses = [];
+        readonly HashSet<TextSpan> _admittedLocalPayloads = [];
         int _enrollment = -1;
 
         public bool IsMessagingParameter(IParameterSymbol parameter) =>
@@ -169,13 +170,31 @@ internal static partial class WolverineFacts
                 return true;
             }
 
-            if (_messages.Count == 0 || body.DescendantNodes().OfType<ExpressionSyntax>().Any(IsUnprovedMessagingUse))
+            if (_messages.Count == 0 || HasUnprovedMessagingBody(body))
             {
                 return false;
             }
 
             return messaging.Kind == SessionWriteMessagingKind.DirectBus || HasProvedEnrollment(scope);
         }
+
+        bool HasUnprovedMessagingBody(BlockSyntax body) => body.DescendantNodes().Any(node => node switch
+        {
+            GotoStatementSyntax or LabeledStatementSyntax => true,
+            ExpressionSyntax expression => IsUnprovedMessagingUse(expression) || IsUnprovedPropertyAccess(expression),
+            _ => false
+        });
+
+        bool IsUnprovedPropertyAccess(ExpressionSyntax expression) =>
+            source.SemanticModel.GetOperation(expression) is IPropertyReferenceOperation && !IsAdmittedPropertyOperand(expression);
+
+        bool IsAdmittedPropertyOperand(ExpressionSyntax expression) => ContainsReceiver(expression) ||
+            _messages.Exists(message => message.Payload.Contains(expression.Span)) ||
+            expression.AncestorsAndSelf().Any(IsAdmittedSessionOperand);
+
+        bool IsAdmittedSessionOperand(SyntaxNode node) => _admittedLocalPayloads.Contains(node.Span) ||
+            (node is ExpressionSyntax { Parent: ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax call } } &&
+             Contains(call) && !_admittedBusUses.Contains(call.Span));
 
         // Constructor enrollment is not evidence that this outbox is enlisted with the session being saved here.
         bool HasProvedEnrollment(WolverineFactScope scope) => _enrollment >= 0 &&

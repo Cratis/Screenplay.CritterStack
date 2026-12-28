@@ -204,6 +204,11 @@ internal static partial class WolverineFacts
             }
 
             uses.Add(reference.Syntax.Span);
+            if (messaging is not null)
+            {
+                _admittedLocalPayloads.Add(initializer.Span);
+            }
+
             return value;
         }
     }
