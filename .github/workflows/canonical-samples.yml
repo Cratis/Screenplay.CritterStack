@@ -92,6 +92,7 @@ jobs:
           dotnet add samples/critter-stack/Reports/Reports.csproj package Microsoft.OpenApi --version 2.7.5
 
       - name: Build canonical applications
+        id: samples
         run: |
           dotnet build samples/critter-stack/BankAccountES/BankAccountES.csproj --configuration Debug
           dotnet build samples/critter-stack/CqrsMinimalApi/CqrsMinimalApi.csproj --configuration Debug
@@ -103,6 +104,7 @@ jobs:
           dotnet build samples/helpdesk/Helpdesk.Api/Helpdesk.Api.csproj --configuration Debug
 
       - name: Generate and verify BankAccountES
+        if: ${{ !cancelled() && steps.samples.outcome == 'success' }}
         env:
           CRATIS_CANONICAL_ACTUAL_DIR: ${{ runner.temp }}/canonical-actual
         run: |
@@ -114,6 +116,7 @@ jobs:
             adapter/Source/DotNET/CritterStack.Specs/Golden/canonical/BankAccountES
 
       - name: Generate and verify document CRUD
+        if: ${{ !cancelled() && steps.samples.outcome == 'success' }}
         env:
           CRATIS_CANONICAL_ACTUAL_DIR: ${{ runner.temp }}/canonical-actual
         run: |
@@ -125,6 +128,7 @@ jobs:
             adapter/Source/DotNET/CritterStack.Specs/Golden/canonical/CqrsMinimalApi
 
       - name: Generate and verify Marten operation returns
+        if: ${{ !cancelled() && steps.samples.outcome == 'success' }}
         env:
           CRATIS_CANONICAL_ACTUAL_DIR: ${{ runner.temp }}/canonical-actual
         run: |
@@ -136,6 +140,7 @@ jobs:
             adapter/Source/DotNET/CritterStack.Specs/Golden/canonical/Reports
 
       - name: Generate and verify Marten async projections
+        if: ${{ !cancelled() && steps.samples.outcome == 'success' }}
         env:
           CRATIS_CANONICAL_ACTUAL_DIR: ${{ runner.temp }}/canonical-actual
         run: |
@@ -147,6 +152,7 @@ jobs:
             adapter/Source/DotNET/CritterStack.Specs/Golden/canonical/Trip
 
       - name: Generate and verify CommunityKitchen
+        if: ${{ !cancelled() && steps.samples.outcome == 'success' }}
         env:
           CRATIS_CANONICAL_ACTUAL_DIR: ${{ runner.temp }}/canonical-actual
         run: |
@@ -157,6 +163,7 @@ jobs:
             "${RUNNER_TEMP}/CommunityKitchen.play"
 
       - name: Generate and verify IncidentService
+        if: ${{ !cancelled() && steps.samples.outcome == 'success' }}
         env:
           CRATIS_CANONICAL_ACTUAL_DIR: ${{ runner.temp }}/canonical-actual
         run: |
@@ -167,6 +174,7 @@ jobs:
             "${RUNNER_TEMP}/IncidentService.play"
 
       - name: Generate and verify Vogen concepts
+        if: ${{ !cancelled() && steps.samples.outcome == 'success' }}
         env:
           CRATIS_CANONICAL_ACTUAL_DIR: ${{ runner.temp }}/canonical-actual
         run: |
@@ -177,6 +185,7 @@ jobs:
             "${RUNNER_TEMP}/VogenConcepts.play"
 
       - name: Generate and verify legacy HelpDesk
+        if: ${{ !cancelled() && steps.samples.outcome == 'success' }}
         env:
           CRATIS_CANONICAL_ACTUAL_DIR: ${{ runner.temp }}/canonical-actual
         run: |
