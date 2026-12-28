@@ -48,7 +48,7 @@ internal static partial class WolverineFacts
         public bool ContainsReceiver(ExpressionSyntax receiver) => receiver.SyntaxTree == source.Declaration.SyntaxTree && _receivers.Contains(receiver.Span);
 
         static bool IsExactSessionParameter(IParameterSymbol parameter, DotNetProjectCompilation project) =>
-            parameter.RefKind == RefKind.None && !parameter.Type.Locations.Any(location => location.IsInSource) &&
+            IsUnmodifiedServiceParameter(parameter) && !parameter.Type.Locations.Any(location => location.IsInSource) &&
             IsExactNativeType(parameter.Type, WellKnownTypes.MartenDocumentSession, project);
 
         static bool IsDocumentCollection(INamedTypeSymbol type) => type.AllInterfaces.Any(contract =>
