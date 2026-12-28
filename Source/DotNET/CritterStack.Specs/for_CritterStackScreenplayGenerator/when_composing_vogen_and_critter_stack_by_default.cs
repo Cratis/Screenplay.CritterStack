@@ -16,7 +16,7 @@ public class when_composing_vogen_and_critter_stack_by_default : given.a_compose
     [Fact] void should_keep_enum_provenance_independent_of_vogen() => EvidenceFor(ArtifactKind.Concept, "OrderStatus").Single().Adapter.Id.ShouldEqual("cratis.critter-stack");
     [Fact] void should_generate_the_vogen_uuid_concept() => _result.Source.ShouldContain("concept OrderId : Uuid");
     [Fact] void should_generate_the_vogen_text_concept() => _result.Source.ShouldContain("concept CustomerCode : String");
-    [Fact] void should_resolve_the_command_concept_usage() => System.Text.RegularExpressions.Regex.IsMatch(_result.Source, @"\bid +OrderId\b").ShouldBeTrue();
+    [Fact] void should_resolve_the_command_concept_usage() => string.Join(' ', _result.Source.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ShouldContain("id OrderId");
     [Theory]
     [InlineData("type Shipment")]
     [InlineData("type Destination")]
