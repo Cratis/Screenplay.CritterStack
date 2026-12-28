@@ -2,10 +2,10 @@ domain BankAccountES
 
 type Transaction
   file BankAccountES/TransactionHistory.cs
-  type String
-  amount Decimal
+  type         String
+  amount       Decimal
   balanceAfter Decimal
-  timestamp DateTime
+  timestamp    DateTime
 
 module BankAccountES
 
@@ -15,10 +15,10 @@ module BankAccountES
 
       readmodel Account
         file BankAccountES/Account.cs
-        id Uuid
+        id       Uuid
         clientId Uuid
         currency String
-        balance Decimal
+        balance  Decimal
 
       reducer AccountSnapshot => Account
         on AccountOpened
@@ -32,14 +32,14 @@ module BankAccountES
 
       command DepositFunds
         accountId Uuid identifier
-        amount Decimal
+        amount    Decimal
         reads Account by accountId
         produces FundsDeposited
 
       event FundsDeposited
         file BankAccountES/Account.cs
-        accountId Uuid
-        amount Decimal
+        accountId  Uuid
+        amount     Decimal
         newBalance Decimal
 
     slice StateView GetAccount
@@ -60,15 +60,15 @@ module BankAccountES
 
       command WithdrawFunds
         accountId Uuid identifier
-        amount Decimal
+        amount    Decimal
         reads Account by accountId
         handler
           file BankAccountES/WithdrawFunds.cs
 
       event FundsWithdrawn
         file BankAccountES/Account.cs
-        accountId Uuid
-        amount Decimal
+        accountId  Uuid
+        amount     Decimal
         newBalance Decimal
 
   feature AccountTransactions
@@ -77,9 +77,9 @@ module BankAccountES
 
       readmodel AccountTransactions
         file BankAccountES/TransactionHistory.cs
-        id Uuid
+        id           Uuid
         transactions Transaction[]
-        balance Decimal
+        balance      Decimal
 
       reducer AccountTransactionsProjection => AccountTransactions
         on AccountOpened
@@ -102,8 +102,8 @@ module BankAccountES
 
       readmodel Client
         file BankAccountES/Client.cs
-        id Uuid
-        name String
+        id    Uuid
+        name  String
         email String
 
       reducer ClientSnapshot => Client
@@ -123,23 +123,23 @@ module BankAccountES
 
       command UpdateClient
         clientId Uuid identifier
-        name String
-        email String
+        name     String
+        email    String
         reads Client by clientId
         produces ClientUpdated
 
       event ClientUpdated
         file BankAccountES/Client.cs
         clientId Uuid
-        name String
-        email String
+        name     String
+        email    String
 
   feature EnrollClient
 
     slice StateChange EnrollClient
 
       command EnrollClient
-        name String
+        name  String
         email String
         handler
           file BankAccountES/EnrollClient.cs
@@ -147,8 +147,8 @@ module BankAccountES
       event ClientEnrolled
         file BankAccountES/Client.cs
         clientId Uuid
-        name String
-        email String
+        name     String
+        email    String
 
   feature OpenAccount
 
@@ -164,5 +164,5 @@ module BankAccountES
       event AccountOpened
         file BankAccountES/Account.cs
         accountId Uuid
-        clientId Uuid
-        currency String
+        clientId  Uuid
+        currency  String

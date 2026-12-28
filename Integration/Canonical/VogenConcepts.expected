@@ -1,5 +1,5 @@
 # Cratis-owned fixture: Vogen 8.0.7, Marten 9.45.0, Wolverine 6.45.0
-source-sha256: bb99d03fd694b6e7f230da0bd61d80a8af9da31177ce30d254a3a068fb21a667
+source-sha256: 9e4ee1a8d065a5046914a0a0afe3a66b509f242ed3a7a13d0052f4134542a1b5
 source: concept OrderKey : Uuid
 source: concept CorrelationId : Uuid
 source: concept CustomerCode : String
@@ -8,12 +8,12 @@ source: rule Validate
 source: message "Customer codes cannot be blank"
 source: file Integration/Canonical/VogenConcepts/Concepts.cs
 source: command RegisterOrder
-source: key OrderKey
-source: correlationId CorrelationId
-source: referralCode CustomerCode optional
+source: key            OrderKey
+source: correlationId  CorrelationId
+source: referralCode   CustomerCode optional
 source: event OrderRegistered
 source: command TransferBetweenOrders
-source: sourceOrder OrderKey
+source: sourceOrder      OrderKey
 source: destinationOrder OrderKey
 source: event OrderDebited
 source: event OrderCredited

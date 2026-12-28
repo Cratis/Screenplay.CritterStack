@@ -42,21 +42,21 @@ concept ResolutionType : Enum
 type Contact
   file Helpdesk.Api/Incident.cs
   contactChannel ContactChannel
-  firstName String optional
-  lastName String optional
-  emailAddress String optional
-  phoneNumber String optional
+  firstName      String optional
+  lastName       String optional
+  emailAddress   String optional
+  phoneNumber    String optional
 
 type ContractDuration
   file Helpdesk.Api/Customer.cs
   start Date
-  end Date
+  end   Date
 
 type IncidentNote
   file Helpdesk.Api/IncidentDetails.cs
-  type IncidentNoteType
-  from Uuid
-  content String
+  type              IncidentNoteType
+  from              Uuid
+  content           String
   visibleToCustomer Bool
 
 module HelpdeskApi
@@ -74,8 +74,8 @@ module HelpdeskApi
       event IncidentClosed
         file Helpdesk.Api/Incident.cs
         incidentId Uuid
-        closedBy Uuid
-        closedAt DateTime
+        closedBy   Uuid
+        closedAt   DateTime
 
     slice StateView IncidentResolved
 
@@ -89,7 +89,7 @@ module HelpdeskApi
 
       event ResolutionAcknowledgedByCustomer
         file Helpdesk.Api/Incident.cs
-        incidentId Uuid
+        incidentId     Uuid
         acknowledgedBy Uuid
         acknowledgedAt DateTime
 
@@ -98,9 +98,9 @@ module HelpdeskApi
     slice StateChange CategoriseIncident
 
       command CategoriseIncident
-        id Uuid identifier
+        id       Uuid identifier
         category IncidentCategory
-        version Int
+        version  Int
         reads IncidentDetails by id
         handler
           file Helpdesk.Api/CategoriseIncident.cs
@@ -108,20 +108,20 @@ module HelpdeskApi
       event IncidentCategorised
         file Helpdesk.Api/Incident.cs
         category IncidentCategory
-        userId Uuid
+        userId   Uuid
 
     slice StateView IncidentDetails
 
       readmodel IncidentDetails
         file Helpdesk.Api/IncidentDetails.cs
-        id Uuid
+        id         Uuid
         customerId Uuid
-        status IncidentStatus
-        notes IncidentNote[]
-        category IncidentCategory optional
-        priority IncidentPriority optional
-        agentId Uuid optional
-        version Int
+        status     IncidentStatus
+        notes      IncidentNote[]
+        category   IncidentCategory optional
+        priority   IncidentPriority optional
+        agentId    Uuid optional
+        version    Int
 
       reducer IncidentDetailsProjection => IncidentDetails
         on AgentAssignedToIncident
@@ -143,7 +143,7 @@ module HelpdeskApi
 
       command TryAssignPriority
         incidentId Uuid
-        userId Uuid
+        userId     Uuid
         reads IncidentDetails
         handler
           file Helpdesk.Api/TryAssignPriorityHandler.cs
@@ -151,22 +151,22 @@ module HelpdeskApi
       event IncidentPrioritised
         file Helpdesk.Api/Incident.cs
         priority IncidentPriority
-        userId Uuid
+        userId   Uuid
 
   feature LogIncident
 
     slice StateChange LogIncident
 
       command LogIncident
-        customerId Uuid
-        contact Contact
+        customerId  Uuid
+        contact     Contact
         description String
         handler
           file Helpdesk.Api/LogIncident.cs
 
       event IncidentLogged
         file Helpdesk.Api/Incident.cs
-        customerId Uuid
-        contact Contact
+        customerId  Uuid
+        contact     Contact
         description String
-        loggedBy Uuid
+        loggedBy    Uuid

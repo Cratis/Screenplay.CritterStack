@@ -114,7 +114,7 @@ The independent Wolverine adapter does not infer composite field types. A record
 
 ## Conventions and diagnostics
 
-The conventions below are recovered from authored source and symbol-bound framework APIs. Matching a method or attribute name alone does not establish framework behavior. The repository pins Marten 10.1.0 and Wolverine 7.1.1; the compatibility fixtures also exercise selected older APIs. These pins do not promise support for every version or configuration.
+The conventions below are recovered from authored source and symbol-bound framework APIs. Matching a method or attribute name alone does not establish framework behavior. The repository pins Marten 10.5.0 and Wolverine 7.2.0; the compatibility fixtures also exercise selected older APIs. These pins do not promise support for every version or configuration.
 
 ### Marten projection and store boundaries
 
@@ -207,6 +207,27 @@ These entries describe the cases above, not every use of a diagnostic code. Revi
 | `WOLVERINE0039` | `InheritedHandlerOmitted` | Warning / Unsupported; the combined adapter does not read a handler, endpoint or saga role that a class inherits from a base class. |
 | `WOLVERINE0040` | `IntegrationEntryPointOmitted` | Warning / Unsupported, located on a Wolverine-Marten message handler or HTTP endpoint whose complete aggregate workflow could not be proved, an entry point with an unproved returned Marten operation or session write (including an unproved save), or an unproved HTTP query using the integration. |
 | `CRITTERSTACK0005` | `EnumNumbersNotPreserved` | Warning / Unsupported; the enum has aliased or out-of-int32 numbering, is not declared as a concept, and its uses keep the plain type name. |
+
+## Screenplay executable model versions
+
+This package reads .NET source and prints `.play` source through the shared Screenplay generation SDK. It does not read or render executable models (ESM), so it never has to accept or refuse a model version.
+
+It does not print these newer constructs, even when your application has something similar:
+
+| Model version | Construct |
+|---|---|
+| v79 | Operation identities for performed and graph queries |
+| v80 | Groups and the group condition in policies |
+| v81 | The `identity` block |
+| v82 | Update-only projection handlers |
+| v83 | Query parts that come from the caller |
+| v84 | Navigation in screen dialogs |
+| v87 | The caller's user name in policy state conditions |
+| v88 | Tests of whether an optional command property was supplied, in `produces when` |
+
+It also does not print the `service` declarations and `external` sink blocks that came with Screenplay 7.62.0. They have no model version of their own.
+
+A newer `Cratis.Screenplay` package keeps the compiler that checks the printed source current. It does not add any of these constructs to the output.
 
 ## Declared Wolverine slice patterns
 
