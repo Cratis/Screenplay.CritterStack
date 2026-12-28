@@ -76,6 +76,45 @@ public class when_session_write_message_binding_is_unproved : given.a_session_wr
             EntryPoint(false, body, $"IDocumentSession session, {(outbox ? "IMartenOutbox" : "IMessageBus")} bus"), references: [external]));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    void should_omit_an_opaque_property_access_outside_the_message_and_write_operands(bool outbox)
+    {
+        var external = External(
+            """
+            using System.Threading.Tasks;
+
+            public static class ExternalEffects
+            {
+                public static ValueTask Notify
+                {
+                    get
+                    {
+                        System.Console.WriteLine("Order notice prepared");
+                        return default;
+                    }
+                }
+            }
+            """,
+            image: true);
+        var enrollment = outbox ? Enroll : "";
+        var body = Append + enrollment + Publish + "await ExternalEffects.Notify;" + ExplicitSave;
+        ShouldOmit(HostedApplication(
+            EntryPoint(false, body, $"IDocumentSession session, {(outbox ? "IMartenOutbox" : "IMessageBus")} bus"), references: [external]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    void should_omit_a_backward_jump_that_repeats_the_write_send_and_save(bool outbox)
+    {
+        var enrollment = outbox ? Enroll : "";
+        var body = "var firstPass = true; repeat: ;" + enrollment + Append + Publish + ExplicitSave +
+            "if (firstPass) { firstPass = false; goto repeat; }";
+        ShouldOmit(HostedApplication(EntryPoint(false, body, $"IDocumentSession session, {(outbox ? "IMartenOutbox" : "IMessageBus")} bus")));
+    }
+
     static void ShouldOmit(DotNetProjectCompilation project)
     {
         var result = Independent(project);

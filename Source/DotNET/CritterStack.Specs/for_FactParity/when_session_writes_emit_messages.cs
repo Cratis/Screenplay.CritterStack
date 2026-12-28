@@ -9,11 +9,12 @@ public class when_session_writes_emit_messages : given.a_session_write_applicati
     const string Enroll = "bus.Enroll(session);";
     const string Publish = "await bus.PublishAsync(new OrderNotice(command.Id));";
     const string Send = "await bus.SendAsync(new OrderNotice(command.Id));";
+    const string AppendLocal = "var placed = new OrderPlaced(command.Id);session.Events.Append(command.Id, placed);";
 
     [Theory]
     [InlineData(false, true, Enroll + Append + Publish + ExplicitSave, "publish")]
     [InlineData(true, true, Store + Enroll + Send + ExplicitSave, "send")]
-    [InlineData(false, false, Append + Publish + ExplicitSave, "publish")]
+    [InlineData(false, false, AppendLocal + Publish + ExplicitSave, "publish")]
     [InlineData(true, false, Store + ExplicitSave + Send, "send")]
     void should_preserve_the_combined_command_write_and_message_intent(bool http, bool outbox, string body, string discriminator)
     {
