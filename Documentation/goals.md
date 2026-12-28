@@ -208,6 +208,25 @@ These entries describe the cases above, not every use of a diagnostic code. Revi
 | `WOLVERINE0040` | `IntegrationEntryPointOmitted` | Warning / Unsupported, located on a Wolverine-Marten message handler or HTTP endpoint whose complete aggregate workflow could not be proved, an entry point with an unproved returned Marten operation or session write (including an unproved save), or an unproved HTTP query using the integration. |
 | `CRITTERSTACK0005` | `EnumNumbersNotPreserved` | Warning / Unsupported; the enum has aliased or out-of-int32 numbering, is not declared as a concept, and its uses keep the plain type name. |
 
+## Screenplay executable model versions
+
+This package reads .NET source and prints `.play` source through the shared Screenplay generation SDK. It does not read or render executable models (ESM), so it never has to accept or refuse a model version.
+
+It does not print these newer constructs, even when your application has something similar:
+
+| Model version | Construct |
+|---|---|
+| v79 | Operation identities for performed and graph queries |
+| v80 | Groups and the group condition in policies |
+| v81 | The `identity` block |
+| v82 | Update-only projection handlers |
+| v83 | Query parts that come from the caller |
+| v84 | Navigation in screen dialogs |
+| v87 | The caller's user name in policy state conditions |
+| v88 | Tests of whether an optional command property was supplied, in `produces when` |
+
+A newer `Cratis.Screenplay` package keeps the compiler that checks the printed source current. It does not add any of these constructs to the output.
+
 ## Declared Wolverine slice patterns
 
 The exact `Wolverine.Persistence.EventSourcing.SlicePatternAttribute` constructor accepts `SlicePattern`. Its mappings are explicit:
