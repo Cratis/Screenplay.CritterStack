@@ -12,10 +12,10 @@ namespace Cratis.CritterStack.Screenplay.Wolverine;
 
 internal static partial class WolverineFacts
 {
-    static bool HasUnprovedSessionTransfers(IMethodSymbol method, DotNetProjectCompilation project) =>
+    static bool HasUnprovedSessionTransfers(IMethodSymbol method, DotNetProjectCompilation project, WolverineProvedSessionWrites? provedWrites = null) =>
         WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
             declaration.Declaration.DescendantNodes().OfType<ExpressionSyntax>().Any(expression =>
-                IsSessionEscape(expression, declaration.SemanticModel))) || HasUnfollowedSessionMember(method, project);
+                provedWrites?.ContainsReceiver(expression) != true && IsSessionEscape(expression, declaration.SemanticModel))) || HasUnfollowedSessionMember(method, project);
 
     // Check where each session value goes, including ones buried inside an argument, initializer or closure.
     static bool IsSessionEscape(ExpressionSyntax expression, SemanticModel model) =>

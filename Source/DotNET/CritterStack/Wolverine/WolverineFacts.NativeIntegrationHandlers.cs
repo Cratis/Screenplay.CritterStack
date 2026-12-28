@@ -19,7 +19,7 @@ internal static partial class WolverineFacts
     {
         var handlers = ObserveEntryPoints(scope.Project, policy)
             .Where(entry => entry.Endpoint is null && (HasMartenAggregateWorkflow(entry.Method, scope.Project) ||
-                HasReturnedMartenOperation(entry.Method)));
+                HasReturnedMartenOperation(entry.Method) || IsSessionWriteCandidate(entry.Method, scope.Project)));
         foreach (var handler in handlers)
         {
             EmitIntegrationHandler(scope, handler.Method, validation, defaultOwnership);
@@ -71,11 +71,18 @@ internal static partial class WolverineFacts
     static bool UsesDefaultMartenStore(WolverineFactScope scope, IMethodSymbol method, BackendOwnership defaultOwnership) =>
         defaultOwnership.CanEmit && (scope.Resolver?.ForMethod(scope.Project, method) ?? BackendOwnership.Legacy) == defaultOwnership;
 
-    static bool HasIntegrationHandlerProof(WolverineFactScope scope, StateChangeShape shape, IParameterSymbol request, INamedTypeSymbol requestType) =>
-        HasReturnedMartenOperation(shape.Method)
+    static bool HasIntegrationHandlerProof(WolverineFactScope scope, StateChangeShape shape, IParameterSymbol request, INamedTypeSymbol requestType)
+    {
+        if (IsSessionWriteCandidate(shape.Method, scope.Project))
+        {
+            return HasIntegrationSessionWriteProof(scope, shape, request, isHttpEndpoint: false);
+        }
+
+        return HasReturnedMartenOperation(shape.Method)
             ? (HasIntegrationStreamStartProof(scope, shape) || HasIntegrationDocumentOperationProof(scope, shape)) &&
                 !HasUnprovedPipeline(scope, shape.Method, requestType, isHttpEndpoint: false)
             : HasIntegrationAggregateProof(scope, shape, request, requestType);
+    }
 
     static bool HasIntegrationStreamStartProof(WolverineFactScope scope, StateChangeShape shape)
     {
@@ -215,12 +222,16 @@ internal static partial class WolverineFacts
         IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineLegacyAggregateHandlerAttribute, project) ||
         IsExactAuthoredAttribute(attribute, WellKnownTypes.WolverineConsistentAggregateHandlerAttribute, project);
 
-    static void ReportUnprovedIntegrationHandler(WolverineFactScope scope, IMethodSymbol method) => ReportIntegrationOmission(
-        scope,
-        method,
-        $"Message handler '{DotNetMethodIdentity.DisplayName(method)}' is not emitted because the Wolverine-Marten adapter could not prove its complete aggregate workflow",
-        "handler",
-        "Wolverine-Marten message handler");
+    static void ReportUnprovedIntegrationHandler(WolverineFactScope scope, IMethodSymbol method)
+    {
+        var reason = IsSessionWriteCandidate(method, scope.Project) ? "its session writes and save" : "its complete aggregate workflow";
+        ReportIntegrationOmission(
+            scope,
+            method,
+            $"Message handler '{DotNetMethodIdentity.DisplayName(method)}' is not emitted because the Wolverine-Marten adapter could not prove {reason}",
+            "handler",
+            "Wolverine-Marten message handler");
+    }
 
     static void ReportIntegrationOmission(
         WolverineFactScope scope,

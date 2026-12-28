@@ -21,6 +21,7 @@ internal static partial class WolverineFacts
         WolverineValidationAuthorizationDiscoveryResult validation,
         BackendOwnership defaultOwnership)
     {
+        var store = new IntegrationEndpointStore(defaultOwnership, new(() => HasUnconfiguredGuidStore(context, scope)));
         var endpoints = ObserveEntryPoints(scope.Project, policy)
             .Select(entry => entry.Endpoint)
             .OfType<HttpEndpoint>();
@@ -32,7 +33,7 @@ internal static partial class WolverineFacts
             }
             else
             {
-                EmitIntegrationEndpoint(scope, context, endpoint, validation, defaultOwnership);
+                EmitIntegrationEndpoint(scope, context, endpoint, validation, store);
             }
         }
     }
@@ -66,11 +67,12 @@ internal static partial class WolverineFacts
         DotNetAnalysisContext context,
         HttpEndpoint endpoint,
         WolverineValidationAuthorizationDiscoveryResult validation,
-        BackendOwnership defaultOwnership)
+        IntegrationEndpointStore store)
     {
         var startsStream = HasStreamStartResult(endpoint.Method, scope.Project);
         var returnsOperation = HasReturnedMartenOperation(endpoint.Method);
-        if (!returnsOperation && !HasMartenAggregateWorkflow(endpoint.Method, scope.Project))
+        if (!returnsOperation && !HasMartenAggregateWorkflow(endpoint.Method, scope.Project) &&
+            !IsSessionWriteCandidate(endpoint.Method, scope.Project))
         {
             return;
         }
@@ -86,7 +88,7 @@ internal static partial class WolverineFacts
         }
 
         var firstFact = scope.Facts.Count;
-        if (UsesDefaultMartenStore(scope, endpoint.Method, defaultOwnership) && HasIntegrationEndpointProof(legacy, command, returnsOperation, startsStream))
+        if (UsesDefaultMartenStore(scope, endpoint.Method, store.Ownership) && HasIntegrationEndpointProof(legacy, command, (returnsOperation, startsStream), store.HasPlainGuidIdentity))
         {
             AnalyzeWithSlicePattern(scope, endpoint.Method, endpoint, owned =>
                 EmitEndpointCommand(
@@ -103,12 +105,21 @@ internal static partial class WolverineFacts
 
         if (scope.Facts.Count == firstFact)
         {
-            var reason = returnsOperation && !startsStream ? "could not prove its returned Marten operation" : "could not prove its complete aggregate workflow";
+            var reason = IsSessionWriteCandidate(endpoint.Method, scope.Project) switch
+            {
+                true => "could not prove its session writes and save",
+                _ when returnsOperation && !startsStream => "could not prove its returned Marten operation",
+                _ => "could not prove its complete aggregate workflow"
+            };
             ReportOmittedIntegrationEndpoint(scope, endpoint, reason, "command");
         }
     }
 
-    static bool HasIntegrationEndpointProof(WolverineFactScope scope, EndpointCommand command, bool returnsOperation, bool startsStream)
+    static bool HasIntegrationEndpointProof(
+        WolverineFactScope scope,
+        EndpointCommand command,
+        (bool ReturnsOperation, bool StartsStream) returnEffects,
+        Lazy<bool> guidDefaultStore)
     {
         var project = scope.Project;
         var method = command.Endpoint.Method;
@@ -119,14 +130,24 @@ internal static partial class WolverineFacts
             return false;
         }
 
-        if (startsStream)
+        if (IsSessionWriteCandidate(command.Endpoint.Method, project))
+        {
+            return HasIntegrationSessionWriteProof(scope, shape, request, isHttpEndpoint: true);
+        }
+
+        if (returnEffects.StartsStream)
         {
             return HasEndpointStreamStartProof(scope, shape);
         }
 
-        if (returnsOperation)
+        if (returnEffects.ReturnsOperation)
         {
             return HasEndpointDocumentOperationProof(scope, shape);
+        }
+
+        if (shape.ParameterBindings.Count > 0 && HasMartenStreamEndpointProof(scope, command, request, guidDefaultStore))
+        {
+            return true;
         }
 
         if (HasUnprovedEndpointEffects(scope, shape))
@@ -175,4 +196,6 @@ internal static partial class WolverineFacts
         $"HTTP {endpoint.Verb} endpoint '{endpoint.Method.ContainingType.Name}.{endpoint.Method.Name}' is not emitted because the Wolverine-Marten adapter {reason}",
         subjectKind,
         "Wolverine-Marten HTTP endpoint");
+
+    sealed record IntegrationEndpointStore(BackendOwnership Ownership, Lazy<bool> HasPlainGuidIdentity);
 }

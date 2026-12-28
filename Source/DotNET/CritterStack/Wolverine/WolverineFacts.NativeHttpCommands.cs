@@ -237,7 +237,8 @@ internal static partial class WolverineFacts
         $"HTTP {endpoint.Verb} endpoint '{endpoint.Method.ContainingType.Name}.{endpoint.Method.Name}' {reason}",
         MethodEvidence(endpoint.Method, scope.Project, scope.Adapter, EvidenceStrength.Exact, "Wolverine HTTP endpoint").Source,
         MethodSubject(scope.Project, endpoint.Method, "command"),
-        returnsOperation || HasMartenAggregateWorkflow(endpoint.Method, scope.Project));
+        returnsOperation || HasMartenAggregateWorkflow(endpoint.Method, scope.Project) ||
+        IsSessionWriteCandidate(endpoint.Method, scope.Project));
 
     static ArtifactDeclarationFact NativeCommandDeclaration(WolverineFactScope scope, ArtifactKey key, string name, Evidence evidence) => new()
     {

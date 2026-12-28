@@ -76,6 +76,8 @@ static class WellKnownTypes
     public const string MartenDocumentPolicy = "Marten.IDocumentPolicy";
     public const string MartenProjectionDocumentPolicy = "Marten.Events.Projections.ProjectionDocumentPolicy";
     public const string JasperFxSubscriptionOptions = "JasperFx.Events.Subscriptions.ISubscriptionOptions";
+    public const string MartenDocumentSession = "Marten.IDocumentSession";
+    public const string JasperFxEventOperations = "JasperFx.Events.IEventOperations";
     public const string WolverineOptions = "Wolverine.WolverineOptions";
     public const string WolverineHandlerDiscovery = "Wolverine.Configuration.HandlerDiscovery";
     public const string WolverineHandlerChain = "Wolverine.Runtime.Handlers.HandlerChain";

@@ -14,11 +14,12 @@ internal static partial class WolverineFacts
     static bool HasDocumentPersistence(
         IMethodSymbol method,
         DotNetProjectCompilation project,
-        WolverineProvedDocumentOperation? provedDocument = null) =>
+        WolverineProvedDocumentOperation? provedDocument = null,
+        WolverineProvedSessionWrites? provedWrites = null) =>
         WolverineMethodSyntax.Declarations(method, project).Any(declaration =>
             declaration.Declaration.DescendantNodes()
                 .OfType<InvocationExpressionSyntax>()
-                .Where(invocation => provedDocument?.Contains(invocation) != true)
+                .Where(invocation => provedDocument?.Contains(invocation) != true && provedWrites?.Contains(invocation) != true)
                 .Select(invocation => declaration.SemanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol)
                 .Any(invoked => invoked is not null &&
                                 _documentPersistenceMethods.Contains(invoked.Name) &&
@@ -83,7 +84,7 @@ internal static partial class WolverineFacts
                 IsPersistenceAppend(invocation, semanticModel) &&
                 (!inputs.ReadsOnlyStoredArguments || !IsUnusedStreamStart(invocation, semanticModel, inputs.Project)))
             .SelectMany(invocation => invocation.ArgumentList.Arguments)
-            .Where(argument => !inputs.ReadsOnlyStoredArguments || !IsConvertedStreamIdentity(argument.Expression, semanticModel))
+            .Where(argument => !IsConvertedStreamIdentity(argument.Expression, semanticModel))
             .Select(argument => AuthoredEventType(semanticModel.GetTypeInfo(argument.Expression).Type, inputs.Project))
             .OfType<INamedTypeSymbol>()
             .Where(eventType => !SymbolEqualityComparer.Default.Equals(eventType, inputs.Method.ContainingType));
