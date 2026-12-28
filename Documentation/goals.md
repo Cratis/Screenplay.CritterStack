@@ -114,7 +114,7 @@ The independent Wolverine adapter does not infer composite field types. A record
 
 ## Conventions and diagnostics
 
-The conventions below are recovered from authored source and symbol-bound framework APIs. Matching a method or attribute name alone does not establish framework behavior. The repository pins Marten 10.1.0 and Wolverine 7.1.1; the compatibility fixtures also exercise selected older APIs. These pins do not promise support for every version or configuration.
+The conventions below are recovered from authored source and symbol-bound framework APIs. Matching a method or attribute name alone does not establish framework behavior. The repository pins Marten 10.5.0 and Wolverine 7.2.0; the compatibility fixtures also exercise selected older APIs. These pins do not promise support for every version or configuration.
 
 ### Marten projection and store boundaries
 
