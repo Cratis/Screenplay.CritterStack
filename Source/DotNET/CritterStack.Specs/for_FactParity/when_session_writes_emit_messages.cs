@@ -17,8 +17,9 @@ public class when_session_writes_emit_messages : given.a_session_write_applicati
     [InlineData(true, false, Store + ExplicitSave + Send, "send")]
     void should_preserve_the_combined_command_write_and_message_intent(bool http, bool outbox, string body, string discriminator)
     {
+        // An authored integration call activates the adapter, but a callback disqualifies the outbox binding proof.
         var project = HostedApplication(EntryPoint(http, body, $"{Session}, {(outbox ? "IMartenOutbox" : "IMessageBus")} bus"),
-            store: outbox ? IntegratedStore : "");
+            store: outbox ? IntegratedStore : "builder.Services.AddMarten(\"Host=localhost\").IntegrateWithWolverine(_ => { });");
         var combined = Combined(project);
         var composed = Independent(project);
         var pair = Independent(project, integration: false);

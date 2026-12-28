@@ -208,6 +208,7 @@ internal static partial class WolverineFacts
             if (TryRecordEnrollment(call, invocation, body) || TryRecordMessage(call, invocation, body))
             {
                 _calls.Add(call.Span);
+                _admittedBusUses.Add(call.Span);
                 _admittedBusUses.Add(receiver.Span);
                 _admittedBusUses.Add(call.Expression.Span);
                 return true;
