@@ -136,7 +136,7 @@ module IncidentService
 
       readmodel Incident
         file Integration/Canonical/IncidentService/Incident.cs
-        id                               Uuid
+        id                               Uuid key
         version                          Int
         status                           IncidentStatus
         category                         IncidentCategory optional

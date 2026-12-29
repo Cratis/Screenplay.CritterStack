@@ -75,6 +75,8 @@ var result = generator.Generate(projects, options);
 
 For an explicit roster containing described adapters and no combined `CritterStackScreenplayAdapter`, the facade uses `DotNetAdapterRegistration.For` for described adapters and `ForLegacy` only for legacy participants. The shared runner rejects duplicate adapter IDs before probing or analyzing those registrations, even when their versions differ, while unrelated registrations can still run. The generated result retains the admitted snapshot in `AdapterRun`; reversing the roster does not resolve conflicts or choose a winner. Each generation run creates fresh admission state.
 
+The standalone Marten adapter keeps its existing read-model output; only the composed CritterStack generator adds proven keys that are compatible with its generated queries.
+
 The combined adapter cannot be registered alongside an atomic Marten, Wolverine, or Wolverine–Marten adapter: the facade raises `OverlappingCritterStackAdapters` before any adapter callbacks. Hosts invoking the shared runner directly must avoid the same overlapping coverage themselves; the identities differ, so duplicate-ID rejection cannot detect it. The parameterless facade and all-legacy compatibility rosters retain their existing generation path.
 
 The existing `(IDotNetScreenplayAdapter, ScreenplayDefinitionGenerator)` constructor remains available for hosts that supply one adapter and their own shared pipeline.

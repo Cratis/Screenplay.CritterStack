@@ -88,14 +88,17 @@ static class MartenDocumentMembers
         return properties;
     }
 
-    public static ISymbol? ConventionalIdentityMember(INamedTypeSymbol documentType)
+    public static ISymbol? ConventionalIdentityMember(INamedTypeSymbol documentType, bool requireUnique = false)
     {
         var members = MembersOf(documentType).ToArray();
-        var attributedProperty = members.OfType<IPropertySymbol>().FirstOrDefault(HasIdentityAttribute);
-        var attributedField = members.OfType<IFieldSymbol>().FirstOrDefault(HasIdentityAttribute);
-        var idProperty = members.OfType<IPropertySymbol>().FirstOrDefault(_ => string.Equals(_.Name, "Id", StringComparison.OrdinalIgnoreCase));
-        var idField = members.OfType<IFieldSymbol>().FirstOrDefault(_ => string.Equals(_.Name, "Id", StringComparison.OrdinalIgnoreCase));
-        return (ISymbol?)attributedProperty ?? (ISymbol?)attributedField ?? (ISymbol?)idProperty ?? idField;
+        var eligible = members.Where(member => member is IPropertySymbol or IFieldSymbol);
+        var attributed = eligible.Where(HasIdentityAttribute).ToArray();
+        var candidates = attributed.Length > 0
+            ? attributed
+            : eligible.Where(member => string.Equals(member.Name, "Id", StringComparison.OrdinalIgnoreCase)).ToArray();
+        return requireUnique && candidates.Length != 1
+            ? null
+            : candidates.OfType<IPropertySymbol>().FirstOrDefault() ?? (ISymbol?)candidates.FirstOrDefault();
     }
 
     public static bool IsIdentityConfiguration(IMethodSymbol method)

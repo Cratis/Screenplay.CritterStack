@@ -139,7 +139,16 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
     static bool SupportsYielded(GenerationFact fact, HashSet<FactId> yielded) =>
         fact is MethodFactSupportFact { Definition.Candidate: { } candidate } && yielded.Contains(candidate);
 
-    AdapterContribution AnalyzeForComposition(DotNetAnalysisContext context, DotNetAdapterOptions options)
+    internal AdapterContribution AnalyzeWithReadModelIdentities(
+        DotNetAnalysisContext context,
+        DotNetAdapterOptions options,
+        List<MartenReadModelIdentity> readModelIdentities) =>
+        WithCompositeTypes(context, AnalyzeForComposition(context, options, readModelIdentities));
+
+    AdapterContribution AnalyzeForComposition(
+        DotNetAnalysisContext context,
+        DotNetAdapterOptions options,
+        List<MartenReadModelIdentity>? readModelIdentities = null)
     {
         var facts = new List<GenerationFact>();
         var diagnostics = new List<GenerationDiagnostic>();
@@ -152,7 +161,12 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         foreach (var project in context.Projects)
         {
             var subjectCheckpoint = subjects.Checkpoint();
-            var marten = MartenFacts.Discover(new MartenCollectedFacts(project, options, Identity, subjects) { NativeContext = context }, stores);
+            var identities = readModelIdentities is null ? null : new MartenReadModelIdentities();
+            var marten = MartenFacts.Discover(new MartenCollectedFacts(project, options, Identity, subjects)
+            {
+                NativeContext = context,
+                ReadModelIdentities = identities
+            }, stores);
             var observations = new MartenDocumentObservations(project, Identity, ownership)
                 .Discover(MartenProjectionDiscovery.Discover(project, Identity, stores));
             var documents = new MartenDocumentCandidates(project, context, subjects).Discover(observations);
@@ -162,6 +176,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
                 continue;
             }
 
+            if (identities is not null) readModelIdentities!.AddRange(identities.Resolve(observations));
             facts.AddRange(marten.Facts);
             facts.AddRange(documents.Facts);
             facts.AddRange(reads);

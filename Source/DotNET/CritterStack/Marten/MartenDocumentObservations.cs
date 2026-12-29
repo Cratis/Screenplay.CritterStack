@@ -23,6 +23,7 @@ sealed record MartenDocumentObservation
     public IMethodSymbol? Method { get; init; }
     public bool HasExplicitIdentity { get; init; }
     public ISymbol? IdentityMember { get; init; }
+    public ISymbol? IdentityOptions { get; init; }
     public RelationshipKind? Relationship { get; init; }
     public BackendOwnership HandlerOwnership { get; init; } = BackendOwnership.Legacy;
 }
@@ -105,6 +106,9 @@ sealed class MartenDocumentObservations(
         if (target.Type is not { } type || !IsSourceType(type)) return null;
         var containingMethod = model.GetEnclosingSymbol(invocation.SpanStart) as IMethodSymbol;
         var identity = IsIdentityConfiguration(method);
+        var (identityMember, identityOptions) = identity
+            ? (ResolveIdentityMember(invocation, model, type), MartenStoreOptionsBinding.StableOptionsReceiver(invocation, model))
+            : default;
         var evidence = identity ? IdentityEvidence(project, adapter, invocation, type) : UsageEvidence(project, adapter, invocation, method.Name);
         var relationship = target.Compiled ? null : RelationshipKindFor(method.Name);
         return new()
@@ -117,7 +121,8 @@ sealed class MartenDocumentObservations(
             Preference = PreferenceFor(method),
             Method = containingMethod,
             HasExplicitIdentity = identity,
-            IdentityMember = identity ? ResolveIdentityMember(invocation, model, type) : null,
+            IdentityMember = identityMember,
+            IdentityOptions = identityOptions,
             Relationship = relationship,
             HandlerOwnership = containingMethod is null ? BackendOwnership.Legacy : ownership.ForMethod(project, containingMethod)
         };

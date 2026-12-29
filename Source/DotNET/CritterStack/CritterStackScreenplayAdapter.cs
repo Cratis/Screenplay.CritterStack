@@ -81,12 +81,14 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
     /// <param name="options">The adapter options.</param>
     /// <param name="useSharedPlacement">Whether to derive shared source placement.</param>
     /// <param name="implementations">The opt-in, selected-project authored implementation manifest.</param>
+    /// <param name="readModelIdentities">The facade's optional collector for read-model identity candidates.</param>
     /// <returns>The contribution; the composer must remove type subjects without a contributed concept.</returns>
     internal AdapterContribution AnalyzeForComposition(
         DotNetAnalysisContext context,
         DotNetAdapterOptions options,
         bool useSharedPlacement,
-        AuthoredImplementationManifest? implementations = null)
+        AuthoredImplementationManifest? implementations = null,
+        List<Marten.MartenReadModelIdentity>? readModelIdentities = null)
     {
         var facts = new List<GenerationFact>();
         var diagnostics = new List<GenerationDiagnostic>();
@@ -104,7 +106,8 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
             var projectDiagnostics = new List<GenerationDiagnostic>();
             var projectPlacements = new List<CritterStackPlacementIntent>();
 
-            var marten = Marten.MartenFacts.Discover(project, options, Identity, subjects, stores);
+            var identities = readModelIdentities is null ? null : new Marten.MartenReadModelIdentities();
+            var marten = Marten.MartenFacts.Discover(new Marten.MartenCollectedFacts(project, options, Identity, subjects) { ReadModelIdentities = identities }, stores);
             projectFacts.AddRange(marten.Facts);
             projectDiagnostics.AddRange(marten.Diagnostics);
             projectPlacements.AddRange(marten.Placements ?? []);
@@ -123,6 +126,11 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
                 continue;
             }
 
+            if (identities is not null)
+            {
+                var observations = new Marten.MartenDocumentObservations(project, Identity, ownership).Discover();
+                readModelIdentities!.AddRange(identities.Resolve(observations));
+            }
             facts.AddRange(projectFacts);
             diagnostics.AddRange(projectDiagnostics);
             placements.AddRange(projectPlacements);

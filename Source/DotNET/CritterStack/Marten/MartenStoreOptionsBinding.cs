@@ -57,21 +57,27 @@ static class MartenStoreOptionsBinding
             SymbolEqualityComparer.Default.Equals(option, root) || SymbolEqualityComparer.Default.Equals(option, initializedSymbol));
     }
 
-    public static bool IsOptionsReceiver(InvocationExpressionSyntax invocation, SemanticModel model)
+    public static ISymbol? OptionsReceiver(InvocationExpressionSyntax invocation, SemanticModel model)
     {
         if (invocation.Expression is not MemberAccessExpressionSyntax access)
         {
-            return false;
+            return null;
         }
 
-        var type = RootSymbol(access.Expression, model) switch
+        var root = RootSymbol(access.Expression, model);
+        var type = root switch
         {
             IParameterSymbol parameter => parameter.Type,
             ILocalSymbol local => local.Type,
             _ => null
         };
-        return type is not null && IsOptions(type);
+        return type is not null && IsOptions(type) ? root : null;
     }
+
+    public static ISymbol? StableOptionsReceiver(InvocationExpressionSyntax invocation, SemanticModel model) =>
+        OptionsReceiver(invocation, model) is { } root && !IsReassigned(root, invocation.SyntaxTree, model) ? root : null;
+
+    public static bool IsOptionsReceiver(InvocationExpressionSyntax invocation, SemanticModel model) => OptionsReceiver(invocation, model) is not null;
 
     public static bool IsReassigned(ISymbol local, SyntaxTree tree, SemanticModel model) =>
         tree.GetRoot().DescendantNodes().OfType<AssignmentExpressionSyntax>()
