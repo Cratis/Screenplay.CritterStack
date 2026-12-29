@@ -42,6 +42,11 @@ sealed class MartenBackendOwnershipResolver(
             return stores.ForMarker(project, marker);
         }
 
+        if (MartenKeyedServices.IsReceiver(project, invocation))
+        {
+            return BackendOwnership.Unknown;
+        }
+
         return OptionsOrEnclosingOwnership(project, invocation, model, owner);
     }
 
