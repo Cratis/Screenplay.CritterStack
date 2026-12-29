@@ -21,7 +21,7 @@ static class MartenKeyedServices
     /// <param name="invocation">The Marten invocation.</param>
     /// <returns>True when the receiver is a keyed parameter, or a local, field or property set from one.</returns>
     public static bool IsReceiver(DotNetProjectCompilation project, InvocationExpressionSyntax invocation) =>
-        ComesFromKeyedParameter(project, invocation, new(SymbolEqualityComparer.Default));
+        ComesFromKeyedParameter(project, invocation, [with(SymbolEqualityComparer.Default)]);
 
     static bool ComesFromKeyedParameter(DotNetProjectCompilation project, ExpressionSyntax expression, HashSet<ISymbol> visited)
     {
