@@ -52,18 +52,18 @@ public class when_emitting_document_operations_on_keyed_sessions : given.a_marte
         """;
 
     AdapterContribution _contribution = null!;
-    string[] _handlers = [];
+    string[] _storingMethods = [];
 
     void Because()
     {
         _contribution = Analyze(ProjectFor(Source));
-        _handlers = [.. _contribution.Facts.OfType<ArtifactFact>()
-            .Where(fact => fact.Definition.Key.Kind == ArtifactKind.Handler)
-            .Select(fact => fact.Definition.Key.Subject.Value)];
+        _storingMethods = [.. _contribution.Facts.OfType<RelationshipFact>()
+            .Where(fact => fact.Definition.Key.Kind == RelationshipKind.Stores)
+            .Select(fact => fact.Definition.Key.Source.Value)];
     }
 
-    [Fact] void should_keep_operations_on_sessions_with_a_known_store() => _handlers.Length.ShouldEqual(4);
-    [Fact] void should_not_emit_operations_on_keyed_sessions() => _handlers.Any(handler => handler.Contains("Keyed", StringComparison.Ordinal) && !handler.Contains("Unkeyed", StringComparison.Ordinal)).ShouldBeFalse();
+    [Fact] void should_keep_operations_on_sessions_with_a_known_store() => _storingMethods.Length.ShouldEqual(4);
+    [Fact] void should_not_emit_operations_on_keyed_sessions() => _storingMethods.Any(method => method.Contains("Keyed", StringComparison.Ordinal)).ShouldBeFalse();
     [Fact] void should_report_each_keyed_operation_as_unknown_ownership() => _contribution.Diagnostics.Count(diagnostic => diagnostic.Code == GenerationDiagnosticCodes.UnknownBackendScope && diagnostic.Source is not null).ShouldEqual(5);
     [Fact] void should_use_compilable_operations() => ProjectFor(Source).Compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
 }
