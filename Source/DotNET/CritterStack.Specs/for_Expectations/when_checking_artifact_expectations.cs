@@ -70,7 +70,7 @@ public class when_checking_artifact_expectations : given.a_canonical_kitchen_res
     [Fact] void should_meet_an_identifier_property_of_a_document() => Met(ExpectationKind.Identifier, "Document:BatchCard:id").ShouldBeTrue();
     [Fact] void should_not_meet_an_identifier_that_is_an_ordinary_property() => Met(ExpectationKind.Identifier, "Command:PlanBatch:recipe").ShouldBeFalse();
     [Fact] void should_not_meet_an_identifier_that_is_not_declared() => Met(ExpectationKind.Identifier, "Command:PlanBatch:missing").ShouldBeFalse();
-    [Fact] void should_not_meet_an_identifier_property_on_a_variant_that_does_not_mark_it() => Met(ExpectationKind.Identifier, "ReadModel:BatchCard:id").ShouldBeFalse();
+    [Fact] void should_meet_an_identifier_property_of_a_read_model_with_proven_identity() => Met(ExpectationKind.Identifier, "ReadModel:BatchCard:id").ShouldBeTrue();
     [Fact] void should_not_meet_an_identifier_without_a_property() => Met(ExpectationKind.Identifier, "Command:PlanBatch").ShouldBeFalse();
     [Fact] void should_meet_a_not_identifier_for_an_ordinary_property() => Met(ExpectationKind.NotIdentifier, "Command:PlanBatch:recipe").ShouldBeTrue();
     [Fact] void should_not_meet_a_not_identifier_for_an_identifier_property() => Met(ExpectationKind.NotIdentifier, "Command:PlanBatch:id").ShouldBeFalse();

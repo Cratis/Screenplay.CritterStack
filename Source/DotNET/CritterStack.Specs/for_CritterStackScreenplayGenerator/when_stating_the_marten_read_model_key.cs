@@ -39,10 +39,17 @@ public class when_stating_the_marten_read_model_key : given.a_community_kitchen_
     [InlineData(null, true, "id")]
     void should_keep_the_lookup_and_only_state_a_compatible_key(string? by, bool list, string? key)
     {
-        var parameter = by == "id" ? "System.Guid id" : by is null ? "" : "string recipe";
+        var parameter = by switch
+        {
+            "id" => "System.Guid id",
+            null => "",
+            _ => "System.Guid recipe"
+        };
         var result = list ? "BatchCard[]" : "BatchCard?";
         var body = list ? "[]" : "null";
-        var project = Project(endpoint: $$"""
+
+        // Wolverine does not expose primitive endpoint parameters as query members.
+        var project = Project(recipeType: "System.Guid", endpoint: $$"""
             [Wolverine.Http.WolverineGet("/batches")]
             public static {{result}} Get({{parameter}}) => {{body}};
             """);
@@ -74,16 +81,16 @@ public class when_stating_the_marten_read_model_key : given.a_community_kitchen_
         KeyOf(new ScreenplayDefinitionGenerator().Generate([contribution], new() { Domain = Domain })).ShouldBeNull();
     }
 
-    static DotNetProjectCompilation Project(string member = "", string configuration = "", string endpoint = "") => CreateProject(
+    static DotNetProjectCompilation Project(string member = "", string configuration = "", string recipeType = "string", string endpoint = "") => CreateProject(
     [
         ($$"""
         namespace Kitchen.Cards;
 
-        public record BatchPlanned(System.Guid Id, string Recipe);
+        public record BatchPlanned(System.Guid Id, {{recipeType}} Recipe);
         public class BatchCard
         {
             public System.Guid Id { get; set; }
-            public string Recipe { get; set; } = "";
+            public {{recipeType}} Recipe { get; set; } = default!;
             {{member}}
         }
         public class BatchCardProjection : Marten.Events.Aggregation.SingleStreamProjection<BatchCard, System.Guid>
@@ -118,8 +125,11 @@ public class when_stating_the_marten_read_model_key : given.a_community_kitchen_
         var generator = new ScreenplayDefinitionGenerator();
         var options = new ScreenplayGenerationOptions { Domain = Domain };
         yield return generator.Generate([new CritterStackScreenplayAdapter().Analyze(context, new())], options);
-        yield return generator.Generate(DotNetAdapterRunner.Run(
-            [DotNetAdapterRegistration.For(new MartenScreenplayAdapter()), DotNetAdapterRegistration.For(new WolverineScreenplayAdapter())], context, new()), options);
+        var snapshot = DotNetAdapterRunner.Run(
+            [DotNetAdapterRegistration.For(new MartenScreenplayAdapter()), DotNetAdapterRegistration.For(new WolverineScreenplayAdapter())],
+            context,
+            new());
+        yield return generator.Generate(snapshot, options);
     }
 
     static string? KeyOf(GeneratedScreenplayDefinition definition) =>
