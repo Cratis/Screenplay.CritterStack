@@ -2,40 +2,63 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.Screenplay.Generation;
+using Cratis.Screenplay.Generation.DotNet;
 using Microsoft.CodeAnalysis;
 
 namespace Cratis.CritterStack.Screenplay.Marten;
 
 sealed record MartenReadModelIdentity(ArtifactKey Artifact, string? Member, Evidence Evidence);
 
-sealed class MartenReadModelIdentities
+sealed record MartenReadModelProjection(ArtifactKey Artifact, ProjectionRegistration Registration);
+
+sealed class MartenReadModelIdentities(DotNetAnalysisContext context)
 {
-    readonly List<(ArtifactKey Artifact, ProjectionRegistration Registration)> _projections = [];
+    // Use solution-wide type subjects even when the artifact was emitted with compatibility placement.
+    readonly CritterStackSubjectResolver _subjects = new(context);
+    readonly List<(SubjectId Model, MartenReadModelProjection Projection)> _projections = [];
+    readonly List<(SubjectId Model, MartenDocumentObservation Observation)> _configurations = [];
 
-    public void Observe(ArtifactKey artifact, ProjectionRegistration registration) => _projections.Add((artifact, registration));
+    public void ObserveProjections(DotNetProjectCompilation project, IEnumerable<MartenReadModelProjection> projections) =>
+        _projections.AddRange(projections.Select(projection => (_subjects.SubjectForType(project, projection.Registration.Model), projection)));
 
-    public IEnumerable<MartenReadModelIdentity> Resolve(IEnumerable<MartenDocumentObservation> observations)
+    public void ObserveConfiguration(DotNetProjectCompilation project, MartenDocumentObservation observation)
     {
-        var configurations = observations.Where(observation => observation.HasExplicitIdentity)
-            .ToLookup(observation => observation.Type, SymbolEqualityComparer.Default);
-        foreach (var (artifact, registration) in _projections)
+        if (observation.HasExplicitIdentity)
         {
-            var sameOwnership = configurations[registration.Model].Where(observation => observation.Ownership == registration.Ownership).ToArray();
-            var configured = sameOwnership.Where(observation => BelongsTo(observation, registration)).ToArray();
-            var identity = HasUnboundConfiguration(sameOwnership, registration)
-                ? null
-                : MartenDocumentIdentityFacts.ProvenMemberFor(registration.Model, configured);
-            yield return new(artifact, RepresentedMember(registration.Model, identity), configured.FirstOrDefault()?.Evidence ?? registration.Evidence);
+            _configurations.Add((_subjects.SubjectForType(project, observation.Type), observation));
+        }
+    }
+
+    public IEnumerable<MartenReadModelIdentity> Resolve()
+    {
+        var configurations = _configurations.ToLookup(configuration => configuration.Model, configuration => configuration.Observation);
+        foreach (var (model, (artifact, registration)) in _projections)
+        {
+            var relevant = configurations[model].Where(observation => !BelongsToAnotherStore(observation, registration)).ToArray();
+            var identity = relevant.All(observation => BelongsTo(observation, registration))
+                ? MartenDocumentIdentityFacts.ProvenMemberFor(registration.Model, relevant)
+                : null;
+            yield return new(artifact, RepresentedMember(registration.Model, identity), relevant.FirstOrDefault()?.Evidence ?? registration.Evidence);
         }
     }
 
     static bool BelongsTo(MartenDocumentObservation observation, ProjectionRegistration registration) =>
-        registration.Ownership.Scope is not null || (registration.OptionsReceiver is not null &&
-            SymbolEqualityComparer.Default.Equals(registration.OptionsReceiver, observation.IdentityOptions));
+        observation.Ownership == registration.Ownership &&
+        (registration.Ownership.Kind == BackendOwnershipKind.Exact ||
+            (registration.Ownership.Kind == BackendOwnershipKind.LegacyUnscoped && registration.OptionsReceiver is not null &&
+                SymbolEqualityComparer.Default.Equals(registration.OptionsReceiver, observation.IdentityOptions)));
 
-    static bool HasUnboundConfiguration(MartenDocumentObservation[] observations, ProjectionRegistration registration) =>
-        registration.Ownership.Scope is null && observations.Any(observation =>
-            registration.OptionsReceiver is null || observation.IdentityOptions is null);
+    static bool BelongsToAnotherStore(MartenDocumentObservation observation, ProjectionRegistration registration)
+    {
+        if (registration.Ownership.Kind == BackendOwnershipKind.Exact && observation.Ownership.Kind == BackendOwnershipKind.Exact)
+        {
+            return observation.Ownership != registration.Ownership;
+        }
+
+        return registration.OptionsReceiver is IParameterSymbol projectionOptions && observation.IdentityOptions is IParameterSymbol identityOptions &&
+            projectionOptions.Ordinal != identityOptions.Ordinal &&
+            SymbolEqualityComparer.Default.Equals(projectionOptions.ContainingSymbol, identityOptions.ContainingSymbol);
+    }
 
     static string? RepresentedMember(INamedTypeSymbol model, ISymbol? identity)
     {

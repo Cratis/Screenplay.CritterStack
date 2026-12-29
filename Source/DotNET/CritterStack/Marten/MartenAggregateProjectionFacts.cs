@@ -33,7 +33,7 @@ sealed class MartenCollectedFacts(
 
     public DotNetAnalysisContext? NativeContext { get; init; }
 
-    public MartenReadModelIdentities? ReadModelIdentities { get; init; }
+    public List<MartenReadModelProjection>? ReadModelProjections { get; init; }
 
     public List<GenerationFact> Facts { get; init; } = [];
 
@@ -47,7 +47,7 @@ sealed class MartenCollectedFacts(
     {
         Ownership = ownership,
         NativeContext = NativeContext,
-        ReadModelIdentities = ReadModelIdentities,
+        ReadModelProjections = ReadModelProjections,
         Facts = facts ?? Facts,
         Diagnostics = Diagnostics,
         Documents = Documents,
@@ -184,7 +184,7 @@ static class MartenAggregateProjectionFacts
     static void AddModelFacts(MartenCollectedFacts collected, ProjectionRegistration registration, AggregateScope scope)
     {
         var model = registration.Model;
-        collected.ReadModelIdentities?.Observe(collected.Key(scope.ModelSubject, ArtifactKind.ReadModel), registration);
+        collected.ReadModelProjections?.Add(new(collected.Key(scope.ModelSubject, ArtifactKind.ReadModel), registration));
         foreach (var (idPrefix, kind) in new[] { ("read-model", ArtifactKind.ReadModel), ("aggregate", ArtifactKind.Aggregate) })
         {
             new MartenSourceArtifact

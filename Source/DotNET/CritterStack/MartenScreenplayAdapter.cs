@@ -157,18 +157,19 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         var (stores, ownership) = MartenStoreScopeDiscovery.DiscoverOwnership(context, Identity, subjects);
         facts.AddRange(stores.Facts);
         diagnostics.AddRange(stores.Diagnostics);
+        var identities = readModelIdentities is null ? null : new MartenReadModelIdentities(context);
 
         foreach (var project in context.Projects)
         {
             var subjectCheckpoint = subjects.Checkpoint();
-            var identities = readModelIdentities is null ? null : new MartenReadModelIdentities();
+            var projections = identities is null ? null : new List<MartenReadModelProjection>();
             var collected = new MartenCollectedFacts(project, options, Identity, subjects)
             {
                 NativeContext = context,
-                ReadModelIdentities = identities
+                ReadModelProjections = projections
             };
             var marten = MartenFacts.Discover(collected, stores);
-            var observations = new MartenDocumentObservations(project, Identity, ownership)
+            var observations = new MartenDocumentObservations(project, Identity, ownership, identities)
                 .Discover(MartenProjectionDiscovery.Discover(project, Identity, stores));
             var documents = new MartenDocumentCandidates(project, context, subjects).Discover(observations);
             var reads = new MartenSessionReadFacts(project, Identity, subjects, ownership).Emit(observations);
@@ -177,7 +178,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
                 continue;
             }
 
-            if (identities is not null) readModelIdentities!.AddRange(identities.Resolve(observations));
+            identities?.ObserveProjections(project, projections!);
             facts.AddRange(marten.Facts);
             facts.AddRange(documents.Facts);
             facts.AddRange(reads);
@@ -186,6 +187,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
             placements.AddRange(marten.Placements ?? []);
         }
 
+        readModelIdentities?.AddRange(identities!.Resolve());
         diagnostics.AddRange(subjects.Diagnostics);
         facts.AddRange(CritterStackSourcePlacement.DeriveAtomic(context, options, placements, diagnostics));
 

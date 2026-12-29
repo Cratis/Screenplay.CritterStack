@@ -13,6 +13,17 @@ public class when_stating_the_marten_read_model_key : given.a_community_kitchen_
     const string Domain = "Kitchen";
     const string IdentityMember = "public System.Guid CardKey { get; set; }";
     const string ConfiguredIdentity = "options.Schema.For<BatchCard>().Identity(card => card.CardKey);";
+    const string RegisterProjection = "options.Projections.Add<BatchCardProjection>(JasperFx.Events.Projections.ProjectionLifecycle.Inline);";
+    const string StoreRegistrationApi = """
+        namespace Marten;
+
+        public interface IDocumentStore;
+        public static class MartenServiceCollectionExtensions
+        {
+            public static void AddMarten(this object services, System.Action<StoreOptions> configure) { }
+            public static void AddMartenStore<T>(this object services, System.Action<StoreOptions> configure) where T : IDocumentStore { }
+        }
+        """;
 
     [Theory]
     [InlineData("", "", "id")]
@@ -24,12 +35,94 @@ public class when_stating_the_marten_read_model_key : given.a_community_kitchen_
     [InlineData("", "other.Schema.For<BatchCard>().Identity(card => card.Recipe);", "id")]
     void should_state_only_a_proven_representable_identity(string member, string configuration, string? key)
     {
-        var project = Project(member, configuration);
+        var project = Project(member, $$"""
+            public static void Configure(Marten.StoreOptions options, Marten.StoreOptions other)
+            {
+                {{configuration}}
+                {{RegisterProjection}}
+            }
+            """);
         foreach (var definition in Generate(project))
         {
             Assert.Equal(key, KeyOf(definition));
             if (key is not null) AssertCompiles(definition.Source);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    void should_omit_the_key_when_the_schema_helper_cannot_be_bound_to_the_projection_store(bool namedStore)
+    {
+        var addStore = namedStore ? "AddMartenStore<ICardStore>" : "AddMarten";
+        var addProjection = namedStore ? RegisterProjection : "Projections(options);";
+        var projectionHelper = namedStore ? "" : $"static void Projections(Marten.StoreOptions options) => {RegisterProjection}";
+        var project = Project(IdentityMember, configuration: $$"""
+            public interface ICardStore : Marten.IDocumentStore;
+            public static void Configure(object services) => services.{{addStore}}(options =>
+            {
+                Schema(options);
+                {{addProjection}}
+            });
+            static void Schema(Marten.StoreOptions options) => {{ConfiguredIdentity}}
+            {{projectionHelper}}
+            """);
+
+        Generate(project).Select(KeyOf).ShouldEqual([null, null]);
+    }
+
+    [Fact]
+    void should_omit_the_key_when_another_project_configures_the_same_model()
+    {
+        var projection = Project(IdentityMember);
+        using var image = new MemoryStream();
+        projection.Compilation.Emit(image, cancellationToken: TestContext.Current.CancellationToken).Success.ShouldBeTrue();
+        var tree = CSharpSyntaxTree.ParseText($$"""
+            namespace Kitchen.Cards;
+
+            public static class SchemaConfiguration
+            {
+                public static void Configure(Marten.StoreOptions options) => {{ConfiguredIdentity}}
+            }
+            """,
+            path: "/workspace/Persistence/SchemaConfiguration.cs",
+            cancellationToken: TestContext.Current.CancellationToken);
+        var compilation = CSharpCompilation.Create(
+            "Persistence",
+            [tree],
+            [.. projection.Compilation.References, MetadataReference.CreateFromImage(image.ToArray())],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        compilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(diagnostic => diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).ShouldBeEmpty();
+        var configuration = new DotNetProjectCompilation
+        {
+            Name = "Persistence",
+            ProjectPath = "/workspace/Persistence/Persistence.csproj",
+            SourceRoot = "/workspace",
+            Compilation = compilation,
+            AuthoredSyntaxTrees = new HashSet<SyntaxTree> { tree },
+            SourceContext = DotNetSourcePaths.Create(
+                "Persistence/Persistence",
+                new() { Version = 1, DisplayRoot = DotNetSourceDisplayRoot.Workspace, CasePolicy = DotNetSourcePathCasePolicy.Ordinal },
+                [new() { SyntaxTree = tree, ProjectRelativePath = "SchemaConfiguration.cs", WorkspaceRelativePath = "Persistence/SchemaConfiguration.cs" }])
+        };
+
+        Generate(projection, configuration).Select(KeyOf).ShouldEqual([null, null]);
+    }
+
+    [Fact]
+    void should_generate_the_same_source_and_diagnostics_with_a_report_for_a_keyed_model()
+    {
+        var project = Project();
+        var generator = new CritterStackScreenplayGenerator();
+        var options = new CritterStackScreenplayOptions { Domain = Domain };
+        var definition = generator.Generate([project], options);
+        var report = generator.GenerateReport([project], options);
+
+        KeyOf(definition).ShouldEqual("id");
+        report.Report.ShouldNotBeNull();
+        report.Definition.Source.ShouldEqual(definition.Source);
+        report.Definition.Diagnostics.SequenceEqual(definition.Diagnostics).ShouldBeTrue();
     }
 
     [Theory]
@@ -81,9 +174,16 @@ public class when_stating_the_marten_read_model_key : given.a_community_kitchen_
         KeyOf(new ScreenplayDefinitionGenerator().Generate([contribution], new() { Domain = Domain })).ShouldBeNull();
     }
 
-    static DotNetProjectCompilation Project(string member = "", string configuration = "", string recipeType = "string", string endpoint = "") => CreateProject(
+    static DotNetProjectCompilation Project(
+        string member = "",
+        string? configuration = null,
+        string recipeType = "string",
+        string endpoint = "") => CreateProject(
     [
+        (StoreRegistrationApi, "MartenStoreRegistrationApi.cs"),
         ($$"""
+        using Marten;
+
         namespace Kitchen.Cards;
 
         public record BatchPlanned(System.Guid Id, {{recipeType}} Recipe);
@@ -99,11 +199,7 @@ public class when_stating_the_marten_read_model_key : given.a_community_kitchen_
         }
         public static class Configuration
         {
-            public static void Configure(Marten.StoreOptions options, Marten.StoreOptions other)
-            {
-                {{configuration}}
-                options.Projections.Add<BatchCardProjection>(JasperFx.Events.Projections.ProjectionLifecycle.Inline);
-            }
+            {{configuration ?? $"public static void Configure(Marten.StoreOptions options) => {RegisterProjection}"}}
         }
         public static class BatchCardEndpoint
         {
@@ -112,11 +208,11 @@ public class when_stating_the_marten_read_model_key : given.a_community_kitchen_
         """, "Kitchen/Cards/BatchCard.cs")
     ]);
 
-    static IEnumerable<GeneratedScreenplayDefinition> Generate(DotNetProjectCompilation project)
+    static IEnumerable<GeneratedScreenplayDefinition> Generate(params DotNetProjectCompilation[] projects)
     {
         var options = new CritterStackScreenplayOptions { Domain = Domain };
-        yield return new CritterStackScreenplayGenerator().Generate([project], options);
-        yield return new CritterStackScreenplayGenerator([new MartenScreenplayAdapter(), new WolverineScreenplayAdapter()]).Generate([project], options);
+        yield return new CritterStackScreenplayGenerator().Generate(projects, options);
+        yield return new CritterStackScreenplayGenerator([new MartenScreenplayAdapter(), new WolverineScreenplayAdapter()]).Generate(projects, options);
     }
 
     static IEnumerable<GeneratedScreenplayDefinition> WithoutFacadeKeys(DotNetProjectCompilation project)

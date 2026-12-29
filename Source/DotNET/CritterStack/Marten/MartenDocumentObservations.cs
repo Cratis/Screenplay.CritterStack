@@ -31,7 +31,8 @@ sealed record MartenDocumentObservation
 sealed class MartenDocumentObservations(
     DotNetProjectCompilation project,
     AdapterIdentity adapter,
-    MartenBackendOwnershipResolver ownership)
+    MartenBackendOwnershipResolver ownership,
+    MartenReadModelIdentities? readModelIdentities = null)
 {
     public IReadOnlyList<MartenDocumentObservation> Discover(IReadOnlyList<ProjectionRegistration>? registrations = null)
     {
@@ -40,7 +41,7 @@ sealed class MartenDocumentObservations(
             .SelectMany(registration => MartenEventProjectionFacts.ObserveDocuments(project, adapter, registration))
             .Select((observation, order) => observation with { Order = order })
             .ToArray();
-        return [.. projected, .. ObserveInvocations(projected.LongLength)];
+        return [.. projected, .. ObserveInvocations(projected.LongLength).Where(observation => IsSourceType(observation.Type))];
     }
 
     static DocumentTarget TargetFor(InvocationExpressionSyntax invocation, SemanticModel model, IMethodSymbol method)
@@ -68,6 +69,7 @@ sealed class MartenDocumentObservations(
         {
             if (Observe(invocation, model, order++) is { } observation)
             {
+                readModelIdentities?.ObserveConfiguration(project, observation);
                 yield return observation;
             }
         }
@@ -103,9 +105,9 @@ sealed class MartenDocumentObservations(
             return null;
         }
 
-        if (target.Type is not { } type || !IsSourceType(type)) return null;
-        var containingMethod = model.GetEnclosingSymbol(invocation.SpanStart) as IMethodSymbol;
         var identity = IsIdentityConfiguration(method);
+        if (target.Type is not { } type || !CanObserveType(type, identity)) return null;
+        var containingMethod = model.GetEnclosingSymbol(invocation.SpanStart) as IMethodSymbol;
         var (identityMember, identityOptions) = identity
             ? (ResolveIdentityMember(invocation, model, type), MartenStoreOptionsBinding.StableOptionsReceiver(invocation, model))
             : default;
@@ -127,6 +129,9 @@ sealed class MartenDocumentObservations(
             HandlerOwnership = containingMethod is null ? BackendOwnership.Legacy : ownership.ForMethod(project, containingMethod)
         };
     }
+
+    bool CanObserveType(INamedTypeSymbol type, bool identity) =>
+        IsSourceType(type) || (identity && readModelIdentities is not null && type.TypeKind != TypeKind.Error);
 
     sealed record DocumentTarget(INamedTypeSymbol? Type, bool Compiled);
 }

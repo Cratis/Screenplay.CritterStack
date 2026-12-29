@@ -98,6 +98,7 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
         var (stores, ownership) = Marten.MartenStoreScopeDiscovery.DiscoverOwnership(context, Identity, subjects);
         facts.AddRange(stores.Facts);
         diagnostics.AddRange(stores.Diagnostics);
+        var identities = readModelIdentities is null ? null : new Marten.MartenReadModelIdentities(context);
 
         foreach (var project in context.Projects)
         {
@@ -106,8 +107,8 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
             var projectDiagnostics = new List<GenerationDiagnostic>();
             var projectPlacements = new List<CritterStackPlacementIntent>();
 
-            var identities = readModelIdentities is null ? null : new Marten.MartenReadModelIdentities();
-            var marten = Marten.MartenFacts.Discover(new Marten.MartenCollectedFacts(project, options, Identity, subjects) { ReadModelIdentities = identities }, stores);
+            var projections = identities is null ? null : new List<Marten.MartenReadModelProjection>();
+            var marten = Marten.MartenFacts.Discover(new Marten.MartenCollectedFacts(project, options, Identity, subjects) { ReadModelProjections = projections }, stores);
             projectFacts.AddRange(marten.Facts);
             projectDiagnostics.AddRange(marten.Diagnostics);
             projectPlacements.AddRange(marten.Placements ?? []);
@@ -121,21 +122,22 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
             projectDiagnostics.AddRange(wolverine.Diagnostics);
             projectPlacements.AddRange(wolverine.Placements ?? []);
 
+            if (identities is not null)
+            {
+                new Marten.MartenDocumentObservations(project, Identity, ownership, identities).Discover();
+            }
             if (subjects.HasBlockingDiagnosticsSince(subjectCheckpoint))
             {
                 continue;
             }
 
-            if (identities is not null)
-            {
-                var observations = new Marten.MartenDocumentObservations(project, Identity, ownership).Discover();
-                readModelIdentities!.AddRange(identities.Resolve(observations));
-            }
+            identities?.ObserveProjections(project, projections!);
             facts.AddRange(projectFacts);
             diagnostics.AddRange(projectDiagnostics);
             placements.AddRange(projectPlacements);
         }
 
+        readModelIdentities?.AddRange(identities!.Resolve());
         diagnostics.AddRange(subjects.Diagnostics);
         facts.AddRange(useSharedPlacement
             ? CritterStackSourcePlacement.Derive(context, options, placements, diagnostics)
