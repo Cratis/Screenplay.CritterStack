@@ -115,6 +115,12 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         });
     }
 
+    internal AdapterContribution AnalyzeWithReadModelIdentities(
+        DotNetAnalysisContext context,
+        DotNetAdapterOptions options,
+        List<MartenReadModelIdentity> readModelIdentities) =>
+        WithCompositeTypes(context, AnalyzeForComposition(context, options, readModelIdentities));
+
     // A concept-only policy forbids binding to the composite the closure nominates for the same exact subject, which would leave the reference
     // unbound and capture the composite name. Those observations bind through the composite declaration instead, as the compatibility path does.
     static HashSet<FactId> ConceptOnlyPoliciesOnComposites(IEnumerable<GenerationFact> facts, IEnumerable<GenerationFact> closure)
@@ -139,12 +145,6 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
     static bool SupportsYielded(GenerationFact fact, HashSet<FactId> yielded) =>
         fact is MethodFactSupportFact { Definition.Candidate: { } candidate } && yielded.Contains(candidate);
 
-    internal AdapterContribution AnalyzeWithReadModelIdentities(
-        DotNetAnalysisContext context,
-        DotNetAdapterOptions options,
-        List<MartenReadModelIdentity> readModelIdentities) =>
-        WithCompositeTypes(context, AnalyzeForComposition(context, options, readModelIdentities));
-
     AdapterContribution AnalyzeForComposition(
         DotNetAnalysisContext context,
         DotNetAdapterOptions options,
@@ -162,11 +162,12 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         {
             var subjectCheckpoint = subjects.Checkpoint();
             var identities = readModelIdentities is null ? null : new MartenReadModelIdentities();
-            var marten = MartenFacts.Discover(new MartenCollectedFacts(project, options, Identity, subjects)
+            var collected = new MartenCollectedFacts(project, options, Identity, subjects)
             {
                 NativeContext = context,
                 ReadModelIdentities = identities
-            }, stores);
+            };
+            var marten = MartenFacts.Discover(collected, stores);
             var observations = new MartenDocumentObservations(project, Identity, ownership)
                 .Discover(MartenProjectionDiscovery.Discover(project, Identity, stores));
             var documents = new MartenDocumentCandidates(project, context, subjects).Discover(observations);

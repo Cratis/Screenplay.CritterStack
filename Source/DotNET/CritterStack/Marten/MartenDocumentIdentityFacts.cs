@@ -8,6 +8,13 @@ namespace Cratis.CritterStack.Screenplay.Marten;
 
 sealed class MartenDocumentIdentityFacts(ArtifactKey artifact, IReadOnlyList<IPropertySymbol> properties)
 {
+    public static ISymbol? ProvenMemberFor(INamedTypeSymbol type, IReadOnlyList<MartenDocumentObservation> configurations)
+    {
+        if (configurations.Count == 0) return MartenDocumentMembers.ConventionalIdentityMember(type, requireUnique: true);
+        var members = configurations.Select(MemberFor).Distinct(SymbolEqualityComparer.Default).ToArray();
+        return members.Length == 1 ? members[0] : null;
+    }
+
     public ArtifactMemberRoleSelectionFact For(MartenDocumentObservation observation, long observationCount)
     {
         var member = MemberFor(observation);
@@ -28,13 +35,6 @@ sealed class MartenDocumentIdentityFacts(ArtifactKey artifact, IReadOnlyList<IPr
                 Diagnostics = Diagnostics(observation, member, retained)
             }
         };
-    }
-
-    public static ISymbol? ProvenMemberFor(INamedTypeSymbol type, IReadOnlyList<MartenDocumentObservation> configurations)
-    {
-        if (configurations.Count == 0) return MartenDocumentMembers.ConventionalIdentityMember(type, requireUnique: true);
-        var members = configurations.Select(MemberFor).Distinct(SymbolEqualityComparer.Default).ToArray();
-        return members.Length == 1 ? members[0] : null;
     }
 
     public GenerationDiagnostic? UnresolvedDiagnostic(MartenDocumentObservation observation) =>

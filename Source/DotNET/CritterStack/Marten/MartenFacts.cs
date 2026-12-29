@@ -15,6 +15,13 @@ sealed record MartenDiscoveryResult(
 
 static class MartenFacts
 {
+    public static MartenDiscoveryResult Discover(
+        DotNetProjectCompilation project,
+        DotNetAdapterOptions options,
+        AdapterIdentity adapter,
+        CritterStackSubjectResolver subjects,
+        MartenStoreIndex stores) => Discover(new(project, options, adapter, subjects), stores);
+
     public static MartenDiscoveryResult Discover(MartenCollectedFacts collected, MartenStoreIndex stores)
     {
         var (project, adapter, subjects) = (collected.Project, collected.Adapter, collected.Subjects);

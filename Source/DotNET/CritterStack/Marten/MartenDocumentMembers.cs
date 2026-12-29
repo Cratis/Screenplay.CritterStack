@@ -95,10 +95,10 @@ static class MartenDocumentMembers
         var attributed = eligible.Where(HasIdentityAttribute).ToArray();
         var candidates = attributed.Length > 0
             ? attributed
-            : eligible.Where(member => string.Equals(member.Name, "Id", StringComparison.OrdinalIgnoreCase)).ToArray();
+            : [.. eligible.Where(member => string.Equals(member.Name, "Id", StringComparison.OrdinalIgnoreCase))];
         return requireUnique && candidates.Length != 1
             ? null
-            : candidates.OfType<IPropertySymbol>().FirstOrDefault() ?? (ISymbol?)candidates.FirstOrDefault();
+            : candidates.OfType<IPropertySymbol>().FirstOrDefault() ?? candidates.FirstOrDefault();
     }
 
     public static bool IsIdentityConfiguration(IMethodSymbol method)

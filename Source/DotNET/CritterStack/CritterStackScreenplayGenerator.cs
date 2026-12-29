@@ -254,6 +254,14 @@ public sealed class CritterStackScreenplayGenerator(
             : (adapter, false, null);
     }
 
+    void RejectOverlappingCoverage(bool hasCombinedAdapter)
+    {
+        if (hasCombinedAdapter && adapters.Any(adapter => adapter is MartenScreenplayAdapter or WolverineScreenplayAdapter or WolverineMartenScreenplayAdapter))
+        {
+            throw new OverlappingCritterStackAdapters();
+        }
+    }
+
     sealed class MartenWithReadModelIdentities(MartenScreenplayAdapter adapter, List<MartenReadModelIdentity> identities) : IDescribedDotNetScreenplayAdapter
     {
         public AdapterDescriptor Descriptor => adapter.Descriptor;
@@ -262,13 +270,5 @@ public sealed class CritterStackScreenplayGenerator(
 
         public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options) =>
             adapter.AnalyzeWithReadModelIdentities(context, options, identities);
-    }
-
-    void RejectOverlappingCoverage(bool hasCombinedAdapter)
-    {
-        if (hasCombinedAdapter && adapters.Any(adapter => adapter is MartenScreenplayAdapter or WolverineScreenplayAdapter or WolverineMartenScreenplayAdapter))
-        {
-            throw new OverlappingCritterStackAdapters();
-        }
     }
 }
