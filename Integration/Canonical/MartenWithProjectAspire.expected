@@ -1,5 +1,5 @@
 # JasperFx/CritterStackSamples @ e28ef4a3c502e9b9983d0018c570a64e79046faa (TripBuildingService: Marten 9.45.0)
-source-sha256: 244fc802cd7718f1fbf30100906bf993483b92e93b4d343732668d648237eb88
+source-sha256: f7c693b50482ef866268ffc07d9dbea1ec9c10f33dd10629726277e54c2dc443
 source: concept Direction : Enum
 source: readmodel Trip
 source: reducer TripProjection => Trip

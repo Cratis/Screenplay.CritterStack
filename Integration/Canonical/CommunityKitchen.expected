@@ -1,5 +1,5 @@
 # Cratis-owned fixture: Marten 9.45.0, WolverineFx 6.45.0, WolverineFx.Http 6.45.0, WolverineFx.Marten 6.45.0
-source-sha256: 7027356ce322fdb77b22ada99d8919f23ed08398e929bb0ba388f7b18e1116fc
+source-sha256: 687c18612c63f5337d97efe4d7429b7f31567a73821ed12d04161e5b78cd9146
 source: command PlanBatch
 source: id Uuid identifier
 source: produces BatchPlanned

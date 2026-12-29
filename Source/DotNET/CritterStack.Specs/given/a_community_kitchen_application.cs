@@ -25,7 +25,21 @@ public class a_community_kitchen_application : Specification
             public class StoreOptions
             {
                 public Marten.Events.Projections.ProjectionOptions Projections { get; } = new();
+                public MartenRegistry Schema { get; } = new();
             }
+            public class MartenRegistry
+            {
+                public DocumentMappingExpression<T> For<T>() => new();
+                public class DocumentMappingExpression<T>
+                {
+                    public void Identity(System.Linq.Expressions.Expression<System.Func<T, object>> member) { }
+                }
+            }
+        }
+
+        namespace JasperFx
+        {
+            public sealed class IdentityAttribute : System.Attribute;
         }
 
         namespace Marten.Events

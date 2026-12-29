@@ -8,11 +8,16 @@ namespace Cratis.CritterStack.Screenplay.Marten;
 
 sealed class MartenDocumentIdentityFacts(ArtifactKey artifact, IReadOnlyList<IPropertySymbol> properties)
 {
+    public static ISymbol? ProvenMemberFor(INamedTypeSymbol type, IReadOnlyList<MartenDocumentObservation> configurations)
+    {
+        if (configurations.Count == 0) return MartenDocumentMembers.ConventionalIdentityMember(type, requireUnique: true);
+        var members = configurations.Select(MemberFor).Distinct(SymbolEqualityComparer.Default).ToArray();
+        return members.Length == 1 ? members[0] : null;
+    }
+
     public ArtifactMemberRoleSelectionFact For(MartenDocumentObservation observation, long observationCount)
     {
-        var member = observation.HasExplicitIdentity
-            ? observation.IdentityMember
-            : MartenDocumentMembers.ConventionalIdentityMember(observation.Type);
+        var member = MemberFor(observation);
         var retained = properties.FirstOrDefault(property => SymbolEqualityComparer.Default.Equals(property, member));
         var id = new FactId { Value = BackendOccurrenceKeys.FactId($"{observation.Evidence.Adapter.Id}:document-identity:{artifact.Subject.Value}:{observation.Site}", artifact.Scope) };
         return new()
@@ -44,6 +49,10 @@ sealed class MartenDocumentIdentityFacts(ArtifactKey artifact, IReadOnlyList<IPr
                 Message = $"Marten identity configuration for '{observation.Type.Name}' is not a direct member expression and cannot be resolved safely"
             }
             : null;
+
+    static ISymbol? MemberFor(MartenDocumentObservation observation) => observation.HasExplicitIdentity
+        ? observation.IdentityMember
+        : MartenDocumentMembers.ConventionalIdentityMember(observation.Type);
 
     static long FallbackOrder(MartenDocumentObservation observation, long observationCount) =>
         ((observation.Preference == OmissionDiagnosticEvidencePreference.ExplicitRegistration ? 2 : 1) * observationCount) - observation.Order;

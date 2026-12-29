@@ -27,7 +27,7 @@ module CommunityKitchen
 
       readmodel BatchCard
         file Integration/Canonical/CommunityKitchen/Kitchen/Cards/BatchCard.cs
-        id               Uuid
+        id               Uuid key
         recipe           String
         targetPortions   Int
         preparedPortions Int

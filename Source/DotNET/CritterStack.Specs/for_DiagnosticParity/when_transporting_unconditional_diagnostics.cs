@@ -107,8 +107,9 @@ public class when_transporting_unconditional_diagnostics : given.a_community_kit
     {
         var adapter = new CritterStackScreenplayAdapter();
         var contribution = adapter.Analyze(new DotNetAnalysisContext([project]), new DotNetAdapterOptions());
-        var compatibility = new CritterStackScreenplayGenerator(adapter, new ScreenplayDefinitionGenerator())
-            .Generate([project], new CritterStackScreenplayOptions { Domain = "Diagnostics" });
+
+        // Keep the comparison at the contribution boundary: the facade also adds read-model keys.
+        var compatibility = given.diagnostic_parity.Generate(contribution);
         var first = given.diagnostic_parity.Reown(contribution, "first-owner");
         var second = given.diagnostic_parity.Reown(contribution, "second-owner");
         _vectors.Add((fixture, compatibility, given.diagnostic_parity.Generate(first, second), given.diagnostic_parity.Generate(second, first)));

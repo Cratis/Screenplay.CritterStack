@@ -115,6 +115,12 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         });
     }
 
+    internal AdapterContribution AnalyzeWithReadModelIdentities(
+        DotNetAnalysisContext context,
+        DotNetAdapterOptions options,
+        List<MartenReadModelIdentity> readModelIdentities) =>
+        WithCompositeTypes(context, AnalyzeForComposition(context, options, readModelIdentities));
+
     // A concept-only policy forbids binding to the composite the closure nominates for the same exact subject, which would leave the reference
     // unbound and capture the composite name. Those observations bind through the composite declaration instead, as the compatibility path does.
     static HashSet<FactId> ConceptOnlyPoliciesOnComposites(IEnumerable<GenerationFact> facts, IEnumerable<GenerationFact> closure)
@@ -139,7 +145,10 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
     static bool SupportsYielded(GenerationFact fact, HashSet<FactId> yielded) =>
         fact is MethodFactSupportFact { Definition.Candidate: { } candidate } && yielded.Contains(candidate);
 
-    AdapterContribution AnalyzeForComposition(DotNetAnalysisContext context, DotNetAdapterOptions options)
+    AdapterContribution AnalyzeForComposition(
+        DotNetAnalysisContext context,
+        DotNetAdapterOptions options,
+        List<MartenReadModelIdentity>? readModelIdentities = null)
     {
         var facts = new List<GenerationFact>();
         var diagnostics = new List<GenerationDiagnostic>();
@@ -148,12 +157,19 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
         var (stores, ownership) = MartenStoreScopeDiscovery.DiscoverOwnership(context, Identity, subjects);
         facts.AddRange(stores.Facts);
         diagnostics.AddRange(stores.Diagnostics);
+        var identities = readModelIdentities is null ? null : new MartenReadModelIdentities(context);
 
         foreach (var project in context.Projects)
         {
             var subjectCheckpoint = subjects.Checkpoint();
-            var marten = MartenFacts.Discover(new MartenCollectedFacts(project, options, Identity, subjects) { NativeContext = context }, stores);
-            var observations = new MartenDocumentObservations(project, Identity, ownership)
+            var projections = identities is null ? null : new List<MartenReadModelProjection>();
+            var collected = new MartenCollectedFacts(project, options, Identity, subjects)
+            {
+                NativeContext = context,
+                ReadModelProjections = projections
+            };
+            var marten = MartenFacts.Discover(collected, stores);
+            var observations = new MartenDocumentObservations(project, Identity, ownership, identities)
                 .Discover(MartenProjectionDiscovery.Discover(project, Identity, stores));
             var documents = new MartenDocumentCandidates(project, context, subjects).Discover(observations);
             var reads = new MartenSessionReadFacts(project, Identity, subjects, ownership).Emit(observations);
@@ -162,6 +178,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
                 continue;
             }
 
+            identities?.ObserveProjections(project, projections!);
             facts.AddRange(marten.Facts);
             facts.AddRange(documents.Facts);
             facts.AddRange(reads);
@@ -170,6 +187,7 @@ public sealed class MartenScreenplayAdapter : IDescribedDotNetScreenplayAdapter,
             placements.AddRange(marten.Placements ?? []);
         }
 
+        readModelIdentities?.AddRange(identities!.Resolve());
         diagnostics.AddRange(subjects.Diagnostics);
         facts.AddRange(CritterStackSourcePlacement.DeriveAtomic(context, options, placements, diagnostics));
 

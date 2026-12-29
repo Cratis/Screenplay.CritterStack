@@ -25,6 +25,8 @@ sealed record ProjectionRegistration(
 {
     public string? Lifecycle { get; init; }
 
+    public ISymbol? OptionsReceiver { get; init; }
+
     public BackendOwnership Ownership { get; init; } = BackendOwnership.Legacy;
 }
 
@@ -132,7 +134,11 @@ static class MartenProjectionDiscovery
             .. tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
                 .Select(invocation => (Invocation: invocation, Registration: RegistrationFrom(invocation, semanticModel, project, adapter)))
                 .Where(_ => _.Registration is not null)
-                .Select(_ => _.Registration! with { Ownership = stores.ForOptions(project, _.Invocation) })
+                .Select(_ => _.Registration! with
+                {
+                    Ownership = stores.ForOptions(project, _.Invocation),
+                    OptionsReceiver = MartenStoreOptionsBinding.StableOptionsReceiver(_.Invocation, semanticModel)
+                })
         ];
     }
 

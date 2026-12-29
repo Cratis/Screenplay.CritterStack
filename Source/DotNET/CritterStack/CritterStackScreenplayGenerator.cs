@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.CritterStack.Screenplay.Marten;
 using Cratis.CritterStack.Screenplay.Wolverine;
 using Cratis.Screenplay.Generation;
 using Cratis.Screenplay.Generation.DotNet;
@@ -114,10 +115,15 @@ public sealed class CritterStackScreenplayGenerator(
         IReadOnlyList<DotNetProjectCompilation> projects,
         CritterStackScreenplayOptions options)
     {
-        var (generationOptions, snapshot, composition) = Analyze(projects, options, projects.All(_ => _.SourceContext is null));
+        var identities = new List<MartenReadModelIdentity>();
+        var (generationOptions, snapshot, composition) = Analyze(projects, options, projects.All(_ => _.SourceContext is null), identities);
+        var keys = identities.Exists(identity => identity.Member is not null)
+            ? CritterStackReadModelKeys.Select(GenerateDefinition(generationOptions, snapshot, composition), identities)
+            : [];
+        var reportSnapshot = CritterStackReadModelKeys.AddTo(snapshot ?? composition!.ToSnapshot(), keys);
         return snapshot is not null
-            ? generator.GenerateReport(snapshot, generationOptions, new())
-            : GenerateComposedReport(composition!.ToSnapshot(), generationOptions);
+            ? generator.GenerateReport(reportSnapshot, generationOptions, new())
+            : GenerateComposedReport(reportSnapshot, generationOptions);
     }
 
     internal GeneratedScreenplayDefinition GenerateCompatibility(
@@ -160,16 +166,25 @@ public sealed class CritterStackScreenplayGenerator(
         CritterStackScreenplayOptions options,
         bool useCompatibilityPlacement)
     {
-        var (generationOptions, snapshot, composition) = Analyze(projects, options, useCompatibilityPlacement);
+        var identities = new List<MartenReadModelIdentity>();
+        var (generationOptions, snapshot, composition) = Analyze(projects, options, useCompatibilityPlacement, identities);
+        var baseline = GenerateDefinition(generationOptions, snapshot, composition);
+        if (!identities.Exists(identity => identity.Member is not null)) return baseline;
+        var keys = CritterStackReadModelKeys.Select(baseline, identities);
+        if (keys.Length == 0) return baseline;
         return snapshot is not null
-            ? generator.Generate(snapshot, generationOptions)
-            : generator.Generate(composition!.Contributions, generationOptions);
+            ? generator.Generate(CritterStackReadModelKeys.AddTo(snapshot, keys), generationOptions)
+            : generator.Generate(composition!.Contributions.Select(contribution => CritterStackReadModelKeys.AddTo(contribution, keys)), generationOptions);
     }
+
+    GeneratedScreenplayDefinition GenerateDefinition(ScreenplayGenerationOptions options, AdapterRunSnapshot? snapshot, ComposedAdapterRun? composition) =>
+        snapshot is not null ? generator.Generate(snapshot, options) : generator.Generate(composition!.Contributions, options);
 
     (ScreenplayGenerationOptions Options, AdapterRunSnapshot? Snapshot, ComposedAdapterRun? Composition) Analyze(
         IReadOnlyList<DotNetProjectCompilation> projects,
         CritterStackScreenplayOptions options,
-        bool useCompatibilityPlacement)
+        bool useCompatibilityPlacement,
+        List<MartenReadModelIdentity> identities)
     {
         var hasCombinedAdapter = adapters.Any(adapter => adapter is CritterStackScreenplayAdapter);
         RejectOverlappingCoverage(hasCombinedAdapter);
@@ -187,20 +202,25 @@ public sealed class CritterStackScreenplayGenerator(
         };
         if (!hasCombinedAdapter && adapters.Any(adapter => adapter is IDescribedDotNetScreenplayAdapter))
         {
-            var roster = adapters.Select(adapter => adapter is IDescribedDotNetScreenplayAdapter described
-                ? DotNetAdapterRegistration.For(described)
-                : DotNetAdapterRegistration.ForLegacy(adapter));
+            var roster = adapters.Select(adapter => adapter switch
+            {
+                MartenScreenplayAdapter marten when adapters.Count > 1 =>
+                    DotNetAdapterRegistration.For(new MartenWithReadModelIdentities(marten, identities)),
+                IDescribedDotNetScreenplayAdapter described => DotNetAdapterRegistration.For(described),
+                _ => DotNetAdapterRegistration.ForLegacy(adapter)
+            });
             return (generationOptions, DotNetAdapterRunner.Run(roster, context, adapterOptions), null);
         }
 
-        return (generationOptions, null, AnalyzeComposition(context, adapterOptions, options.FollowAuthoredAbstractions, useCompatibilityPlacement));
+        return (generationOptions, null, AnalyzeComposition(context, adapterOptions, options.FollowAuthoredAbstractions, useCompatibilityPlacement, identities));
     }
 
     ComposedAdapterRun AnalyzeComposition(
         DotNetAnalysisContext context,
         DotNetAdapterOptions adapterOptions,
         bool followAuthoredAbstractions,
-        bool useCompatibilityPlacement)
+        bool useCompatibilityPlacement,
+        List<MartenReadModelIdentity> identities)
     {
         var implementations = followAuthoredAbstractions ? new AuthoredImplementationManifest(context) : null;
         var analyses = adapters.Select(AnalyzeAdapter).ToArray();
@@ -228,7 +248,7 @@ public sealed class CritterStackScreenplayGenerator(
         (IDotNetScreenplayAdapter Adapter, bool Applies, AdapterContribution? Contribution) AnalyzeAdapter(IDotNetScreenplayAdapter adapter) => adapter.CanAnalyze(context)
             ? (adapter, true, adapter switch
             {
-                CritterStackScreenplayAdapter critterStack => critterStack.AnalyzeForComposition(context, adapterOptions, useSharedPlacement: !useCompatibilityPlacement, implementations: implementations),
+                CritterStackScreenplayAdapter critterStack => critterStack.AnalyzeForComposition(context, adapterOptions, useSharedPlacement: !useCompatibilityPlacement, implementations: implementations, readModelIdentities: identities),
                 _ => adapter.Analyze(context, adapterOptions)
             })
             : (adapter, false, null);
@@ -240,5 +260,15 @@ public sealed class CritterStackScreenplayGenerator(
         {
             throw new OverlappingCritterStackAdapters();
         }
+    }
+
+    sealed class MartenWithReadModelIdentities(MartenScreenplayAdapter adapter, List<MartenReadModelIdentity> identities) : IDescribedDotNetScreenplayAdapter
+    {
+        public AdapterDescriptor Descriptor => adapter.Descriptor;
+
+        public AdapterProbeResult Probe(DotNetAnalysisContext context) => adapter.Probe(context);
+
+        public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options) =>
+            adapter.AnalyzeWithReadModelIdentities(context, options, identities);
     }
 }

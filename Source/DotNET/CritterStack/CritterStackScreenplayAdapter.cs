@@ -81,12 +81,14 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
     /// <param name="options">The adapter options.</param>
     /// <param name="useSharedPlacement">Whether to derive shared source placement.</param>
     /// <param name="implementations">The opt-in, selected-project authored implementation manifest.</param>
+    /// <param name="readModelIdentities">The facade's optional collector for read-model identity candidates.</param>
     /// <returns>The contribution; the composer must remove type subjects without a contributed concept.</returns>
     internal AdapterContribution AnalyzeForComposition(
         DotNetAnalysisContext context,
         DotNetAdapterOptions options,
         bool useSharedPlacement,
-        AuthoredImplementationManifest? implementations = null)
+        AuthoredImplementationManifest? implementations = null,
+        List<Marten.MartenReadModelIdentity>? readModelIdentities = null)
     {
         var facts = new List<GenerationFact>();
         var diagnostics = new List<GenerationDiagnostic>();
@@ -96,6 +98,7 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
         var (stores, ownership) = Marten.MartenStoreScopeDiscovery.DiscoverOwnership(context, Identity, subjects);
         facts.AddRange(stores.Facts);
         diagnostics.AddRange(stores.Diagnostics);
+        var identities = readModelIdentities is null ? null : new Marten.MartenReadModelIdentities(context);
 
         foreach (var project in context.Projects)
         {
@@ -104,7 +107,8 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
             var projectDiagnostics = new List<GenerationDiagnostic>();
             var projectPlacements = new List<CritterStackPlacementIntent>();
 
-            var marten = Marten.MartenFacts.Discover(project, options, Identity, subjects, stores);
+            var projections = identities is null ? null : new List<Marten.MartenReadModelProjection>();
+            var marten = Marten.MartenFacts.Discover(new Marten.MartenCollectedFacts(project, options, Identity, subjects) { ReadModelProjections = projections }, stores);
             projectFacts.AddRange(marten.Facts);
             projectDiagnostics.AddRange(marten.Diagnostics);
             projectPlacements.AddRange(marten.Placements ?? []);
@@ -118,16 +122,22 @@ public sealed class CritterStackScreenplayAdapter : IDotNetScreenplayAdapter
             projectDiagnostics.AddRange(wolverine.Diagnostics);
             projectPlacements.AddRange(wolverine.Placements ?? []);
 
+            if (identities is not null)
+            {
+                new Marten.MartenDocumentObservations(project, Identity, ownership, identities).Discover();
+            }
             if (subjects.HasBlockingDiagnosticsSince(subjectCheckpoint))
             {
                 continue;
             }
 
+            identities?.ObserveProjections(project, projections!);
             facts.AddRange(projectFacts);
             diagnostics.AddRange(projectDiagnostics);
             placements.AddRange(projectPlacements);
         }
 
+        readModelIdentities?.AddRange(identities!.Resolve());
         diagnostics.AddRange(subjects.Diagnostics);
         facts.AddRange(useSharedPlacement
             ? CritterStackSourcePlacement.Derive(context, options, placements, diagnostics)

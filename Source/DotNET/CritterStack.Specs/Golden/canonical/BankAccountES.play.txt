@@ -102,7 +102,7 @@ module BankAccountES
 
       readmodel Client
         file BankAccountES/Client.cs
-        id    Uuid
+        id    Uuid key
         name  String
         email String
 

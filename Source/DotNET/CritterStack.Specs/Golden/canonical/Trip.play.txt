@@ -27,7 +27,7 @@ module TripBuildingService
       readmodel Day
         file MartenWithProjectAspire/TripBuildingService/Day.cs
         version Int
-        id      Int
+        id      Int key
         started Int
         ended   Int
         stops   Int

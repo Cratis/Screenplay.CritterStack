@@ -114,7 +114,7 @@ module HelpdeskApi
 
       readmodel IncidentDetails
         file Helpdesk.Api/IncidentDetails.cs
-        id         Uuid
+        id         Uuid key
         customerId Uuid
         status     IncidentStatus
         notes      IncidentNote[]

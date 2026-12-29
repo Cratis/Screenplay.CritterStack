@@ -329,8 +329,20 @@ public class when_marten_and_wolverine_share_placements : given.a_wolverine_even
 
     [Theory]
     [MemberData(nameof(Rows))]
-    void should_resolve_the_same_through_the_shared_runner_without_the_facade(string row) =>
-        JsonSerializer.Serialize(_results[row].Runner.Graph).ShouldEqual(JsonSerializer.Serialize(_results[row].MartenFirst.Graph));
+    void should_resolve_the_same_except_for_read_model_keys_without_the_facade(string row) =>
+        JsonSerializer.Serialize(_results[row].Runner.Graph).ShouldEqual(JsonSerializer.Serialize(WithoutReadModelKeys(_results[row].MartenFirst.Graph)));
+
+    static ResolvedApplicationGraph WithoutReadModelKeys(ResolvedApplicationGraph graph) => graph with
+    {
+        Artifacts = [.. graph.Artifacts.Select(artifact => artifact.Key.Kind != ArtifactKind.ReadModel ? artifact : artifact with
+        {
+            Variants = [.. artifact.Variants.Select(variant => variant with
+            {
+                Definition = variant.Definition with { Properties = [.. variant.Definition.Properties.Select(property => property with { IsIdentifier = false })] },
+                SupportingFacts = [.. variant.SupportingFacts.Where(fact => !fact.Value.StartsWith("marten:read-model-key:", StringComparison.Ordinal))]
+            })]
+        })]
+    };
 
     [Fact] void should_not_change_the_source_of_marten_alone() => _martenAlone.Source.ShouldEqual(MartenAloneSource);
     [Fact] void should_not_change_the_diagnostics_of_marten_alone() => string.Join('\n', _martenAlone.Diagnostics.Select(_ => _.Code).Order(StringComparer.Ordinal)).ShouldEqual(MartenAloneDiagnostics);
