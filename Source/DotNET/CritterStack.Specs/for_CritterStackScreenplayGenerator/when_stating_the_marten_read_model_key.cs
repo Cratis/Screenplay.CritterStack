@@ -22,6 +22,7 @@ public class when_stating_the_marten_read_model_key : given.a_community_kitchen_
         {
             public static void AddMarten(this object services, System.Action<StoreOptions> configure) { }
             public static void AddMartenStore<T>(this object services, System.Action<StoreOptions> configure) where T : IDocumentStore { }
+            public static void Include<T>(this MartenRegistry registry) where T : MartenRegistry, new() { }
         }
         """;
 
@@ -69,6 +70,50 @@ public class when_stating_the_marten_read_model_key : given.a_community_kitchen_
             """);
 
         Generate(project).Select(KeyOf).ShouldEqual([null, null]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    void should_omit_the_key_when_a_registry_configures_the_model_in_one_of_several_stores(bool projectionInDefaultStore)
+    {
+        var project = Project(IdentityMember, configuration: $$"""
+            public interface ICardStore : Marten.IDocumentStore;
+            public class CardRegistry : Marten.MartenRegistry
+            {
+                public CardRegistry() => For<BatchCard>().Identity(card => card.CardKey);
+            }
+            public static void Configure(object services)
+            {
+                services.AddMarten(options => { {{(projectionInDefaultStore ? RegisterProjection : "")}} });
+                services.AddMartenStore<ICardStore>(options =>
+                {
+                    options.Schema.Include<CardRegistry>();
+                    {{(projectionInDefaultStore ? "" : RegisterProjection)}}
+                });
+            }
+            """);
+
+        Generate(project).Select(KeyOf).ShouldEqual([null, null]);
+    }
+
+    [Fact]
+    void should_state_the_key_configured_on_the_options_of_the_projection_store()
+    {
+        var project = Project(IdentityMember, configuration: $$"""
+            public interface ICardStore : Marten.IDocumentStore;
+            public static void Configure(object services)
+            {
+                services.AddMarten(options => { });
+                services.AddMartenStore<ICardStore>(options =>
+                {
+                    {{ConfiguredIdentity}}
+                    {{RegisterProjection}}
+                });
+            }
+            """);
+
+        Generate(project).Select(KeyOf).ShouldEqual(["cardKey", "cardKey"]);
     }
 
     [Fact]

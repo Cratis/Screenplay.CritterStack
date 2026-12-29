@@ -42,15 +42,19 @@ sealed class MartenReadModelIdentities(DotNetAnalysisContext context)
         }
     }
 
+    // Without an options receiver, as in a MartenRegistry, ownership is only a default and proves no store.
+    static bool HasProvenStore(MartenDocumentObservation observation) =>
+        observation.IdentityOptions is not null && observation.Ownership.Kind == BackendOwnershipKind.Exact;
+
     static bool BelongsTo(MartenDocumentObservation observation, ProjectionRegistration registration) =>
         observation.Ownership == registration.Ownership &&
-        (registration.Ownership.Kind == BackendOwnershipKind.Exact ||
+        (HasProvenStore(observation) ||
             (registration.Ownership.Kind == BackendOwnershipKind.LegacyUnscoped && registration.OptionsReceiver is not null &&
                 SymbolEqualityComparer.Default.Equals(registration.OptionsReceiver, observation.IdentityOptions)));
 
     static bool BelongsToAnotherStore(MartenDocumentObservation observation, ProjectionRegistration registration)
     {
-        if (registration.Ownership.Kind == BackendOwnershipKind.Exact && observation.Ownership.Kind == BackendOwnershipKind.Exact)
+        if (registration.Ownership.Kind == BackendOwnershipKind.Exact && HasProvenStore(observation))
         {
             return observation.Ownership != registration.Ownership;
         }
